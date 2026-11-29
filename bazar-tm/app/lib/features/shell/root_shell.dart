@@ -49,5 +49,5 @@ class RootShell extends StatelessWidget {
   }
 }
 
-/// Bottom padding so the last content is not hidden under the floating bar.
-double navBarSpace(BuildContext context) => 96 + MediaQuery.paddingOf(context).bottom;
+/// Bottom padding so the last content is not hidden under the docked bar.
+double navBarSpace(BuildContext context) => 74 + MediaQuery.paddingOf(context).bottom;

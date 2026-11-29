@@ -198,7 +198,10 @@ class PriceText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final base = style ?? context.text.titleMedium?.copyWith(fontWeight: FontWeight.w800);
+    // Price is the loudest thing on a product: heavy, tight, in the strong text color.
+    final base =
+        style ??
+        context.text.titleLarge?.copyWith(color: context.palette.text, fontWeight: FontWeight.w800, letterSpacing: -0.4, height: 1.1);
     return Text(formatTmt(amount), style: base?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]));
   }
 }

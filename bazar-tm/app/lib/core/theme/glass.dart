@@ -13,7 +13,7 @@ class GlassSurface extends StatelessWidget {
     required this.child,
     this.radius = AppRadii.lg,
     this.padding = EdgeInsets.zero,
-    this.blur = 20,
+    this.blur = 14,
     this.shadow = true,
   });
 
@@ -42,21 +42,7 @@ class GlassSurface extends StatelessWidget {
               borderRadius: shape,
               border: Border.all(color: p.lineStrong),
             ),
-            child: DecoratedBox(
-              // light rim along the top edge
-              decoration: BoxDecoration(
-                borderRadius: shape,
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.center,
-                  colors: [
-                    p.highlight.withValues(alpha: p.highlight.a * 0.35),
-                    p.highlight.withValues(alpha: 0),
-                  ],
-                ),
-              ),
-              child: Padding(padding: padding, child: child),
-            ),
+            child: Padding(padding: padding, child: child),
           ),
         ),
       ),
@@ -64,7 +50,8 @@ class GlassSurface extends StatelessWidget {
   }
 }
 
-/// Page background with two soft glows, like light falling through glass.
+/// Flat page background. A plain solid fill — no glow, no gradient: cleaner, firmer, and cheaper
+/// to paint on weak phones. Kept as a widget so screens need no change.
 class GlowBackground extends StatelessWidget {
   const GlowBackground({super.key, required this.child});
 
@@ -72,40 +59,6 @@ class GlowBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = AppPalette.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(color: p.background),
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(-0.9, -1.1),
-                    radius: 1.1,
-                    colors: [p.glowPrimary, p.glowPrimary.withValues(alpha: 0)],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Positioned.fill(
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(1.1, -0.4),
-                    radius: 0.9,
-                    colors: [p.glowSecondary, p.glowSecondary.withValues(alpha: 0)],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          child,
-        ],
-      ),
-    );
+    return ColoredBox(color: AppPalette.of(context).background, child: child);
   }
 }

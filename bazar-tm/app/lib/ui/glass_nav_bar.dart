@@ -2,7 +2,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_scope.dart';
-import '../core/theme/glass.dart';
 import '../core/theme/tokens.dart';
 
 class NavItem {
@@ -17,7 +16,8 @@ class NavItem {
   final int Function()? badgeCount;
 }
 
-/// Floating frosted-glass tab bar. A capsule slides under the active tab with a spring.
+/// Solid bottom tab bar, docked to the edge with a firm top line — not a floating pill.
+/// A capsule slides under the active tab with a spring. No blur: lighter on weak phones.
 class GlassNavBar extends StatelessWidget {
   const GlassNavBar({super.key, required this.items, required this.index, required this.onTap});
 
@@ -29,50 +29,43 @@ class GlassNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final bottom = MediaQuery.paddingOf(context).bottom;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(12, 0, 12, 12 + bottom),
-      child: Center(
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: GlassSurface(
-            radius: 26,
-            padding: const EdgeInsets.all(6),
-            child: SizedBox(
-              height: 58,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final w = constraints.maxWidth / items.length;
-                  return Stack(
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: p.glass,
+        border: Border(top: BorderSide(color: p.lineStrong)),
+        boxShadow: [BoxShadow(color: p.shadow, blurRadius: 18, offset: const Offset(0, -6))],
+      ),
+      child: Padding(
+        padding: EdgeInsets.only(bottom: bottom),
+        child: SizedBox(
+          height: 62,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final w = constraints.maxWidth / items.length;
+              return Stack(
+                children: [
+                  AnimatedPositioned(
+                    duration: AppMotion.of(context, AppMotion.slow),
+                    curve: AppMotion.spring,
+                    left: w * index + 10,
+                    top: 9,
+                    bottom: 9,
+                    width: w - 20,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(color: p.accentSoft, borderRadius: BorderRadius.circular(AppRadii.md)),
+                    ),
+                  ),
+                  Row(
                     children: [
-                      AnimatedPositioned(
-                        duration: AppMotion.of(context, AppMotion.slow),
-                        curve: AppMotion.spring,
-                        left: w * index,
-                        top: 0,
-                        bottom: 0,
-                        width: w,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: p.surfacePressed,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: p.line),
-                          ),
+                      for (var i = 0; i < items.length; i++)
+                        Expanded(
+                          child: _Tab(item: items[i], selected: i == index, onTap: () => onTap(i)),
                         ),
-                      ),
-                      Row(
-                        children: [
-                          for (var i = 0; i < items.length; i++)
-                            Expanded(
-                              child: _Tab(item: items[i], selected: i == index, onTap: () => onTap(i)),
-                            ),
-                        ],
-                      ),
                     ],
-                  );
-                },
-              ),
-            ),
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -103,7 +96,7 @@ class _Tab extends StatelessWidget {
       label: item.label,
       excludeSemantics: true,
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(AppRadii.md),
         onTap: () {
           HapticFeedback.selectionClick();
           onTap();
@@ -126,7 +119,11 @@ class _Tab extends StatelessWidget {
               item.label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: context.text.labelSmall?.copyWith(color: selected ? p.text : p.textTertiary, letterSpacing: 0),
+              style: context.text.labelSmall?.copyWith(
+                color: selected ? p.accent : p.textTertiary,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                letterSpacing: 0,
+              ),
             ),
           ],
         ),

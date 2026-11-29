@@ -76,59 +76,61 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// lightness band, chroma floor and ≥ 3:1 contrast against the card surface.
   final Color chart1;
 
+  // Dark theme: solid graphite surfaces (no translucency), a bold emerald accent, flat — no glow.
   static const AppPalette dark = AppPalette(
-    background: Color(0xFF07090D),
-    solid: Color(0xFF11151D),
-    surface: Color(0x0AFFFFFF),
-    surfaceRaised: Color(0x12FFFFFF),
-    surfacePressed: Color(0x1FFFFFFF),
-    glass: Color(0x9E141820),
-    line: Color(0x14FFFFFF),
-    lineStrong: Color(0x24FFFFFF),
-    highlight: Color(0x26FFFFFF),
+    background: Color(0xFF0B0E13),
+    solid: Color(0xFF171C24),
+    surface: Color(0xFF151A21),
+    surfaceRaised: Color(0xFF1E242D),
+    surfacePressed: Color(0xFF262E39),
+    glass: Color(0xF2121820),
+    line: Color(0x1FFFFFFF),
+    lineStrong: Color(0x33FFFFFF),
+    highlight: Color(0x14FFFFFF),
     text: Color(0xFFEEF2F7),
     textSecondary: Color(0xA8E2E8F4),
     textTertiary: Color(0x6BE2E8F4),
-    accent: Color(0xFF3DD598),
-    accentFill: Color(0xFF12845A),
+    accent: Color(0xFF22C58A),
+    accentFill: Color(0xFF108A5C),
     onAccent: Color(0xFFFFFFFF),
-    accentSoft: Color(0x243DD598),
-    ok: Color(0xFF4CC38A),
+    accentSoft: Color(0x2622C58A),
+    ok: Color(0xFF35C281),
     warn: Color(0xFFE0B25B),
     danger: Color(0xFFF0726B),
     info: Color(0xFF5B96FF),
     violet: Color(0xFFA594FF),
-    glowPrimary: Color(0x3812845A),
-    glowSecondary: Color(0x1C765CFF),
-    shadow: Color(0x80000000),
+    glowPrimary: Color(0x00000000),
+    glowSecondary: Color(0x00000000),
+    shadow: Color(0x99000000),
     chart1: Color(0xFF1FA36D),
   );
 
+  // Light theme: solid white cards on a cool-grey page, a deep confident green, flat — no glow.
   static const AppPalette light = AppPalette(
-    background: Color(0xFFEEF1F5),
-    solid: Color(0xFFF7F9FC),
-    surface: Color(0x99FFFFFF),
-    surfaceRaised: Color(0xC7FFFFFF),
-    surfacePressed: Color(0xF2FFFFFF),
-    glass: Color(0xA6FAFCFF),
-    line: Color(0x130C1424),
-    lineStrong: Color(0x1F0C1424),
+    background: Color(0xFFECEEF2),
+    solid: Color(0xFFFFFFFF),
+    surface: Color(0xFFFFFFFF),
+    surfaceRaised: Color(0xFFF4F6F9),
+    surfacePressed: Color(0xFFEAEDF2),
+    glass: Color(0xF7FFFFFF),
+    line: Color(0x1F0C1424),
+    lineStrong: Color(0x300C1424),
     highlight: Color(0xD9FFFFFF),
     text: Color(0xFF0B1220),
     textSecondary: Color(0x9E0B1220),
     textTertiary: Color(0x6B0B1220),
-    accent: Color(0xFF0F7B52),
-    accentFill: Color(0xFF0F7B52),
+    accent: Color(0xFF0C7A4E),
+    accentFill: Color(0xFF0C7A4E),
     onAccent: Color(0xFFFFFFFF),
-    accentSoft: Color(0x1A0F7B52),
-    ok: Color(0xFF14805A),
+    accentSoft: Color(0x1A0C7A4E),
+    ok: Color(0xFF0F7A50),
     warn: Color(0xFF9A6205),
     danger: Color(0xFFCC3F37),
     info: Color(0xFF2563EB),
     violet: Color(0xFF6D4AFF),
-    glowPrimary: Color(0x1F0F7B52),
-    glowSecondary: Color(0x127C3AED),
-    shadow: Color(0x290F172A),
+    glowPrimary: Color(0x00000000),
+    glowSecondary: Color(0x00000000),
+    shadow: Color(0x24101828),
     chart1: Color(0xFF0F7B52),
   );
 
@@ -141,13 +143,13 @@ class AppPalette extends ThemeExtension<AppPalette> {
   AppPalette lerp(ThemeExtension<AppPalette>? other, double t) => t < 0.5 ? this : (other as AppPalette? ?? this);
 }
 
-/// Corner radii used across the app.
+/// Corner radii used across the app. Tight and squared off: a market tool, not a toy.
 abstract final class AppRadii {
-  static const double xs = 10;
-  static const double sm = 14;
-  static const double md = 18;
-  static const double lg = 22;
-  static const double xl = 28;
+  static const double xs = 8;
+  static const double sm = 10;
+  static const double md = 12;
+  static const double lg = 14;
+  static const double xl = 18;
 }
 
 /// Spacing scale (multiples of 4).
