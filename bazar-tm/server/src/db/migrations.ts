@@ -84,4 +84,77 @@ CREATE TABLE audit_log (
 CREATE INDEX audit_log_by_time ON audit_log (created_at DESC);
 `,
   },
+  {
+    id: '0002_categories_products_photos',
+    sql: `
+ALTER TABLE shops
+  ADD COLUMN hours text CHECK (char_length(hours) <= 60),
+  ADD COLUMN legal_name text CHECK (char_length(legal_name) <= 120),
+  ADD COLUMN return_policy text CHECK (char_length(return_policy) <= 1000);
+
+CREATE TABLE categories (
+  id text PRIMARY KEY CHECK (id ~ '^[a-z][a-z0-9-]{1,39}$'),
+  parent_id text REFERENCES categories(id),
+  name_ru text NOT NULL CHECK (char_length(name_ru) BETWEEN 1 AND 60),
+  name_tk text NOT NULL CHECK (char_length(name_tk) BETWEEN 1 AND 60),
+  icon text NOT NULL DEFAULT 'category',
+  sort integer NOT NULL DEFAULT 0,
+  is_active boolean NOT NULL DEFAULT true
+);
+
+INSERT INTO categories (id, name_ru, name_tk, icon, sort) VALUES
+  ('clothes', 'Одежда', 'Eşikler', 'checkroom', 10),
+  ('shoes', 'Обувь', 'Aýakgaplar', 'directions_walk', 20),
+  ('phones', 'Телефоны', 'Telefonlar', 'smartphone', 30),
+  ('electronics', 'Электроника', 'Elektronika', 'headphones', 40),
+  ('home', 'Для дома', 'Öý üçin', 'chair', 50),
+  ('kids', 'Детям', 'Çagalar üçin', 'toys', 60),
+  ('beauty', 'Красота', 'Gözellik', 'spa', 70),
+  ('accessories', 'Аксессуары', 'Aksessuarlar', 'watch', 80);
+
+CREATE TYPE product_status AS ENUM ('active', 'hidden', 'deleted');
+
+CREATE TABLE products (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  shop_id uuid NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  category_id text NOT NULL REFERENCES categories(id),
+  title text NOT NULL CHECK (char_length(title) BETWEEN 1 AND 120),
+  description text NOT NULL DEFAULT '' CHECK (char_length(description) <= 2000),
+  -- 1 TMT = 100 tenge; whole tenge avoid rounding errors with money
+  price_tenge bigint NOT NULL CHECK (price_tenge > 0 AND price_tenge <= 1000000000),
+  stock integer NOT NULL DEFAULT 0 CHECK (stock BETWEEN 0 AND 1000000),
+  status product_status NOT NULL DEFAULT 'active',
+  views integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX products_by_shop ON products (shop_id, created_at DESC) WHERE status <> 'deleted';
+CREATE INDEX products_by_category ON products (category_id, created_at DESC) WHERE status = 'active';
+
+CREATE TABLE product_variants (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  product_id uuid NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  name text NOT NULL CHECK (name IN ('color', 'size')),
+  value text NOT NULL CHECK (char_length(value) BETWEEN 1 AND 40),
+  price_delta_tenge bigint NOT NULL DEFAULT 0,
+  stock integer CHECK (stock BETWEEN 0 AND 1000000),
+  sort integer NOT NULL DEFAULT 0,
+  UNIQUE (product_id, name, value)
+);
+
+CREATE TABLE product_media (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  product_id uuid NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  type text NOT NULL DEFAULT 'image' CHECK (type IN ('image')),
+  path text NOT NULL,
+  thumb_path text NOT NULL,
+  width integer NOT NULL,
+  height integer NOT NULL,
+  bytes integer NOT NULL,
+  sort integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX product_media_by_product ON product_media (product_id, sort);
+`,
+  },
 ];

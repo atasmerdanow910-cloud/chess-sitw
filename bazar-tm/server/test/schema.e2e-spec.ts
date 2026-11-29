@@ -1,7 +1,7 @@
 import { getTableConfig, PgTable } from 'drizzle-orm/pg-core';
 import { Pool } from 'pg';
 import { runMigrations } from '../src/db/migrate';
-import { auditLog, invites, sessions, shops, users } from '../src/db/schema';
+import { auditLog, categories, invites, productMedia, products, productVariants, sessions, shops, users } from '../src/db/schema';
 import { createTestDatabase, TestDatabase } from './helpers';
 
 /** The TypeScript schema (used by queries) and the SQL migrations (used by the database) must match. */
@@ -16,7 +16,7 @@ describe('Database schema (e2e)', () => {
     await db.drop();
   });
 
-  it.each([users, shops, invites, sessions, auditLog].map((t) => [getTableConfig(t as PgTable).name, t]))(
+  it.each([users, shops, invites, sessions, auditLog, categories, products, productVariants, productMedia].map((t) => [getTableConfig(t as PgTable).name, t]))(
     'table %s has the same columns and nullability as the code',
     async (name, table) => {
       const config = getTableConfig(table as PgTable);
@@ -36,7 +36,7 @@ describe('Database schema (e2e)', () => {
       const results = await Promise.all([runMigrations(pool), runMigrations(pool)]);
       expect(results).toEqual([[], []]);
       const rows = await pool.query('SELECT count(*)::int AS n FROM schema_migrations');
-      expect(rows.rows[0].n).toBe(1);
+      expect(rows.rows[0].n).toBe(2);
     } finally {
       await pool.end();
     }

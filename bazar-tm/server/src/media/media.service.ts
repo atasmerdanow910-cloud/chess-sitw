@@ -1,0 +1,117 @@
+import { HttpStatus, Inject, Injectable, OnModuleInit } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { mkdir, statfs, unlink, writeFile } from 'node:fs/promises';
+import { join, resolve, sep } from 'node:path';
+import sharp, { Metadata, OutputInfo } from 'sharp';
+import { ApiError } from '../common/api-error';
+import { CONFIG } from '../config/config.module';
+import { AppConfig } from '../config/env';
+
+export interface SavedImage {
+  /** Relative to the media folder, e.g. products/<shop>/<uuid>.webp */
+  path: string;
+  thumbPath: string;
+  width: number;
+  height: number;
+  bytes: number;
+}
+
+/** Biggest picture we decode: 40 megapixels. A "picture bomb" (tiny file, huge size) is refused before it eats memory. */
+const MAX_PIXELS = 40_000_000;
+const MIN_FREE_BYTES = 300 * 1024 * 1024;
+export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
+const ACCEPTED = new Set(['jpeg', 'png', 'webp']);
+
+export const invalidImage = () => new ApiError('invalid_image', HttpStatus.BAD_REQUEST, 'Only JPEG, PNG or WebP photos are accepted');
+
+/**
+ * Photos are never stored as uploaded. Each one is checked by its content (not its name or the
+ * phone's word), turned upright, re-encoded to WebP without EXIF data (no GPS location leaks),
+ * shrunk to 1280 px plus a 400 px preview for lists, and saved under a random name.
+ */
+@Injectable()
+export class MediaService implements OnModuleInit {
+  private readonly root: string;
+  /** One photo at a time: a small server must not decode several big pictures at once. */
+  private queue: Promise<unknown> = Promise.resolve();
+
+  constructor(@Inject(CONFIG) private readonly config: AppConfig) {
+    this.root = resolve(config.media.dir);
+    sharp.cache(false);
+    sharp.concurrency(1);
+  }
+
+  async onModuleInit(): Promise<void> {
+    await mkdir(this.root, { recursive: true });
+  }
+
+  url(path: string | null): string | null {
+    return path ? `${this.config.media.urlPrefix}/${path}` : null;
+  }
+
+  saveProductPhoto(shopId: string, data: Buffer): Promise<SavedImage> {
+    return this.serial(() => this.save(`products/${shopId}`, data, 'inside', 1280, 400));
+  }
+
+  saveLogo(shopId: string, data: Buffer): Promise<SavedImage> {
+    return this.serial(() => this.save(`logos/${shopId}`, data, 'cover', 512, 128));
+  }
+
+  /** Deletes files; a missing file is not an error. Paths outside the media folder are ignored. */
+  async remove(...paths: Array<string | null | undefined>): Promise<void> {
+    for (const path of paths) {
+      if (!path) continue;
+      const full = resolve(this.root, path);
+      if (!full.startsWith(this.root + sep)) continue;
+      await unlink(full).catch(() => undefined);
+    }
+  }
+
+  private serial<T>(task: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(task, task);
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async save(dir: string, data: Buffer, fit: 'inside' | 'cover', size: number, thumbSize: number): Promise<SavedImage> {
+    const free = await statfs(this.root);
+    if (free.bavail * free.bsize < MIN_FREE_BYTES) {
+      throw new ApiError('disk_full', HttpStatus.INSUFFICIENT_STORAGE, 'The server is out of disk space');
+    }
+
+    let metadata: Metadata;
+    try {
+      metadata = await sharp(data, { limitInputPixels: MAX_PIXELS }).metadata();
+    } catch {
+      throw invalidImage();
+    }
+    if (!metadata.format || !ACCEPTED.has(metadata.format) || !metadata.width || !metadata.height) throw invalidImage();
+    if (metadata.width * metadata.height > MAX_PIXELS || (metadata.pages ?? 1) > 1) throw invalidImage();
+
+    let main: { data: Buffer; info: OutputInfo };
+    let thumb: Buffer;
+    try {
+      // rotate() applies the EXIF orientation; the output carries no metadata at all.
+      const source = sharp(data, { limitInputPixels: MAX_PIXELS, failOn: 'error' }).rotate();
+      main = await source
+        .clone()
+        .resize(size, size, { fit, withoutEnlargement: fit === 'inside' })
+        .webp({ quality: 80 })
+        .toBuffer({ resolveWithObject: true });
+      thumb = await source
+        .clone()
+        .resize(thumbSize, thumbSize, { fit, withoutEnlargement: fit === 'inside' })
+        .webp({ quality: 70 })
+        .toBuffer();
+    } catch {
+      throw invalidImage();
+    }
+
+    const name = randomUUID();
+    const folder = join(this.root, dir);
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, `${name}.webp`), main.data, { mode: 0o644, flag: 'wx' });
+    await writeFile(join(folder, `${name}_t.webp`), thumb, { mode: 0o644, flag: 'wx' });
+    return { path: `${dir}/${name}.webp`, thumbPath: `${dir}/${name}_t.webp`, width: main.info.width, height: main.info.height, bytes: main.info.size };
+  }
+}

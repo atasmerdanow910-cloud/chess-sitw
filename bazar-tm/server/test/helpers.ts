@@ -3,6 +3,9 @@ import { Test } from '@nestjs/testing';
 import { hash } from '@node-rs/argon2';
 import { createLocalJWKSet, exportJWK, generateKeyPair, JWK, SignJWT } from 'jose';
 import { randomBytes } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
@@ -88,7 +91,10 @@ export interface TestContext {
 export async function createTestApp(env: Record<string, string> = {}): Promise<TestContext> {
   const db = await createTestDatabase();
   const google = await FakeGoogle.create();
+  // Photos of each test run go to a temporary folder that is deleted afterwards.
+  const mediaDir = await mkdtemp(join(tmpdir(), 'bazar-media-'));
   const config = loadConfig({
+    MEDIA_DIR: mediaDir,
     NODE_ENV: 'test',
     DATABASE_URL: db.url,
     // A fresh random signing key per run: no test secret is stored in git.
@@ -112,6 +118,7 @@ export async function createTestApp(env: Record<string, string> = {}): Promise<T
     async close() {
       await app.close();
       await db.drop();
+      await rm(mediaDir, { recursive: true, force: true });
     },
   };
 }

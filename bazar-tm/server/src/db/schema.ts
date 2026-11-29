@@ -1,4 +1,4 @@
-import { bigint, boolean, jsonb, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, integer, jsonb, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 /**
  * Database tables as TypeScript, used for type-safe, parameterized queries.
@@ -7,6 +7,7 @@ import { bigint, boolean, jsonb, pgEnum, pgTable, text, timestamp, uuid } from '
 
 export const userRole = pgEnum('user_role', ['owner', 'seller', 'buyer']);
 export const shopStatus = pgEnum('shop_status', ['pending', 'active', 'blocked']);
+export const productStatus = pgEnum('product_status', ['active', 'hidden', 'deleted']);
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 
@@ -38,6 +39,9 @@ export const shops = pgTable('shops', {
   phone: text('phone'),
   status: shopStatus('status').notNull().default('pending'),
   subscriptionUntil: timestamp('subscription_until', { withTimezone: true }),
+  hours: text('hours'),
+  legalName: text('legal_name'),
+  returnPolicy: text('return_policy'),
   createdAt: createdAt(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -89,10 +93,82 @@ export const auditLog = pgTable('audit_log', {
   createdAt: createdAt(),
 });
 
-export const schema = { userRole, shopStatus, users, shops, invites, sessions, auditLog };
+export const categories = pgTable('categories', {
+  id: text('id').primaryKey(),
+  parentId: text('parent_id'),
+  nameRu: text('name_ru').notNull(),
+  nameTk: text('name_tk').notNull(),
+  icon: text('icon').notNull().default('category'),
+  sort: integer('sort').notNull().default(0),
+  isActive: boolean('is_active').notNull().default(true),
+});
+
+export const products = pgTable('products', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  shopId: uuid('shop_id')
+    .notNull()
+    .references(() => shops.id, { onDelete: 'cascade' }),
+  categoryId: text('category_id')
+    .notNull()
+    .references(() => categories.id),
+  title: text('title').notNull(),
+  description: text('description').notNull().default(''),
+  /** 1 TMT = 100 tenge. */
+  priceTenge: bigint('price_tenge', { mode: 'number' }).notNull(),
+  stock: integer('stock').notNull().default(0),
+  status: productStatus('status').notNull().default('active'),
+  views: integer('views').notNull().default(0),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const productVariants = pgTable('product_variants', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  productId: uuid('product_id')
+    .notNull()
+    .references(() => products.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  value: text('value').notNull(),
+  priceDeltaTenge: bigint('price_delta_tenge', { mode: 'number' }).notNull().default(0),
+  stock: integer('stock'),
+  sort: integer('sort').notNull().default(0),
+});
+
+export const productMedia = pgTable('product_media', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  productId: uuid('product_id')
+    .notNull()
+    .references(() => products.id, { onDelete: 'cascade' }),
+  type: text('type').notNull().default('image'),
+  path: text('path').notNull(),
+  thumbPath: text('thumb_path').notNull(),
+  width: integer('width').notNull(),
+  height: integer('height').notNull(),
+  bytes: integer('bytes').notNull(),
+  sort: integer('sort').notNull().default(0),
+  createdAt: createdAt(),
+});
+
+export const schema = {
+  userRole,
+  shopStatus,
+  productStatus,
+  users,
+  shops,
+  invites,
+  sessions,
+  auditLog,
+  categories,
+  products,
+  productVariants,
+  productMedia,
+};
 
 export type UserRow = typeof users.$inferSelect;
 export type ShopRow = typeof shops.$inferSelect;
 export type InviteRow = typeof invites.$inferSelect;
 export type SessionRow = typeof sessions.$inferSelect;
 export type Role = UserRow['role'];
+export type ProductRow = typeof products.$inferSelect;
+export type ProductMediaRow = typeof productMedia.$inferSelect;
+export type CategoryRow = typeof categories.$inferSelect;

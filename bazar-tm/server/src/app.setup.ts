@@ -1,5 +1,15 @@
-import { HttpStatus, INestApplication, ValidationError, ValidationPipe } from '@nestjs/common';
-import type { Express } from 'express';
+import {
+  ArgumentsHost,
+  Catch,
+  ExceptionFilter,
+  HttpStatus,
+  INestApplication,
+  PayloadTooLargeException,
+  ValidationError,
+  ValidationPipe,
+} from '@nestjs/common';
+import { NestExpressApplication } from '@nestjs/platform-express';
+import type { Express, Response } from 'express';
 import helmet from 'helmet';
 import { ApiError } from './common/api-error';
 import { AppConfig } from './config/env';
@@ -10,6 +20,18 @@ function fieldNames(errors: ValidationError[], parent = ''): string[] {
     const path = parent ? `${parent}.${e.property}` : e.property;
     return e.children?.length ? fieldNames(e.children, path) : [path];
   });
+}
+
+/** A too big upload gets the same error shape as every other error. */
+@Catch(PayloadTooLargeException)
+class TooLargeFilter implements ExceptionFilter {
+  catch(_error: PayloadTooLargeException, host: ArgumentsHost): void {
+    host
+      .switchToHttp()
+      .getResponse<Response>()
+      .status(HttpStatus.PAYLOAD_TOO_LARGE)
+      .json({ statusCode: HttpStatus.PAYLOAD_TOO_LARGE, error: 'file_too_large', message: 'The file is larger than 8 MB' });
+  }
 }
 
 /**
@@ -23,7 +45,8 @@ export function configureApp(app: INestApplication, config: AppConfig): void {
   (app.getHttpAdapter().getInstance() as Express).set('trust proxy', 'loopback');
 
   // Security headers: nosniff, frame-deny, HSTS (when served over HTTPS), no X-Powered-By.
-  app.use(helmet());
+  // Photos may be shown by pages of the same site (the developer preview runs on another port).
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'same-site' } }));
 
   // Browsers only: the mobile app does not use CORS. Unknown origins get no CORS headers.
   app.enableCors({
@@ -44,4 +67,18 @@ export function configureApp(app: INestApplication, config: AppConfig): void {
         new ApiError('validation_failed', HttpStatus.BAD_REQUEST, 'Request has invalid or unknown fields', { fields: fieldNames(errors) }),
     }),
   );
+  app.useGlobalFilters(new TooLargeFilter());
+
+  // Photos: file names are random and never change, so phones may cache them for a long time.
+  // On the server nginx serves this folder itself (SERVE_MEDIA=false).
+  if (config.media.serve) {
+    (app as NestExpressApplication).useStaticAssets(config.media.dir, {
+      prefix: `${config.media.urlPrefix}/`,
+      immutable: true,
+      maxAge: '30d',
+      index: false,
+      dotfiles: 'deny',
+      fallthrough: false,
+    });
+  }
 }

@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { resolve } from 'node:path';
 
 /**
  * Reads and validates environment variables once at startup.
@@ -13,6 +14,14 @@ export interface AppConfig {
   databaseUrl: string;
   /** Optional: rate-limit counters live in Redis when set, otherwise in memory (one server only). */
   redisUrl: string | null;
+  media: {
+    /** Folder for photos (outside the code folder, kept between updates). */
+    dir: string;
+    /** Serve photos from Node too. On the server nginx serves them directly and this is off. */
+    serve: boolean;
+    /** Public path of the photos, e.g. /bazar-media/products/<shop>/<file>.webp */
+    urlPrefix: string;
+  };
   auth: {
     /** HMAC key for access tokens, at least 32 characters. */
     jwtSecret: string;
@@ -23,7 +32,7 @@ export interface AppConfig {
   };
 }
 
-export const APP_VERSION = '0.2.0';
+export const APP_VERSION = '0.3.0';
 
 export class ConfigError extends Error {}
 
@@ -85,6 +94,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     }
   }
 
+  const mediaDir = env.MEDIA_DIR?.trim() || (production ? '/var/lib/bazar-tm/media' : resolve('media'));
+  if (!mediaDir.startsWith('/')) throw new ConfigError('MEDIA_DIR must be an absolute path');
+
   return {
     nodeEnv,
     // Bind to localhost by default: in production nginx is the only way in.
@@ -94,6 +106,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     version: APP_VERSION,
     databaseUrl,
     redisUrl,
+    media: { dir: mediaDir, serve: env.SERVE_MEDIA !== 'false', urlPrefix: '/bazar-media' },
     auth: {
       jwtSecret,
       accessTtlSeconds: intFrom(env, 'ACCESS_TOKEN_TTL_SECONDS', 900, 60, 3600),

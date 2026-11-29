@@ -22,7 +22,13 @@ export type ErrorCode =
   | 'invalid_refresh'
   | 'invite_invalid'
   | 'already_seller'
-  | 'cannot_change_owner';
+  | 'cannot_change_owner'
+  | 'unknown_category'
+  | 'shop_blocked'
+  | 'invalid_image'
+  | 'file_too_large'
+  | 'too_many_photos'
+  | 'disk_full';
 
 export class ApiError extends HttpException {
   constructor(

@@ -5,3 +5,6 @@ export const Trim = () => Transform(({ value }: { value: unknown }) => (typeof v
 
 /** Names and titles: letters, digits, punctuation and spaces, but no control or invisible characters. */
 export const PRINTABLE = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u;
+
+/** The same, but may be empty (to clear an optional field). */
+export const PRINTABLE_OR_EMPTY = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]*$/u;

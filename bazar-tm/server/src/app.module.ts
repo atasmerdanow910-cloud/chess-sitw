@@ -17,6 +17,9 @@ import { HealthController } from './health/health.controller';
 import { AdminInvitesController, InvitesController } from './invites/invites.controller';
 import { InvitesService } from './invites/invites.service';
 import { SellerController } from './seller/seller.controller';
+import { MediaService } from './media/media.service';
+import { CategoriesController } from './products/categories.controller';
+import { ProductsService } from './products/products.service';
 import { MeController } from './users/me.controller';
 import { UsersService } from './users/users.service';
 
@@ -68,6 +71,7 @@ export class AppModule {
         AdminInvitesController,
         AdminUsersController,
         SellerController,
+        CategoriesController,
       ],
       providers: [
         googleVerifier,
@@ -76,6 +80,8 @@ export class AppModule {
         AuthService,
         UsersService,
         InvitesService,
+        MediaService,
+        ProductsService,
         // Order matters: who is it → may this role do it → not too often.
         { provide: APP_GUARD, useClass: AuthGuard },
         { provide: APP_GUARD, useClass: RolesGuard },
