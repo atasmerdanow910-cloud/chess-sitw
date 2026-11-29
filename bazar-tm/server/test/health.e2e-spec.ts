@@ -13,7 +13,7 @@ describe('API basics (e2e)', () => {
 
   it('GET /api/v1/health answers ok without signing in', async () => {
     const res = await ctx.api().get('/api/v1/health').expect(200);
-    expect(res.body).toMatchObject({ status: 'ok', service: 'bazar-tm', version: '0.3.0' });
+    expect(res.body).toMatchObject({ status: 'ok', service: 'bazar-tm', version: '0.4.0' });
     expect(new Date(res.body.time).getTime()).not.toBeNaN();
   });
 
@@ -56,7 +56,7 @@ describe('baseline flood protection (e2e)', () => {
   let ctx: TestContext;
 
   beforeAll(async () => {
-    // A low baseline so the test is quick; production defaults to 300/min.
+    // A low baseline so the test is quick; production defaults to 600/min.
     ctx = await createTestApp({ RATE_LIMIT_PER_MINUTE: '30' });
   });
 

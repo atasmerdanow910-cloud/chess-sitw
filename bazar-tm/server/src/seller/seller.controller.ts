@@ -21,6 +21,7 @@ import { invalidPhone } from '../auth/auth.service';
 import { ApiError } from '../common/api-error';
 import { AuthUser, CurrentUser, Roles } from '../common/auth-user';
 import { normalizePhone } from '../common/phone';
+import { searchKey } from '../common/search';
 import { RateLimit } from '../common/rate-limit';
 import { DB, Db } from '../db/db.module';
 import { ShopRow, shops } from '../db/schema';
@@ -84,7 +85,7 @@ export class SellerController {
     const [row] = await this.db
       .update(shops)
       .set({
-        ...(dto.name !== undefined && { name: dto.name }),
+        ...(dto.name !== undefined && { name: dto.name, searchKey: searchKey(dto.name) }),
         ...(dto.description !== undefined && { description: clean(dto.description) }),
         ...(dto.address !== undefined && { address: clean(dto.address) }),
         ...(phone !== undefined && { phone }),

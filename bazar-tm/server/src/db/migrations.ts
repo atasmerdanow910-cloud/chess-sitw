@@ -1,3 +1,6 @@
+import type { PoolClient } from 'pg';
+import { searchKey } from '../common/search';
+
 /**
  * Database migrations, applied in order and recorded in schema_migrations.
  * Never edit a migration that has been released: add a new one instead.
@@ -5,6 +8,20 @@
 export interface Migration {
   id: string;
   sql: string;
+  /** Optional data fill done in code after the SQL, in the same transaction. */
+  backfill?: (client: PoolClient) => Promise<void>;
+}
+
+/** Recomputes the search key of every row of a table from one text column, in batches. */
+async function fillSearchKeys(client: PoolClient, table: 'products' | 'shops', column: 'title' | 'name'): Promise<void> {
+  const rows = await client.query<{ id: string; text: string }>(`SELECT id, ${column} AS text FROM ${table}`);
+  for (let i = 0; i < rows.rows.length; i += 500) {
+    const batch = rows.rows.slice(i, i + 500);
+    await client.query(
+      `UPDATE ${table} AS t SET search_key = v.key FROM unnest($1::uuid[], $2::text[]) AS v(id, key) WHERE t.id = v.id`,
+      [batch.map((r) => r.id), batch.map((r) => searchKey(r.text))],
+    );
+  }
 }
 
 export const migrations: Migration[] = [
@@ -156,5 +173,48 @@ CREATE TABLE product_media (
 );
 CREATE INDEX product_media_by_product ON product_media (product_id, sort);
 `,
+  },
+  {
+    id: '0003_catalog_search_favorites',
+    sql: `
+-- Normalized text for search (see common/search.ts); filled by the server, not by SQL.
+ALTER TABLE products ADD COLUMN search_key text NOT NULL DEFAULT '';
+ALTER TABLE shops ADD COLUMN search_key text NOT NULL DEFAULT '';
+
+CREATE TABLE favorites (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  product_id uuid NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, product_id)
+);
+CREATE INDEX favorites_by_product ON favorites (product_id);
+
+-- Catalog pages: in-stock products first, then newest or most viewed (the two main sortings).
+CREATE INDEX products_catalog_new ON products ((stock = 0), created_at DESC, id DESC) WHERE status = 'active';
+CREATE INDEX products_catalog_popular ON products ((stock = 0), views DESC, created_at DESC) WHERE status = 'active';
+CREATE INDEX shops_visible ON shops (subscription_until) WHERE status = 'active';
+
+-- Search "contains" ('%телефон%') uses a trigram index when the pg_trgm extension is installed.
+-- Without it search still works, only slower on a very large catalog.
+DO $$
+BEGIN
+  CREATE EXTENSION IF NOT EXISTS pg_trgm;
+EXCEPTION WHEN OTHERS THEN
+  RAISE NOTICE 'pg_trgm is not available: search works without its index';
+END
+$$;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm') THEN
+    CREATE INDEX products_search_trgm ON products USING gin (search_key gin_trgm_ops) WHERE status = 'active';
+    CREATE INDEX shops_search_trgm ON shops USING gin (search_key gin_trgm_ops);
+  END IF;
+END
+$$;
+`,
+    backfill: async (client) => {
+      await fillSearchKeys(client, 'products', 'title');
+      await fillSearchKeys(client, 'shops', 'name');
+    },
   },
 ];

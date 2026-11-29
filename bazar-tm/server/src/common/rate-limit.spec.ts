@@ -18,6 +18,15 @@ describe('rate limit stores', () => {
     await behavesLikeAWindow(new MemoryRateLimitStore(), 'k1');
   });
 
+  it('memory store never holds more keys than its cap, forgetting the oldest first', async () => {
+    const store = new MemoryRateLimitStore(100);
+    for (let i = 0; i < 1000; i++) await store.hit(`visitor-${i}`, 60_000);
+    expect(store.size).toBeLessThanOrEqual(100);
+    // The newest visitors are still counted; the oldest were dropped.
+    expect(await store.peek('visitor-999')).toBe(1);
+    expect(await store.peek('visitor-0')).toBe(0);
+  });
+
   const redisUrl = process.env.TEST_REDIS_URL;
   (redisUrl ? it : it.skip)('Redis store behaves the same (TEST_REDIS_URL)', async () => {
     const store = new RedisRateLimitStore(new Redis(redisUrl!));

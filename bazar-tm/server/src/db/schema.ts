@@ -1,4 +1,4 @@
-import { bigint, boolean, integer, jsonb, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 /**
  * Database tables as TypeScript, used for type-safe, parameterized queries.
@@ -42,6 +42,8 @@ export const shops = pgTable('shops', {
   hours: text('hours'),
   legalName: text('legal_name'),
   returnPolicy: text('return_policy'),
+  /** searchKey(name): lower case, no accents (see common/search.ts). */
+  searchKey: text('search_key').notNull().default(''),
   createdAt: createdAt(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -118,6 +120,8 @@ export const products = pgTable('products', {
   stock: integer('stock').notNull().default(0),
   status: productStatus('status').notNull().default('active'),
   views: integer('views').notNull().default(0),
+  /** searchKey(title): lower case, no accents (see common/search.ts). */
+  searchKey: text('search_key').notNull().default(''),
   createdAt: createdAt(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -149,6 +153,21 @@ export const productMedia = pgTable('product_media', {
   createdAt: createdAt(),
 });
 
+/** A buyer's saved products. Kept when a product is hidden; removed with the product or the user. */
+export const favorites = pgTable(
+  'favorites',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    productId: uuid('product_id')
+      .notNull()
+      .references(() => products.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.productId] })],
+);
+
 export const schema = {
   userRole,
   shopStatus,
@@ -162,6 +181,7 @@ export const schema = {
   products,
   productVariants,
   productMedia,
+  favorites,
 };
 
 export type UserRow = typeof users.$inferSelect;

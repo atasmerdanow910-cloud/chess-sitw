@@ -19,13 +19,24 @@ export interface RateLimitStore {
 
 export const RATE_LIMIT_STORE = Symbol('RATE_LIMIT_STORE');
 
+/**
+ * In-process counters. The number of keys is capped (each costs ~150 bytes): many different
+ * visitors can't grow the map until a 512 MB server runs out of memory. When the cap is reached,
+ * expired windows go first, then the oldest ones.
+ */
 export class MemoryRateLimitStore implements RateLimitStore {
   private readonly buckets = new Map<string, { count: number; resetAt: number }>();
   private hits = 0;
 
+  constructor(private readonly maxKeys = 50_000) {}
+
+  get size(): number {
+    return this.buckets.size;
+  }
+
   async hit(key: string, windowMs: number): Promise<number> {
     const now = Date.now();
-    if (++this.hits % 1000 === 0) this.sweep(now);
+    if (++this.hits % 1000 === 0 || this.buckets.size >= this.maxKeys) this.sweep(now);
     const bucket = this.buckets.get(key);
     if (!bucket || bucket.resetAt <= now) {
       this.buckets.set(key, { count: 1, resetAt: now + windowMs });
@@ -46,6 +57,13 @@ export class MemoryRateLimitStore implements RateLimitStore {
 
   private sweep(now: number): void {
     for (const [key, bucket] of this.buckets) if (bucket.resetAt <= now) this.buckets.delete(key);
+    if (this.buckets.size < this.maxKeys) return;
+    // Still full of live windows: forget the oldest tenth (a Map iterates in insertion order).
+    let excess = this.buckets.size - Math.floor(this.maxKeys * 0.9);
+    for (const key of this.buckets.keys()) {
+      if (excess-- <= 0) break;
+      this.buckets.delete(key);
+    }
   }
 }
 

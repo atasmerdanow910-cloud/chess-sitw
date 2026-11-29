@@ -1,6 +1,7 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { and, asc, count, desc, eq, ilike, inArray, ne, SQL, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, like, ne, SQL, sql } from 'drizzle-orm';
 import { ApiError, errors } from '../common/api-error';
+import { likeContains, searchKey } from '../common/search';
 import { DB, Db } from '../db/db.module';
 import { categories, ProductRow, productMedia, products, productVariants, ShopRow } from '../db/schema';
 import { MediaService } from '../media/media.service';
@@ -34,8 +35,7 @@ export interface ProductView {
   updatedAt: string;
 }
 
-const toTenge = (manat: number) => Math.round(manat * 100);
-const likePattern = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+export const toTenge = (manat: number) => Math.round(manat * 100);
 
 /**
  * Products of the signed-in seller's shop. The shop always comes from the account, never from the
@@ -60,7 +60,7 @@ export class ProductsService {
     const conditions: SQL[] = [eq(products.shopId, shopId), ne(products.status, 'deleted')];
     if (query.status) conditions.push(eq(products.status, query.status));
     const search = query.search?.trim();
-    if (search) conditions.push(ilike(products.title, likePattern(search)));
+    if (search) conditions.push(like(products.searchKey, likeContains(searchKey(search))));
     const where = and(...conditions);
     const rows = await this.db.select().from(products).where(where).orderBy(desc(products.createdAt)).limit(query.limit).offset(query.offset);
     const [{ total }] = await this.db.select({ total: count() }).from(products).where(where);
@@ -80,6 +80,7 @@ export class ProductsService {
           shopId,
           categoryId: dto.categoryId,
           title: dto.title,
+          searchKey: searchKey(dto.title),
           description: dto.description ?? '',
           priceTenge: toTenge(dto.price),
           stock: dto.stock,
@@ -99,7 +100,7 @@ export class ProductsService {
       await tx
         .update(products)
         .set({
-          ...(dto.title !== undefined && { title: dto.title }),
+          ...(dto.title !== undefined && { title: dto.title, searchKey: searchKey(dto.title) }),
           ...(dto.description !== undefined && { description: dto.description }),
           ...(dto.categoryId !== undefined && { categoryId: dto.categoryId }),
           ...(dto.price !== undefined && { priceTenge: toTenge(dto.price) }),

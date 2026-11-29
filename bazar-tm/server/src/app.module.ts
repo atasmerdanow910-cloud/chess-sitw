@@ -7,12 +7,16 @@ import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
 import { GOOGLE_VERIFIER, GoogleVerifier, JoseGoogleVerifier } from './auth/google-verifier';
 import { AuthGuard, RolesGuard } from './auth/guards';
+import { CatalogController } from './catalog/catalog.controller';
+import { CatalogService } from './catalog/catalog.service';
 import { PasswordService } from './auth/password.service';
 import { TokensService } from './auth/tokens.service';
 import { MemoryRateLimitStore, RATE_LIMIT_STORE, RateLimitGuard, RateLimitStore, RedisRateLimitStore } from './common/rate-limit';
 import { CONFIG, ConfigModule } from './config/config.module';
 import { AppConfig } from './config/env';
 import { DbModule } from './db/db.module';
+import { FavoritesController } from './favorites/favorites.controller';
+import { FavoritesService } from './favorites/favorites.service';
 import { HealthController } from './health/health.controller';
 import { AdminInvitesController, InvitesController } from './invites/invites.controller';
 import { InvitesService } from './invites/invites.service';
@@ -72,6 +76,8 @@ export class AppModule {
         AdminUsersController,
         SellerController,
         CategoriesController,
+        CatalogController,
+        FavoritesController,
       ],
       providers: [
         googleVerifier,
@@ -82,6 +88,8 @@ export class AppModule {
         InvitesService,
         MediaService,
         ProductsService,
+        CatalogService,
+        FavoritesService,
         // Order matters: who is it → may this role do it → not too often.
         { provide: APP_GUARD, useClass: AuthGuard },
         { provide: APP_GUARD, useClass: RolesGuard },

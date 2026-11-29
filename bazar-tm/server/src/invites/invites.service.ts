@@ -4,6 +4,7 @@ import { createHash, randomInt } from 'node:crypto';
 import { AuditService } from '../audit/audit.service';
 import { invalidPhone } from '../auth/auth.service';
 import { ApiError, errors } from '../common/api-error';
+import { searchKey } from '../common/search';
 import { normalizePhone } from '../common/phone';
 import { DB, Db } from '../db/db.module';
 import { invites, shops, users } from '../db/schema';
@@ -58,7 +59,7 @@ export class InvitesService {
     const expiresAt = new Date(Date.now() + INVITE_TTL_DAYS * DAY_MS);
 
     const invite = await this.db.transaction(async (tx) => {
-      const [shop] = await tx.insert(shops).values({ name: input.shopName, status: 'pending' }).returning();
+      const [shop] = await tx.insert(shops).values({ name: input.shopName, searchKey: searchKey(input.shopName), status: 'pending' }).returning();
       const [row] = await tx
         .insert(invites)
         .values({ codeHash: hashCode(code), shopId: shop.id, sellerName: input.sellerName, sellerPhone, createdBy: ownerId, expiresAt })

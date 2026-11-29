@@ -14,6 +14,7 @@ import { JoseGoogleVerifier } from '../src/auth/google-verifier';
 import { MemoryRateLimitStore } from '../src/common/rate-limit';
 import { AppConfig, loadConfig } from '../src/config/env';
 import { runMigrations } from '../src/db/migrate';
+import { Migration } from '../src/db/migrations';
 
 /**
  * Every test file gets its own fresh PostgreSQL database (created from TEST_DATABASE_URL and dropped
@@ -25,7 +26,8 @@ export interface TestDatabase {
   drop(): Promise<void>;
 }
 
-export async function createTestDatabase(): Promise<TestDatabase> {
+/** [migrations]: apply only these (to test a migration over older data); all of them by default. */
+export async function createTestDatabase(migrations?: Migration[]): Promise<TestDatabase> {
   const adminUrl = process.env.TEST_DATABASE_URL;
   if (!adminUrl) {
     throw new Error('TEST_DATABASE_URL is not set, e.g. postgres://postgres@127.0.0.1:5432/postgres (see server/README in bazar-tm/README.md)');
@@ -37,7 +39,7 @@ export async function createTestDatabase(): Promise<TestDatabase> {
   url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: url.toString(), max: 4 });
   pool.on('error', () => undefined);
-  await runMigrations(pool);
+  await runMigrations(pool, migrations);
   return {
     url: url.toString(),
     pool,

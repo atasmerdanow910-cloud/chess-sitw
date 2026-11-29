@@ -28,7 +28,8 @@ export type ErrorCode =
   | 'invalid_image'
   | 'file_too_large'
   | 'too_many_photos'
-  | 'disk_full';
+  | 'disk_full'
+  | 'too_many_favorites';
 
 export class ApiError extends HttpException {
   constructor(

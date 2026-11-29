@@ -16,6 +16,9 @@ export async function runMigrations(pool: Pool, migrations: Migration[] = allMig
       await client.query('BEGIN');
       try {
         await client.query(migration.sql);
+        // Data that SQL can't compute the same way on every server (see search keys) is filled in
+        // by code, inside the same transaction: the migration either fully applies or not at all.
+        await migration.backfill?.(client);
         await client.query('INSERT INTO schema_migrations (id) VALUES ($1)', [migration.id]);
         await client.query('COMMIT');
         applied.push(migration.id);

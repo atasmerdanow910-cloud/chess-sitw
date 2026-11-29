@@ -36,7 +36,7 @@ export interface AppConfig {
   };
 }
 
-export const APP_VERSION = '0.3.0';
+export const APP_VERSION = '0.4.0';
 
 export class ConfigError extends Error {}
 
@@ -88,10 +88,11 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
   const redisUrl = env.REDIS_URL?.trim() || null;
   if (redisUrl && !/^rediss?:\/\//.test(redisUrl)) throw new ConfigError('REDIS_URL must start with redis:// or rediss://');
 
-  // Baseline flood protection for routes without their own limit. Generous (mobile users share IPs),
-  // but caps a single source hammering a cheap public endpoint. Signed-in requests are keyed per user,
-  // so a shared carrier IP never locks out real people. Raise it on a bigger server if needed.
-  const globalPerMinute = intFrom(env, 'RATE_LIMIT_PER_MINUTE', 300, 30, 100_000);
+  // Baseline flood protection for routes without their own limit. Browsing the catalog needs no
+  // account, and mobile operators put many phones behind one address (CGNAT), so the cap is
+  // generous: 600 a minute (10 a second) per address still stops a single source flooding the
+  // database. Signed-in requests are counted per user. Raise it if many users share one address.
+  const globalPerMinute = intFrom(env, 'RATE_LIMIT_PER_MINUTE', 600, 30, 100_000);
 
   const googleClientIds = (env.GOOGLE_CLIENT_IDS ?? '')
     .split(',')
