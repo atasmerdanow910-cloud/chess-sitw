@@ -51,3 +51,36 @@ describe('API basics (e2e)', () => {
     await ctx.api().get('/health').expect(404);
   });
 });
+
+describe('baseline flood protection (e2e)', () => {
+  let ctx: TestContext;
+
+  beforeAll(async () => {
+    // A low baseline so the test is quick; production defaults to 300/min.
+    ctx = await createTestApp({ RATE_LIMIT_PER_MINUTE: '30' });
+  });
+
+  afterAll(async () => {
+    await ctx.close();
+  });
+
+  it('caps a flood of a public route from one address, then returns 429', async () => {
+    const ip = '203.0.113.50';
+    for (let i = 0; i < 30; i++) {
+      await ctx.api().get('/api/v1/health').set('X-Forwarded-For', ip).expect(200);
+    }
+    const blocked = await ctx.api().get('/api/v1/health').set('X-Forwarded-For', ip).expect(429);
+    expect(blocked.body).toMatchObject({ error: 'too_many_requests', retryAfterSeconds: 60 });
+  });
+
+  it('counts each address on its own, so one flooder does not block others', async () => {
+    await ctx.api().get('/api/v1/health').set('X-Forwarded-For', '198.51.100.7').expect(200);
+  });
+
+  it('never throttles the server’s own probes (loopback is exempt)', async () => {
+    // No X-Forwarded-For: the request looks local, like nginx and systemd health checks.
+    for (let i = 0; i < 40; i++) {
+      await ctx.api().get('/api/v1/health/ready').expect(200);
+    }
+  });
+});

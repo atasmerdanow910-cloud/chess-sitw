@@ -4,6 +4,8 @@ import type { Request } from 'express';
 import Redis from 'ioredis';
 import { ApiError } from './api-error';
 import type { AuthUser } from './auth-user';
+import { CONFIG } from '../config/config.module';
+import type { AppConfig } from '../config/env';
 
 /** Counters with a time window. Memory for one server; Redis when several servers share the limits. */
 export interface RateLimitStore {
@@ -78,28 +80,51 @@ export interface RateLimitRule {
 }
 
 const RATE_LIMIT_KEY = 'bazar:rate-limit';
+const GLOBAL_WINDOW_MS = 60_000;
 
 /** Limits requests per client IP (and per user when signed in). Mobile networks share IPs, so limits are generous. */
 export const RateLimit = (rule: RateLimitRule) => SetMetadata(RATE_LIMIT_KEY, rule);
 
+/** Requests from the server itself (nginx and systemd health probes) never count against limits. */
+function isLoopback(ip: string | undefined): boolean {
+  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+}
+
+/**
+ * Two layers:
+ *  - a baseline cap on EVERY route (even those with no rule), so one source cannot flood a cheap
+ *    public endpoint and exhaust the database pool;
+ *  - the stricter per-route rule where one is declared (login, uploads, …).
+ * Both are keyed per signed-in user, or per IP for anonymous requests. Local probes are exempt.
+ */
 @Injectable()
 export class RateLimitGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     @Inject(RATE_LIMIT_STORE) private readonly store: RateLimitStore,
+    @Inject(CONFIG) private readonly config: AppConfig,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const rule = this.reflector.getAllAndOverride<RateLimitRule | undefined>(RATE_LIMIT_KEY, [context.getHandler(), context.getClass()]);
-    if (!rule) return true;
     const req = context.switchToHttp().getRequest<Request & { user?: AuthUser }>();
     const who = req.user ? `u:${req.user.id}` : `ip:${req.ip ?? 'unknown'}`;
-    const count = await this.store.hit(`${rule.name}:${who}`, rule.windowMs);
-    if (count > rule.limit) {
-      throw new ApiError('too_many_requests', HttpStatus.TOO_MANY_REQUESTS, 'Too many requests, try again later', {
-        retryAfterSeconds: Math.ceil(rule.windowMs / 1000),
-      });
+
+    if (!isLoopback(req.ip)) {
+      const count = await this.store.hit(`global:${who}`, GLOBAL_WINDOW_MS);
+      if (count > this.config.rateLimit.globalPerMinute) this.tooMany(GLOBAL_WINDOW_MS);
+    }
+
+    const rule = this.reflector.getAllAndOverride<RateLimitRule | undefined>(RATE_LIMIT_KEY, [context.getHandler(), context.getClass()]);
+    if (rule) {
+      const count = await this.store.hit(`${rule.name}:${who}`, rule.windowMs);
+      if (count > rule.limit) this.tooMany(rule.windowMs);
     }
     return true;
+  }
+
+  private tooMany(windowMs: number): never {
+    throw new ApiError('too_many_requests', HttpStatus.TOO_MANY_REQUESTS, 'Too many requests, try again later', {
+      retryAfterSeconds: Math.ceil(windowMs / 1000),
+    });
   }
 }

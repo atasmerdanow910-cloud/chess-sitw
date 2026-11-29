@@ -230,6 +230,15 @@ ok "Копии: /var/backups/bazar-tm (14 дней)"
 say "7/8 Адрес https://$DOMAIN"
 CERT="/etc/letsencrypt/live/$DOMAIN/fullchain.pem"
 mkdir -p /var/www/html /etc/nginx/snippets
+# Edge flood protection. Zones must live in the http context, so they go in conf.d (included there).
+# The API location references them; the server itself still enforces per-user limits inside Node.
+cat > /etc/nginx/conf.d/bazar-tm-limits.conf <<'EOF'
+# Bazar TM flood protection (created by deploy/install.sh). Raise the rates for a bigger server.
+limit_req_zone $binary_remote_addr zone=bazar_api:10m rate=15r/s;
+limit_conn_zone $binary_remote_addr zone=bazar_conn:10m;
+limit_req_status 429;
+limit_conn_status 429;
+EOF
 HTTP_BLOCK="server {
     listen 80;
     listen [::]:80;
@@ -261,6 +270,8 @@ server {
     $DH
     add_header Strict-Transport-Security "max-age=31536000" always;
     client_max_body_size 9m;
+    # Too many open connections from one address is usually an attack, not a shopper.
+    limit_conn bazar_conn 40;
     gzip on;
     gzip_comp_level 5;
     gzip_min_length 1024;
@@ -269,6 +280,9 @@ server {
     index index.html;
 
     location /api/v1/ {
+        # Burst absorbs normal bursts (opening the app loads several things at once); a sustained
+        # flood is slowed to 15 req/s per address. The app keeps its own per-user limits as well.
+        limit_req zone=bazar_api burst=60 nodelay;
         proxy_pass http://127.0.0.1:$PORT;
         proxy_http_version 1.1;
         proxy_set_header Host \$host;

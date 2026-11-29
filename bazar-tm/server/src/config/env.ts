@@ -14,6 +14,10 @@ export interface AppConfig {
   databaseUrl: string;
   /** Optional: rate-limit counters live in Redis when set, otherwise in memory (one server only). */
   redisUrl: string | null;
+  rateLimit: {
+    /** Baseline cap for every route that has no stricter rule of its own, per client per minute. */
+    globalPerMinute: number;
+  };
   media: {
     /** Folder for photos (outside the code folder, kept between updates). */
     dir: string;
@@ -84,6 +88,11 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
   const redisUrl = env.REDIS_URL?.trim() || null;
   if (redisUrl && !/^rediss?:\/\//.test(redisUrl)) throw new ConfigError('REDIS_URL must start with redis:// or rediss://');
 
+  // Baseline flood protection for routes without their own limit. Generous (mobile users share IPs),
+  // but caps a single source hammering a cheap public endpoint. Signed-in requests are keyed per user,
+  // so a shared carrier IP never locks out real people. Raise it on a bigger server if needed.
+  const globalPerMinute = intFrom(env, 'RATE_LIMIT_PER_MINUTE', 300, 30, 100_000);
+
   const googleClientIds = (env.GOOGLE_CLIENT_IDS ?? '')
     .split(',')
     .map((id) => id.trim())
@@ -106,6 +115,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     version: APP_VERSION,
     databaseUrl,
     redisUrl,
+    rateLimit: { globalPerMinute },
     media: { dir: mediaDir, serve: env.SERVE_MEDIA !== 'false', urlPrefix: '/bazar-media' },
     auth: {
       jwtSecret,

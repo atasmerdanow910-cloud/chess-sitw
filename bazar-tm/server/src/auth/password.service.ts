@@ -1,6 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { hash, verify } from '@node-rs/argon2';
 import { randomInt } from 'node:crypto';
+import { Semaphore } from '../common/semaphore';
+
+/**
+ * Argon2id takes about 19 MiB each. On a 512 MB server a burst of sign-ins could run dozens at
+ * once and run the machine out of memory. At most two run together; the rest wait their turn.
+ */
+const argon2Gate = new Semaphore(2);
 
 const COMMON_PASSWORDS = new Set([
   '12345678',
@@ -28,12 +35,12 @@ export class PasswordService {
   private dummyHash: Promise<string> | null = null;
 
   hash(password: string): Promise<string> {
-    return hash(password);
+    return argon2Gate.run(() => hash(password));
   }
 
   async verify(passwordHash: string, password: string): Promise<boolean> {
     try {
-      return await verify(passwordHash, password);
+      return await argon2Gate.run(() => verify(passwordHash, password));
     } catch {
       return false;
     }
