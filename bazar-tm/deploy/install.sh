@@ -328,7 +328,8 @@ if runuser -u postgres -- psql -d bazar -tAc "SELECT 1 FROM users WHERE role='ow
   ok "Владелец уже есть"
 else
   echo "Создадим ваш аккаунт: с ним вы входите в приложение как владелец."
-  runuser -u bazar -- env DATABASE_URL="$(sed -n 's/^DATABASE_URL=//p' "$ENVF")" \
+  # The database password goes in the environment, not the command line, so `ps` does not show it.
+  DATABASE_URL="$(sed -n 's/^DATABASE_URL=//p' "$ENVF")" runuser -u bazar -- \
     node "$APP/current/dist/cli/create-owner.js" </dev/tty || warn "Владелец не создан. Повторить: bash bazar-install.sh"
 fi
 

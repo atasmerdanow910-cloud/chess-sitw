@@ -55,7 +55,10 @@ jobs:
       - run: npm test
       - run: npm run build
       - name: Docker image builds
-        run: docker build --quiet -t bazar-tm-server:ci .
+        run: |
+          docker build --quiet -t bazar-tm-server:ci .
+          # Native libraries (photos, passwords) must load inside the Alpine image too.
+          docker run --rm bazar-tm-server:ci node -e "require('sharp'); require('@node-rs/argon2'); console.log('native modules ok')"
       - name: Dependency audit (informational)
         continue-on-error: true
         run: npm audit --omit=dev --audit-level=moderate
@@ -67,6 +70,7 @@ jobs:
           mkdir -p bundle/site
           cp -r dist node_modules package.json bundle/
           cp ../deploy/site/index.html bundle/site/
+          (cd bundle && node -e "require('sharp'); require('@node-rs/argon2'); console.log('native modules ok')")
           tar -czf bazar-tm-server.tar.gz -C bundle .
           ls -la bazar-tm-server.tar.gz
       - uses: actions/upload-artifact@v4

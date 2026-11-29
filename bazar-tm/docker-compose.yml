@@ -1,6 +1,6 @@
 # Bazar TM — local and server stack.
 # Ports are bound to 127.0.0.1 only: the outside world reaches the API through nginx with HTTPS.
-# File storage (S3-compatible) is chosen on Day 3, see docs/PLAN.md.
+# Product photos are kept on the server disk in the "media" volume (decision of Day 3, see docs/PLAN.md).
 services:
   postgres:
     image: postgres:16-alpine
@@ -42,9 +42,12 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    volumes:
+      - media:/var/lib/bazar-tm/media
     ports:
       - "127.0.0.1:3000:3000"
 
 volumes:
   pgdata:
   redisdata:
+  media:

@@ -16,8 +16,11 @@ export interface SavedImage {
   bytes: number;
 }
 
-/** Biggest picture we decode: 40 megapixels. A "picture bomb" (tiny file, huge size) is refused before it eats memory. */
-const MAX_PIXELS = 40_000_000;
+/**
+ * Biggest picture we decode: 25 megapixels (a 6000×4000 camera photo). A "picture bomb" (tiny file,
+ * huge size) is refused before it eats the memory of a small server.
+ */
+const MAX_PIXELS = 25_000_000;
 const MIN_FREE_BYTES = 300 * 1024 * 1024;
 export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 const ACCEPTED = new Set(['jpeg', 'png', 'webp']);
