@@ -59,6 +59,20 @@ jobs:
       - name: Dependency audit (informational)
         continue-on-error: true
         run: npm audit --omit=dev --audit-level=moderate
+      # Ready-to-run server for deploy/install.sh: compiled code + production libraries for
+      # Linux x86_64, plus the start page. The small server does not have to compile anything.
+      - name: Server bundle
+        run: |
+          npm prune --omit=dev
+          mkdir -p bundle/site
+          cp -r dist node_modules package.json bundle/
+          cp ../deploy/site/index.html bundle/site/
+          tar -czf bazar-tm-server.tar.gz -C bundle .
+          ls -la bazar-tm-server.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bazar-tm-server
+          path: bazar-tm/server/bazar-tm-server.tar.gz
 
   app:
     name: App (Flutter)
@@ -98,10 +112,13 @@ jobs:
       # The run number is the version code, so every new test build installs as an update.
       # Both APKs get the same version code, so a phone can switch between them.
       - name: Build APK (obfuscated release)
+        env:
+          # The server the test app talks to (repository variable BAZAR_API_URL can change it).
+          API_BASE_URL: ${{ vars.BAZAR_API_URL || 'https://sstymmarket.click/api/v1' }}
         run: |
-          flutter build apk --release --build-number=$GITHUB_RUN_NUMBER \
+          flutter build apk --release --build-number=$GITHUB_RUN_NUMBER --dart-define=API_BASE_URL=$API_BASE_URL \
             --obfuscate --split-debug-info=build/symbols/universal
-          flutter build apk --release --build-number=$GITHUB_RUN_NUMBER \
+          flutter build apk --release --build-number=$GITHUB_RUN_NUMBER --dart-define=API_BASE_URL=$API_BASE_URL \
             --split-per-abi --target-platform android-arm64 -P force-version-code-ignoring-abi=true \
             --obfuscate --split-debug-info=build/symbols/arm64
           mkdir -p dist
@@ -133,6 +150,10 @@ jobs:
         with:
           name: bazar-tm-apk
           path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: bazar-tm-server
+          path: dist
       - name: Replace the "bazar-tm-test" pre-release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -140,7 +161,7 @@ jobs:
         run: |
           TAG=bazar-tm-test
           gh release delete "$TAG" --cleanup-tag --yes || true
-          gh release create "$TAG" dist/bazar-tm.apk dist/bazar-tm-arm64.apk \
+          gh release create "$TAG" dist/bazar-tm.apk dist/bazar-tm-arm64.apk dist/bazar-tm-server.tar.gz \
             --prerelease --target "$GITHUB_SHA" \
             --title "Bazar TM — тестовая сборка №${{ github.run_number }}" \
-            --notes "Тестовая сборка на демо-данных (без сервера). bazar-tm.apk — для любого Android-телефона. bazar-tm-arm64.apk — та же программа, файл меньше, подходит большинству телефонов после 2017 года."
+            --notes "Тестовая сборка, подключена к серверу ${{ vars.BAZAR_API_URL || 'https://sstymmarket.click/api/v1' }}. bazar-tm.apk — для любого Android-телефона. bazar-tm-arm64.apk — та же программа, файл меньше, подходит большинству телефонов после 2017 года. bazar-tm-server.tar.gz — сервер для deploy/install.sh."
