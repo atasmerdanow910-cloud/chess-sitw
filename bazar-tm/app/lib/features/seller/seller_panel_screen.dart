@@ -6,10 +6,14 @@ import '../../core/theme/tokens.dart';
 import '../../data/mock_data.dart';
 import '../../data/models.dart';
 import '../../data/stores.dart';
+import '../../data/seller_remote.dart';
 import '../../l10n/app_localizations.dart';
+import '../../ui/api_errors.dart';
 import '../../ui/common.dart';
+import '../../ui/photos.dart';
 import '../orders/orders_screen.dart';
 import 'product_edit_screen.dart';
+import 'remote_product_edit_screen.dart';
 
 String planLabel(AppLocalizations l, SubscriptionPlan plan) => switch (plan) {
   SubscriptionPlan.trial => l.planTrial,
@@ -19,18 +23,40 @@ String planLabel(AppLocalizations l, SubscriptionPlan plan) => switch (plan) {
 };
 
 /// Seller panel (inside the app): overview, products, orders, shop profile.
-/// Day 1 shows the demo shop; from Day 2 the panel opens only for the "seller" role.
-class SellerPanelScreen extends StatelessWidget {
+/// A seller signed in through the server works with real data; the demo build shows test data.
+class SellerPanelScreen extends StatefulWidget {
   const SellerPanelScreen({super.key});
 
   @override
+  State<SellerPanelScreen> createState() => _SellerPanelScreenState();
+}
+
+class _SellerPanelScreenState extends State<SellerPanelScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !context.realSeller) return;
+      final store = context.app.sellerRemote;
+      if (!store.loaded && !store.loading) store.load();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final real = context.realSeller;
+    return real
+        ? ListenableBuilder(listenable: context.app.sellerRemote, builder: (context, _) => _frame(context, true))
+        : _frame(context, false);
+  }
+
+  Widget _frame(BuildContext context, bool real) {
     final l = context.l10n;
     final p = context.palette;
     final shop = MockData.shop(context.app.seller.shopId);
-    // A real seller (signed in through the server) sees their own shop name; products and orders
-    // are still demo data until Day 3–5.
+    final remote = real ? context.app.sellerRemote.shop : null;
     final realShop = context.app.auth.user?.shop;
+    final name = remote?.name ?? realShop?.name ?? shop.name;
     return DefaultTabController(
       length: 4,
       child: PageScaffold(
@@ -41,10 +67,13 @@ class SellerPanelScreen extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
               child: Row(
                 children: [
-                  ShopAvatar(realShop == null ? shop : _realShopLook(shop, realShop.name), size: 36),
+                  if (remote?.logoUrl != null)
+                    SizedBox(width: 36, height: 36, child: NetPhoto(remote!.logoUrl!, radius: 12))
+                  else
+                    ShopAvatar(name == shop.name ? shop : _realShopLook(shop, name), size: 36),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(realShop?.name ?? shop.name, style: context.text.titleMedium, overflow: TextOverflow.ellipsis),
+                    child: Text(name, style: context.text.titleMedium, overflow: TextOverflow.ellipsis),
                   ),
                 ],
               ),
@@ -68,7 +97,13 @@ class SellerPanelScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppSpace.sm),
-            const Expanded(child: TabBarView(children: [_Overview(), _Products(), _Orders(), _ShopProfile()])),
+            Expanded(
+              child: TabBarView(
+                children: real
+                    ? const [_RealOverview(), _RealProducts(), _RealOrders(), _RealShopProfile()]
+                    : const [_Overview(), _Products(), _Orders(), _ShopProfile()],
+              ),
+            ),
           ],
         ),
       ),
@@ -642,5 +677,424 @@ class _ShopProfileState extends State<_ShopProfile> {
         ],
       ),
     );
+  }
+}
+
+// ── The same panel on the server (signed-in seller) ─────────────────────────────
+
+/// Loading, error with "Retry", or the content. Each tab listens to the store itself:
+/// the tabs are const widgets and would not rebuild with the panel.
+Widget _remoteState(BuildContext context, SellerRemoteStore store, Widget Function() content) {
+  return ListenableBuilder(
+    listenable: store,
+    builder: (context, _) {
+      final l = context.l10n;
+      if (!store.loaded && store.error == null) return const Center(child: CircularProgressIndicator());
+      if (!store.loaded) {
+        return EmptyState(icon: Icons.cloud_off_rounded, title: errorText(l, store.error!), actionLabel: l.retry, onAction: store.load);
+      }
+      return content();
+    },
+  );
+}
+
+class _RealOverview extends StatelessWidget {
+  const _RealOverview();
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final p = context.palette;
+    final store = context.app.sellerRemote;
+    return _remoteState(context, store, () {
+      final products = store.products;
+      final attention = products.where((x) => x.photos.isEmpty || x.stock == 0).take(5).toList();
+      return RefreshIndicator(
+        onRefresh: store.load,
+        child: ListView(
+          padding: _listPadding(context),
+          children: [
+            _SubscriptionCard(seller: context.app.seller),
+            const SizedBox(height: AppSpace.xl),
+            Text(l.statistics, style: context.text.titleLarge),
+            const SizedBox(height: AppSpace.md),
+            LayoutBuilder(
+              builder: (context, c) {
+                final columns = c.maxWidth >= 560 ? 4 : 2;
+                final width = (c.maxWidth - (columns - 1) * AppSpace.md) / columns;
+                return Wrap(
+                  spacing: AppSpace.md,
+                  runSpacing: AppSpace.md,
+                  children: [
+                    for (final (label, value) in [
+                      (l.statProducts, products.length),
+                      (l.statInStock, products.where((x) => x.stock > 0).length),
+                      (l.statHidden, products.where((x) => !x.visible).length),
+                      (l.statNoPhoto, products.where((x) => x.photos.isEmpty).length),
+                    ])
+                      SizedBox(
+                        width: width,
+                        child: _StatTile(label: label, value: formatNumber(value)),
+                      ),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: AppSpace.xl),
+            Text(l.needsAttention, style: context.text.titleLarge),
+            const SizedBox(height: AppSpace.md),
+            if (attention.isEmpty)
+              InfoNote(products.isEmpty ? l.productsEmpty : l.allGood, icon: Icons.check_circle_outline_rounded)
+            else
+              for (final x in attention) ...[_RealProductRow(product: x), const SizedBox(height: AppSpace.sm)],
+            const SizedBox(height: AppSpace.lg),
+            Text(l.ordersLater, style: context.text.bodySmall?.copyWith(color: p.textTertiary)),
+          ],
+        ),
+      );
+    });
+  }
+}
+
+class _RealProducts extends StatelessWidget {
+  const _RealProducts();
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final store = context.app.sellerRemote;
+    return _remoteState(
+      context,
+      store,
+      () => RefreshIndicator(
+        onRefresh: store.load,
+        child: ListView(
+          padding: _listPadding(context),
+          children: [
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const RemoteProductEditScreen())),
+                icon: const Icon(Icons.add_rounded),
+                label: Text(l.addProduct),
+              ),
+            ),
+            const SizedBox(height: AppSpace.md),
+            if (store.products.isEmpty) EmptyState(icon: Icons.inventory_2_outlined, title: l.productsEmpty),
+            for (final x in store.products) ...[_RealProductRow(product: x), const SizedBox(height: AppSpace.sm)],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RealProductRow extends StatelessWidget {
+  const _RealProductRow({required this.product});
+
+  final RemoteProduct product;
+
+  Future<void> _act(BuildContext context, Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (e) {
+      if (context.mounted) context.showMessage(errorText(context.l10n, e));
+    }
+  }
+
+  Future<void> _confirmDelete(BuildContext context) async {
+    final l = context.l10n;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(l.deleteProductQuestion),
+        content: Text(l.deleteProductText),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(l.cancel)),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: context.palette.danger),
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(l.delete),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && context.mounted) await _act(context, () => context.app.sellerRemote.deleteProduct(product));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final p = context.palette;
+    final store = context.app.sellerRemote;
+    final stockColor = product.stock == 0 ? p.danger : (product.stock <= 5 ? p.warn : p.textSecondary);
+    final stockText = product.stock == 0 ? l.outOfStock : l.inStock(product.stock);
+    return Opacity(
+      opacity: product.visible ? 1 : 0.6,
+      child: Pressable(
+        semanticLabel: product.title,
+        onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => RemoteProductEditScreen(product: product))),
+        child: SurfaceCard(
+          padding: const EdgeInsets.fromLTRB(10, 10, 4, 10),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 58,
+                height: 58,
+                child: product.photos.isEmpty
+                    ? Container(
+                        decoration: BoxDecoration(color: p.surfaceRaised, borderRadius: BorderRadius.circular(14)),
+                        child: Icon(Icons.add_a_photo_outlined, color: p.textTertiary),
+                      )
+                    : NetPhoto(product.photos.first.thumbUrl, radius: 14),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(product.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.titleSmall),
+                    const SizedBox(height: 2),
+                    Text(formatTmt(product.price), style: context.text.bodyMedium),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            stockText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.text.bodySmall?.copyWith(color: stockColor),
+                          ),
+                        ),
+                        if (product.photos.isEmpty) ...[
+                          const SizedBox(width: 6),
+                          Icon(Icons.hide_image_outlined, size: 14, color: p.warn),
+                          const SizedBox(width: 3),
+                          Flexible(
+                            child: Text(l.statNoPhoto, maxLines: 1, style: context.text.bodySmall?.copyWith(color: p.warn)),
+                          ),
+                        ],
+                        if (!product.visible) ...[
+                          const SizedBox(width: 6),
+                          Icon(Icons.visibility_off_outlined, size: 14, color: p.textTertiary),
+                          const SizedBox(width: 3),
+                          Flexible(
+                            child: Text(l.hidden, maxLines: 1, style: context.text.bodySmall?.copyWith(color: p.textTertiary)),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuButton<_ProductAction>(
+                tooltip: l.editProduct,
+                onSelected: (a) {
+                  switch (a) {
+                    case _ProductAction.edit:
+                      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => RemoteProductEditScreen(product: product)));
+                    case _ProductAction.toggle:
+                      _act(context, () async {
+                        await store.setVisible(product, !product.visible);
+                        if (product.visible && context.mounted) context.showMessage(l.hiddenHint);
+                      });
+                    case _ProductAction.delete:
+                      _confirmDelete(context);
+                  }
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(value: _ProductAction.edit, child: Text(l.editProduct)),
+                  PopupMenuItem(value: _ProductAction.toggle, child: Text(product.visible ? l.hide : l.show)),
+                  PopupMenuItem(
+                    value: _ProductAction.delete,
+                    child: Text(l.delete, style: TextStyle(color: p.danger)),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RealOrders extends StatelessWidget {
+  const _RealOrders();
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return EmptyState(icon: Icons.receipt_long_outlined, title: l.ordersEmpty, hint: l.ordersLater);
+  }
+}
+
+class _RealShopProfile extends StatefulWidget {
+  const _RealShopProfile();
+
+  @override
+  State<_RealShopProfile> createState() => _RealShopProfileState();
+}
+
+class _RealShopProfileState extends State<_RealShopProfile> {
+  final _form = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _description = TextEditingController();
+  final _market = TextEditingController();
+  final _hours = TextEditingController();
+  final _phone = TextEditingController();
+  final _legal = TextEditingController();
+  final _returns = TextEditingController();
+  String? _filledFor;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    for (final c in [_name, _description, _market, _hours, _phone, _legal, _returns]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _fill(ShopProfile shop) {
+    if (_filledFor == shop.id) return;
+    _filledFor = shop.id;
+    _name.text = shop.name;
+    _description.text = shop.description;
+    _market.text = shop.address;
+    _hours.text = shop.hours;
+    _phone.text = shop.phone.isEmpty ? '+993 ' : formatPhone(shop.phone);
+    _legal.text = shop.legalName;
+    _returns.text = shop.returnPolicy;
+  }
+
+  Future<void> _run(Future<void> Function() action, String done) async {
+    setState(() => _busy = true);
+    try {
+      await action();
+      if (mounted) context.showMessage(done);
+    } catch (e) {
+      if (mounted) context.showMessage(errorText(context.l10n, e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final p = context.palette;
+    final store = context.app.sellerRemote;
+    String? required(String? v) => (v == null || v.trim().isEmpty) ? l.requiredField : null;
+    const gap = SizedBox(height: AppSpace.md);
+    return _remoteState(context, store, () {
+      final shop = store.shop!;
+      _fill(shop);
+      return Form(
+        key: _form,
+        child: ListView(
+          padding: _listPadding(context),
+          children: [
+            SurfaceCard(
+              padding: const EdgeInsets.all(AppSpace.md),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 56,
+                    height: 56,
+                    child: shop.logoUrl == null
+                        ? Container(
+                            decoration: BoxDecoration(color: p.surfaceRaised, borderRadius: BorderRadius.circular(18)),
+                            child: Icon(Icons.storefront_outlined, color: p.textTertiary),
+                          )
+                        : NetPhoto(shop.logoUrl!, radius: 18),
+                  ),
+                  const SizedBox(width: AppSpace.md),
+                  Expanded(child: Text(l.logo, style: context.text.titleSmall)),
+                  OutlinedButton(
+                    onPressed: _busy
+                        ? null
+                        : () async {
+                            final picked = await pickPhotos(context, max: 1);
+                            if (picked.isNotEmpty && mounted) await _run(() => store.uploadLogo(picked.first), l.saved);
+                          },
+                    child: Text(shop.logoUrl == null ? l.addPhoto : l.replace),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpace.lg),
+            TextFormField(
+              controller: _name,
+              decoration: InputDecoration(labelText: l.shopName, counterText: ''),
+              validator: required,
+              maxLength: 80,
+            ),
+            gap,
+            TextFormField(
+              controller: _description,
+              decoration: InputDecoration(labelText: l.shopDescription),
+              minLines: 2,
+              maxLines: 5,
+              maxLength: 600,
+            ),
+            gap,
+            TextFormField(
+              controller: _market,
+              decoration: InputDecoration(labelText: l.marketAddress, counterText: ''),
+              maxLength: 160,
+            ),
+            gap,
+            TextFormField(
+              controller: _hours,
+              decoration: InputDecoration(labelText: l.workingHours, hintText: '09:00–19:00', counterText: ''),
+              maxLength: 60,
+            ),
+            gap,
+            TextFormField(
+              controller: _phone,
+              keyboardType: TextInputType.phone,
+              decoration: InputDecoration(labelText: l.phone),
+            ),
+            gap,
+            TextFormField(
+              controller: _legal,
+              decoration: InputDecoration(labelText: l.legalName, counterText: ''),
+              maxLength: 120,
+            ),
+            gap,
+            TextFormField(
+              controller: _returns,
+              decoration: InputDecoration(labelText: l.returnPolicy),
+              minLines: 2,
+              maxLines: 5,
+              maxLength: 1000,
+            ),
+            const SizedBox(height: AppSpace.lg),
+            FilledButton(
+              onPressed: _busy
+                  ? null
+                  : () {
+                      if (!_form.currentState!.validate()) return;
+                      _run(
+                        () => store.saveShop({
+                          'name': _name.text.trim(),
+                          'description': _description.text.trim(),
+                          'address': _market.text.trim(),
+                          'hours': _hours.text.trim(),
+                          'phone': _phone.text.trim(),
+                          'legalName': _legal.text.trim(),
+                          'returnPolicy': _returns.text.trim(),
+                        }),
+                        l.saved,
+                      );
+                    },
+              child: Text(l.save),
+            ),
+          ],
+        ),
+      );
+    });
   }
 }

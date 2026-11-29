@@ -772,6 +772,116 @@ class AppLocalizationsRu extends AppLocalizations {
   String get errUnknown => 'Что-то пошло не так. Попробуйте ещё раз.';
 
   @override
+  String get inviteSeller => 'Пригласить торговца';
+
+  @override
+  String get createInvite => 'Создать код';
+
+  @override
+  String get inviteCodeHint => 'Передайте код торговцу лично. Код работает один раз и 7 дней.';
+
+  @override
+  String get copy => 'Скопировать';
+
+  @override
+  String get copied => 'Скопировано';
+
+  @override
+  String get invitesTitle => 'Приглашения';
+
+  @override
+  String get invitesEmpty => 'Приглашений пока нет';
+
+  @override
+  String get inviteActive => 'Действует';
+
+  @override
+  String get inviteUsed => 'Использован';
+
+  @override
+  String get inviteExpired => 'Истёк';
+
+  @override
+  String get inviteRevoked => 'Отменён';
+
+  @override
+  String get revokeInvite => 'Отменить код';
+
+  @override
+  String validUntil(String date) {
+    return 'до $date';
+  }
+
+  @override
+  String get sellerName => 'Имя торговца';
+
+  @override
+  String get sellerPhoneOptional => 'Телефон торговца (необязательно)';
+
+  @override
+  String get productPhotos => 'Фото товара';
+
+  @override
+  String get photoMain => 'Главное';
+
+  @override
+  String get makeMain => 'Сделать главным';
+
+  @override
+  String get removePhoto => 'Удалить фото';
+
+  @override
+  String get photoFromGallery => 'Из галереи';
+
+  @override
+  String get photoFromCamera => 'Снять камерой';
+
+  @override
+  String get uploadingPhotos => 'Загружаю фото…';
+
+  @override
+  String get statInStock => 'В наличии';
+
+  @override
+  String get statHidden => 'Скрыто';
+
+  @override
+  String get statNoPhoto => 'Без фото';
+
+  @override
+  String get needsAttention => 'Требуют внимания';
+
+  @override
+  String get allGood => 'Все товары с фото и в наличии';
+
+  @override
+  String get ordersLater => 'Заказы появятся здесь, когда покупатели начнут оформлять их через сервер (день 5).';
+
+  @override
+  String get invalidPrice => 'Введите цену, например 1250 или 99,50';
+
+  @override
+  String get replace => 'Заменить';
+
+  @override
+  String get errFileTooLarge => 'Файл больше 8 МБ';
+
+  @override
+  String get errInvalidImage => 'Это не фото. Подойдут JPG, PNG или WebP.';
+
+  @override
+  String get errTooManyPhotos => 'Не больше 10 фото на товар';
+
+  @override
+  String get errDiskFull => 'На сервере закончилось место. Сообщите владельцу площадки.';
+
+  @override
+  String get errShopBlocked => 'Магазин не активен. Свяжитесь с владельцем площадки.';
+
+  @override
+  String get errServerUnavailable => 'Сервер временно недоступен. Попробуйте позже.';
+
+  @override
   String get retry => 'Повторить';
 
   @override

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/settings/app_settings.dart';
 import 'core/theme/tokens.dart';
 import 'data/auth_store.dart';
+import 'data/seller_remote.dart';
 import 'data/stores.dart';
 import 'l10n/app_localizations.dart';
 
@@ -23,6 +24,7 @@ class AppScope extends InheritedWidget {
     super.key,
     required this.settings,
     required this.auth,
+    required this.sellerRemote,
     required this.products,
     required this.cart,
     required this.favorites,
@@ -36,6 +38,9 @@ class AppScope extends InheritedWidget {
 
   final AppSettings settings;
   final AuthStore auth;
+
+  /// The seller panel's data on the server (only for a signed-in seller).
+  final SellerRemoteStore sellerRemote;
   final ProductStore products;
   final CartStore cart;
   final FavoritesStore favorites;
@@ -81,6 +86,9 @@ extension AppContext on BuildContext {
         ),
       );
   }
+
+  /// True when the seller panel works with the server, false in the demo build or for non-sellers.
+  bool get realSeller => app.auth.serverConnected && app.auth.user?.role == UserRole.seller;
 
   /// Placeholder for actions that arrive on later days (login, uploads, voice).
   void comingSoon() => showMessage(l10n.comingSoon);

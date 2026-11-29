@@ -7,6 +7,7 @@ import '../../data/auth_store.dart';
 import '../../ui/api_errors.dart';
 import '../../ui/common.dart';
 import '../orders/orders_screen.dart';
+import '../owner/owner_invites_screen.dart';
 import '../seller/seller_panel_screen.dart';
 import '../shell/root_shell.dart';
 import 'change_password_screen.dart';
@@ -14,7 +15,7 @@ import 'favorites_screen.dart';
 import 'login_screen.dart';
 
 /// Version shown at the bottom of the profile.
-const appVersion = '0.2.0';
+const appVersion = '0.3.0';
 
 /// Profile tab: sign-in, orders, favorites, language, theme, seller entry.
 class ProfileScreen extends StatelessWidget {
@@ -105,7 +106,12 @@ class ProfileScreen extends StatelessWidget {
                   if (role == UserRole.seller)
                     _Row(icon: Icons.space_dashboard_outlined, title: l.sellerPanel, accent: true, onTap: () => _openSellerPanel(context))
                   else if (role == UserRole.owner)
-                    _Row(icon: Icons.admin_panel_settings_outlined, title: l.ownerPanel, accent: true, onTap: context.comingSoon)
+                    _Row(
+                      icon: Icons.person_add_alt_1_outlined,
+                      title: l.inviteSeller,
+                      accent: true,
+                      onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const OwnerInvitesScreen())),
+                    )
                   else
                     _Row(icon: Icons.storefront_outlined, title: l.iAmSeller, onTap: () => _showInvite(context)),
                   // Without a server (demo build) the seller panel can still be looked at.

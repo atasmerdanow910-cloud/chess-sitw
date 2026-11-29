@@ -7,6 +7,7 @@ import 'core/settings/app_settings.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/tokens.dart';
 import 'data/auth_store.dart';
+import 'data/seller_remote.dart';
 import 'data/stores.dart';
 import 'features/onboarding/language_screen.dart';
 import 'features/shell/root_shell.dart';
@@ -27,6 +28,7 @@ class _BazarAppState extends State<BazarApp> {
   static final _light = buildAppTheme(Brightness.light);
   static final _dark = buildAppTheme(Brightness.dark);
 
+  late final SellerRemoteStore _sellerRemote = SellerRemoteStore(widget.auth.api);
   late final ProductStore _products = ProductStore();
   late final CartStore _cart = CartStore();
   late final FavoritesStore _favorites = FavoritesStore();
@@ -40,8 +42,20 @@ class _BazarAppState extends State<BazarApp> {
   void initState() {
     super.initState();
     widget.auth.restore().catchError((Object _) {});
+    widget.auth.addListener(_onAuthChange);
     // The server keeps the user's language for messages and notifications.
     widget.settings.addListener(_syncLocale);
+  }
+
+  /// Another account (or none) must not see the previous seller's data.
+  String? _sellerId;
+  void _onAuthChange() {
+    final user = widget.auth.user;
+    final sellerId = user?.role == UserRole.seller ? user!.id : null;
+    if (sellerId != _sellerId) {
+      _sellerId = sellerId;
+      _sellerRemote.clear();
+    }
   }
 
   void _syncLocale() {
@@ -52,7 +66,8 @@ class _BazarAppState extends State<BazarApp> {
   @override
   void dispose() {
     widget.settings.removeListener(_syncLocale);
-    for (final n in <ChangeNotifier>[_products, _cart, _favorites, _orders, _chats, _tab, _catalogRequest]) {
+    widget.auth.removeListener(_onAuthChange);
+    for (final n in <ChangeNotifier>[_sellerRemote, _products, _cart, _favorites, _orders, _chats, _tab, _catalogRequest]) {
       n.dispose();
     }
     super.dispose();
@@ -64,6 +79,7 @@ class _BazarAppState extends State<BazarApp> {
     return AppScope(
       settings: settings,
       auth: widget.auth,
+      sellerRemote: _sellerRemote,
       products: _products,
       cart: _cart,
       favorites: _favorites,

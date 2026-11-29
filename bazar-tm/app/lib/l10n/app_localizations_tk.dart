@@ -732,6 +732,116 @@ class AppLocalizationsTk extends AppLocalizations {
   String get errUnknown => 'Näsazlyk ýüze çykdy. Gaýtadan synanyşyň.';
 
   @override
+  String get inviteSeller => 'Söwdagäri çagyrmak';
+
+  @override
+  String get createInvite => 'Kod döret';
+
+  @override
+  String get inviteCodeHint => 'Kody söwdagäre şahsy beriň. Kod bir gezek we 7 gün işleýär.';
+
+  @override
+  String get copy => 'Göçür';
+
+  @override
+  String get copied => 'Göçürildi';
+
+  @override
+  String get invitesTitle => 'Çakylyklar';
+
+  @override
+  String get invitesEmpty => 'Entek çakylyk ýok';
+
+  @override
+  String get inviteActive => 'Işjeň';
+
+  @override
+  String get inviteUsed => 'Ulanyldy';
+
+  @override
+  String get inviteExpired => 'Möhleti geçdi';
+
+  @override
+  String get inviteRevoked => 'Ýatyryldy';
+
+  @override
+  String get revokeInvite => 'Kody ýatyr';
+
+  @override
+  String validUntil(String date) {
+    return '$date çenli';
+  }
+
+  @override
+  String get sellerName => 'Söwdagäriň ady';
+
+  @override
+  String get sellerPhoneOptional => 'Söwdagäriň telefony (hökman däl)';
+
+  @override
+  String get productPhotos => 'Harydyň suratlary';
+
+  @override
+  String get photoMain => 'Esasy';
+
+  @override
+  String get makeMain => 'Esasy et';
+
+  @override
+  String get removePhoto => 'Suraty poz';
+
+  @override
+  String get photoFromGallery => 'Galereýadan';
+
+  @override
+  String get photoFromCamera => 'Kamera bilen düşür';
+
+  @override
+  String get uploadingPhotos => 'Suratlar ýüklenýär…';
+
+  @override
+  String get statInStock => 'Bar';
+
+  @override
+  String get statHidden => 'Gizlenen';
+
+  @override
+  String get statNoPhoto => 'Suratsyz';
+
+  @override
+  String get needsAttention => 'Üns bermeli';
+
+  @override
+  String get allGood => 'Ähli harytlar suratly we bar';
+
+  @override
+  String get ordersLater => 'Alyjylar serwer arkaly sargyt edip başlanda sargytlar şu ýerde görüner (5-nji gün).';
+
+  @override
+  String get invalidPrice => 'Bahany giriziň, meselem 1250 ýa-da 99,50';
+
+  @override
+  String get replace => 'Çalyş';
+
+  @override
+  String get errFileTooLarge => 'Faýl 8 MB-dan uly';
+
+  @override
+  String get errInvalidImage => 'Bu surat däl. JPG, PNG ýa-da WebP bolmaly.';
+
+  @override
+  String get errTooManyPhotos => 'Bir haryda 10-dan köp surat bolmaly däl';
+
+  @override
+  String get errDiskFull => 'Serwerde ýer gutardy. Meýdançanyň eýesine habar beriň.';
+
+  @override
+  String get errShopBlocked => 'Dükan işjeň däl. Meýdançanyň eýesi bilen habarlaşyň.';
+
+  @override
+  String get errServerUnavailable => 'Serwer wagtlaýyn elýeterli däl. Soňrak synanyşyň.';
+
+  @override
   String get retry => 'Gaýtadan synanyş';
 
   @override

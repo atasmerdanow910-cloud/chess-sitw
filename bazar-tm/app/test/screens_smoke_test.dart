@@ -3,10 +3,13 @@ import 'package:bazar_tm/data/mock_data.dart';
 import 'package:bazar_tm/features/chat/chat_screen.dart';
 import 'package:bazar_tm/features/orders/orders_screen.dart';
 import 'package:bazar_tm/features/product/product_screen.dart';
+import 'package:bazar_tm/features/owner/owner_invites_screen.dart';
 import 'package:bazar_tm/features/profile/change_password_screen.dart';
 import 'package:bazar_tm/features/profile/favorites_screen.dart';
 import 'package:bazar_tm/features/profile/login_screen.dart';
+import 'package:bazar_tm/data/seller_remote.dart';
 import 'package:bazar_tm/features/seller/product_edit_screen.dart';
+import 'package:bazar_tm/features/seller/remote_product_edit_screen.dart';
 import 'package:bazar_tm/features/seller/seller_panel_screen.dart';
 import 'package:bazar_tm/features/shell/root_shell.dart';
 import 'package:bazar_tm/features/shop/shop_screen.dart';
@@ -26,6 +29,9 @@ void main() {
           testWidgets('every screen renders: $locale, $theme, ${width.toInt()} px, ${signedIn ? 'seller' : 'guest'}', (tester) async {
             // Signed in: a seller with a long shop name, as the server describes them.
             final server = FakeServer()..addUser('+99365123456', 'Bazar-2026', name: 'Annagurbanguly Durdymuhammedow', role: 'seller');
+            server
+              ..addProduct('+99365123456', 'Smart-sagat Watch 9 — gara reňk, iki sany bilezik bilen', price: 520.5, stock: 0)
+              ..addProduct('+99365123456', 'Power bank 20 000 mAh', photos: 3, visible: false);
             final auth = signedIn ? server.auth() : demoAuth();
             if (signedIn) {
               await tester.runAsync(() => auth.login(phone: '+99365123456', password: 'Bazar-2026'));
@@ -72,6 +78,11 @@ void main() {
                 }
               },
             );
+            if (signedIn) {
+              await open(const RemoteProductEditScreen());
+              await open(RemoteProductEditScreen(product: RemoteProduct.fromJson(server.products['+99365123456']!.last)));
+              await open(const OwnerInvitesScreen());
+            }
             expect(tester.takeException(), isNull);
           });
         }

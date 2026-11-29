@@ -1496,6 +1496,222 @@ abstract class AppLocalizations {
   /// **'Что-то пошло не так. Попробуйте ещё раз.'**
   String get errUnknown;
 
+  /// No description provided for @inviteSeller.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пригласить торговца'**
+  String get inviteSeller;
+
+  /// No description provided for @createInvite.
+  ///
+  /// In ru, this message translates to:
+  /// **'Создать код'**
+  String get createInvite;
+
+  /// No description provided for @inviteCodeHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Передайте код торговцу лично. Код работает один раз и 7 дней.'**
+  String get inviteCodeHint;
+
+  /// No description provided for @copy.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скопировать'**
+  String get copy;
+
+  /// No description provided for @copied.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скопировано'**
+  String get copied;
+
+  /// No description provided for @invitesTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Приглашения'**
+  String get invitesTitle;
+
+  /// No description provided for @invitesEmpty.
+  ///
+  /// In ru, this message translates to:
+  /// **'Приглашений пока нет'**
+  String get invitesEmpty;
+
+  /// No description provided for @inviteActive.
+  ///
+  /// In ru, this message translates to:
+  /// **'Действует'**
+  String get inviteActive;
+
+  /// No description provided for @inviteUsed.
+  ///
+  /// In ru, this message translates to:
+  /// **'Использован'**
+  String get inviteUsed;
+
+  /// No description provided for @inviteExpired.
+  ///
+  /// In ru, this message translates to:
+  /// **'Истёк'**
+  String get inviteExpired;
+
+  /// No description provided for @inviteRevoked.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отменён'**
+  String get inviteRevoked;
+
+  /// No description provided for @revokeInvite.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отменить код'**
+  String get revokeInvite;
+
+  /// No description provided for @validUntil.
+  ///
+  /// In ru, this message translates to:
+  /// **'до {date}'**
+  String validUntil(String date);
+
+  /// No description provided for @sellerName.
+  ///
+  /// In ru, this message translates to:
+  /// **'Имя торговца'**
+  String get sellerName;
+
+  /// No description provided for @sellerPhoneOptional.
+  ///
+  /// In ru, this message translates to:
+  /// **'Телефон торговца (необязательно)'**
+  String get sellerPhoneOptional;
+
+  /// No description provided for @productPhotos.
+  ///
+  /// In ru, this message translates to:
+  /// **'Фото товара'**
+  String get productPhotos;
+
+  /// No description provided for @photoMain.
+  ///
+  /// In ru, this message translates to:
+  /// **'Главное'**
+  String get photoMain;
+
+  /// No description provided for @makeMain.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сделать главным'**
+  String get makeMain;
+
+  /// No description provided for @removePhoto.
+  ///
+  /// In ru, this message translates to:
+  /// **'Удалить фото'**
+  String get removePhoto;
+
+  /// No description provided for @photoFromGallery.
+  ///
+  /// In ru, this message translates to:
+  /// **'Из галереи'**
+  String get photoFromGallery;
+
+  /// No description provided for @photoFromCamera.
+  ///
+  /// In ru, this message translates to:
+  /// **'Снять камерой'**
+  String get photoFromCamera;
+
+  /// No description provided for @uploadingPhotos.
+  ///
+  /// In ru, this message translates to:
+  /// **'Загружаю фото…'**
+  String get uploadingPhotos;
+
+  /// No description provided for @statInStock.
+  ///
+  /// In ru, this message translates to:
+  /// **'В наличии'**
+  String get statInStock;
+
+  /// No description provided for @statHidden.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скрыто'**
+  String get statHidden;
+
+  /// No description provided for @statNoPhoto.
+  ///
+  /// In ru, this message translates to:
+  /// **'Без фото'**
+  String get statNoPhoto;
+
+  /// No description provided for @needsAttention.
+  ///
+  /// In ru, this message translates to:
+  /// **'Требуют внимания'**
+  String get needsAttention;
+
+  /// No description provided for @allGood.
+  ///
+  /// In ru, this message translates to:
+  /// **'Все товары с фото и в наличии'**
+  String get allGood;
+
+  /// No description provided for @ordersLater.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заказы появятся здесь, когда покупатели начнут оформлять их через сервер (день 5).'**
+  String get ordersLater;
+
+  /// No description provided for @invalidPrice.
+  ///
+  /// In ru, this message translates to:
+  /// **'Введите цену, например 1250 или 99,50'**
+  String get invalidPrice;
+
+  /// No description provided for @replace.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заменить'**
+  String get replace;
+
+  /// No description provided for @errFileTooLarge.
+  ///
+  /// In ru, this message translates to:
+  /// **'Файл больше 8 МБ'**
+  String get errFileTooLarge;
+
+  /// No description provided for @errInvalidImage.
+  ///
+  /// In ru, this message translates to:
+  /// **'Это не фото. Подойдут JPG, PNG или WebP.'**
+  String get errInvalidImage;
+
+  /// No description provided for @errTooManyPhotos.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не больше 10 фото на товар'**
+  String get errTooManyPhotos;
+
+  /// No description provided for @errDiskFull.
+  ///
+  /// In ru, this message translates to:
+  /// **'На сервере закончилось место. Сообщите владельцу площадки.'**
+  String get errDiskFull;
+
+  /// No description provided for @errShopBlocked.
+  ///
+  /// In ru, this message translates to:
+  /// **'Магазин не активен. Свяжитесь с владельцем площадки.'**
+  String get errShopBlocked;
+
+  /// No description provided for @errServerUnavailable.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сервер временно недоступен. Попробуйте позже.'**
+  String get errServerUnavailable;
+
   /// No description provided for @retry.
   ///
   /// In ru, this message translates to:

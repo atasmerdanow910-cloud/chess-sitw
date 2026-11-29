@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart' show MediaType;
 
 /// Error from the server or the network. [code] matches the server's error codes
 /// (invalid_credentials, phone_taken, …) plus `network` and `not_configured` from the app itself.
@@ -44,19 +45,56 @@ class ApiClient {
 
   Future<Map<String, dynamic>> patch(String path, Object body) => _send('PATCH', path, body: body);
 
-  Future<Map<String, dynamic>> _send(String method, String path, {Object? body, bool auth = true, bool retried = false}) async {
+  Future<Map<String, dynamic>> put(String path, Object body) => _send('PUT', path, body: body);
+
+  Future<Map<String, dynamic>> delete(String path) => _send('DELETE', path);
+
+  /// Sends one file as multipart/form-data in the field "file" (photos).
+  Future<Map<String, dynamic>> upload(String path, List<int> bytes, {required String filename, String contentType = 'image/jpeg'}) =>
+      _send('POST', path, file: (bytes: bytes, filename: filename, contentType: contentType));
+
+  /// Photos come as paths like /bazar-media/…; they live on the same host as the API.
+  String mediaUrl(String path) {
+    if (path.startsWith('http://') || path.startsWith('https://')) return path;
+    final api = Uri.parse(baseUrl);
+    return api.replace(path: path, query: null).toString();
+  }
+
+  Future<Map<String, dynamic>> _send(
+    String method,
+    String path, {
+    Object? body,
+    ({List<int> bytes, String filename, String contentType})? file,
+    bool auth = true,
+    bool retried = false,
+  }) async {
     if (!configured) throw const ApiException('not_configured');
-    final request = http.Request(method, Uri.parse('$baseUrl$path'))..headers['Accept'] = 'application/json';
-    if (body != null) {
-      request.headers['Content-Type'] = 'application/json; charset=utf-8';
-      request.body = jsonEncode(body);
+    final uri = Uri.parse('$baseUrl$path');
+    // A request can be sent only once, so it is built again for the repeat after a token refresh.
+    final http.BaseRequest request;
+    if (file != null) {
+      final parts = file.contentType.split('/');
+      request = http.MultipartRequest(method, uri)
+        ..files.add(
+          http.MultipartFile.fromBytes('file', file.bytes, filename: file.filename, contentType: MediaType(parts.first, parts.last)),
+        );
+    } else {
+      final plain = http.Request(method, uri);
+      if (body != null) {
+        plain.headers['Content-Type'] = 'application/json; charset=utf-8';
+        plain.body = jsonEncode(body);
+      }
+      request = plain;
     }
+    request.headers['Accept'] = 'application/json';
     final token = accessToken;
     if (auth && token != null) request.headers['Authorization'] = 'Bearer $token';
 
     http.Response response;
     try {
-      response = await http.Response.fromStream(await _http.send(request).timeout(timeout)).timeout(timeout);
+      // Photos get more time: a phone on a slow network uploads ~1 MB.
+      final limit = file != null ? timeout * 3 : timeout;
+      response = await http.Response.fromStream(await _http.send(request).timeout(limit)).timeout(limit);
     } on TimeoutException {
       throw const ApiException('network');
     } on http.ClientException {
@@ -66,11 +104,18 @@ class ApiClient {
     final json = _decode(response);
     if (response.statusCode >= 200 && response.statusCode < 300) return json;
 
-    final code = json['error'] is String ? json['error'] as String : 'unknown';
+    final code = json['error'] is String
+        ? json['error'] as String
+        : switch (response.statusCode) {
+            // nginx answers these itself, with an HTML page
+            413 => 'file_too_large',
+            >= 500 => 'server_unavailable',
+            _ => 'unknown',
+          };
     final retryable = code == 'session_expired' || code == 'unauthorized';
     if (response.statusCode == 401 && auth && retryable && !retried && onUnauthorized != null) {
       final fresh = await onUnauthorized!();
-      if (fresh != null) return _send(method, path, body: body, auth: auth, retried: true);
+      if (fresh != null) return _send(method, path, body: body, file: file, auth: auth, retried: true);
       throw const ApiException('session_expired', status: 401);
     }
     throw ApiException(code, status: response.statusCode, retryAfterSeconds: (json['retryAfterSeconds'] as num?)?.toInt());
