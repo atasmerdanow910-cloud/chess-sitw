@@ -7,6 +7,7 @@ import '../../data/auth_store.dart';
 import '../../ui/api_errors.dart';
 import '../../ui/common.dart';
 import '../orders/orders_screen.dart';
+import '../announcements/announcements_screen.dart';
 import '../owner/owner_invites_screen.dart';
 import '../owner/owner_panel_screen.dart';
 import '../seller/seller_panel_screen.dart';
@@ -150,6 +151,18 @@ class ProfileScreen extends StatelessWidget {
                 const SizedBox(height: AppSpace.lg),
                 _Group(
                   children: [
+                    // Day 8: the platform owner's messages to sellers or buyers.
+                    if (app.auth.serverConnected)
+                      ListenableBuilder(
+                        listenable: app.announcements,
+                        builder: (context, _) => _Row(
+                          icon: Icons.campaign_outlined,
+                          title: l.announcements,
+                          accent: app.announcements.unread > 0,
+                          trailing: app.announcements.unread > 0 ? '${app.announcements.unread}' : null,
+                          onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const AnnouncementsScreen())),
+                        ),
+                      ),
                     _Row(
                       icon: Icons.key_rounded,
                       title: l.changePassword,

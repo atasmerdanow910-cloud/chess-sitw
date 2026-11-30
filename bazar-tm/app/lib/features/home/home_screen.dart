@@ -10,6 +10,7 @@ import '../../ui/api_errors.dart';
 import '../../ui/cards.dart';
 import '../../ui/common.dart';
 import '../../ui/photos.dart';
+import '../announcements/announcements_screen.dart';
 import '../shell/root_shell.dart';
 import '../shop/shop_screen.dart';
 
@@ -119,6 +120,34 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
+            ),
+          ),
+          // Day 8: new messages from the platform owner, one tap to read them.
+          SliverToBoxAdapter(
+            child: ListenableBuilder(
+              listenable: context.app.announcements,
+              builder: (context, _) {
+                final unread = context.app.announcements.unread;
+                if (unread == 0) return const SizedBox.shrink();
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.md, AppSpace.lg, 0),
+                  child: Pressable(
+                    semanticLabel: l.newAnnouncements(unread),
+                    onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const AnnouncementsScreen())),
+                    child: SurfaceCard(
+                      padding: const EdgeInsets.all(AppSpace.md),
+                      child: Row(
+                        children: [
+                          Icon(Icons.campaign_outlined, color: p.accent),
+                          const SizedBox(width: AppSpace.md),
+                          Expanded(child: Text(l.newAnnouncements(unread), style: context.text.titleSmall)),
+                          Icon(Icons.chevron_right_rounded, color: p.textTertiary),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
           ),
           SliverToBoxAdapter(child: _Banners(owned: data?.banners ?? const [])),

@@ -4,6 +4,7 @@ import 'core/platform/device_files.dart';
 import 'core/push/push_setup.dart';
 import 'core/settings/app_settings.dart';
 import 'core/theme/tokens.dart';
+import 'data/announcements.dart';
 import 'data/auth_store.dart';
 import 'data/catalog.dart';
 import 'data/chat_hub.dart';
@@ -31,6 +32,7 @@ class AppScope extends InheritedWidget {
     required this.settings,
     required this.auth,
     required this.sellerRemote,
+    required this.announcements,
     required this.catalog,
     required this.ordersApi,
     required this.sellerOrders,
@@ -54,6 +56,9 @@ class AppScope extends InheritedWidget {
 
   /// The seller panel's data on the server (only for a signed-in seller).
   final SellerRemoteStore sellerRemote;
+
+  /// "Сообщения площадки": the owner's messages and how many are new.
+  final AnnouncementsStore announcements;
 
   /// The buyer's catalog: from the server, or demo data when the app has no server.
   final CatalogSource catalog;

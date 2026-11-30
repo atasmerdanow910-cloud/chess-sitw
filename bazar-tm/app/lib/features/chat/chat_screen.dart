@@ -11,6 +11,7 @@ import '../../data/mock_data.dart';
 import '../../data/models.dart';
 import '../../ui/common.dart';
 import '../../ui/report_sheet.dart';
+import '../../data/chat_remote.dart' show ReportTarget;
 import '../product/product_screen.dart';
 import 'remote_chat_screen.dart';
 
@@ -147,7 +148,11 @@ class _ChatScreenState extends State<ChatScreen> {
         ],
       ),
       actions: [
-        IconButton(tooltip: l.report, onPressed: () => showReportSheet(context), icon: const Icon(Icons.flag_outlined)),
+        IconButton(
+          tooltip: l.report,
+          onPressed: () => showReportSheet(context, target: ReportTarget.shop, targetId: shop.id),
+          icon: const Icon(Icons.flag_outlined),
+        ),
         const SizedBox(width: 4),
       ],
       leading: const BackButton(),

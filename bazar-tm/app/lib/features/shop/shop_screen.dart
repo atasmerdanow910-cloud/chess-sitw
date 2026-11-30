@@ -9,8 +9,10 @@ import '../../data/models.dart';
 import '../../ui/api_errors.dart';
 import '../../ui/cards.dart';
 import '../../ui/common.dart';
+import '../reviews/reviews_ui.dart';
 import '../../ui/favorite_button.dart';
 import '../../ui/report_sheet.dart';
+import '../../data/chat_remote.dart' show ReportTarget;
 import '../chat/chat_screen.dart';
 
 /// Shop page: logo, name, rating, description, market and hours, the phone on request,
@@ -145,7 +147,11 @@ class _ShopScreenState extends State<ShopScreen> {
     return PageScaffold(
       title: shop.name,
       actions: [
-        IconButton(tooltip: l.report, onPressed: () => showReportSheet(context), icon: const Icon(Icons.flag_outlined)),
+        IconButton(
+          tooltip: l.report,
+          onPressed: () => showReportSheet(context, target: ReportTarget.shop, targetId: shop.id),
+          icon: const Icon(Icons.flag_outlined),
+        ),
         const SizedBox(width: 4),
       ],
       body: RefreshIndicator(
@@ -223,6 +229,14 @@ class _ShopScreenState extends State<ShopScreen> {
                     ],
                   ),
                 ),
+              ),
+            ),
+            // Day 8: what buyers say about the shop.
+            SliverToBoxAdapter(
+              child: ReviewsSection(
+                key: ValueKey('shop-reviews-${shop.id}'),
+                title: shop.name,
+                load: (offset, limit) => context.reviewsApi.shop(shop.id, offset: offset, limit: limit),
               ),
             ),
             SliverToBoxAdapter(child: SectionHeader(_total == null ? l.productsTab : l.productsCount(_total!))),

@@ -1666,4 +1666,218 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get done => 'Готово';
+
+  @override
+  String get signInToReport => 'Войдите, чтобы пожаловаться';
+
+  @override
+  String get reportNoteField => 'Подробнее (необязательно)';
+
+  @override
+  String get reviewsTitle => 'Отзывы';
+
+  @override
+  String get rateOrder => 'Оценить заказ';
+
+  @override
+  String get yourReview => 'Ваш отзыв';
+
+  @override
+  String get reviewTextHint => 'Что понравилось или нет? (необязательно)';
+
+  @override
+  String get reviewSend => 'Отправить отзыв';
+
+  @override
+  String get reviewSaved => 'Спасибо! Отзыв опубликован';
+
+  @override
+  String get editReview => 'Изменить отзыв';
+
+  @override
+  String get reviewLockedHint => 'Магазин ответил — отзыв больше не меняется';
+
+  @override
+  String get shopReply => 'Ответ магазина';
+
+  @override
+  String get replyAction => 'Ответить';
+
+  @override
+  String get replyHint => 'Ваш ответ покупателю (его увидят все)';
+
+  @override
+  String get replyOnce => 'Ответить можно один раз';
+
+  @override
+  String get replySent => 'Ответ опубликован';
+
+  @override
+  String allReviews(int count) {
+    return 'Все отзывы ($count)';
+  }
+
+  @override
+  String get reviewsEmpty => 'Отзывов пока нет';
+
+  @override
+  String get reviewEdited => 'изменён';
+
+  @override
+  String reviewsWaiting(int count) {
+    return 'Ждут ответа: $count';
+  }
+
+  @override
+  String starsLabel(int count) {
+    return 'Оценка: $count из 5';
+  }
+
+  @override
+  String reviewOrder(String items) {
+    return 'Заказ: $items';
+  }
+
+  @override
+  String get reviewWithin30 => 'Оценить можно в течение 30 дней после выдачи';
+
+  @override
+  String get errReviewNotAllowed => 'Отзыв можно оставить после выдачи заказа, в течение 30 дней';
+
+  @override
+  String get errReviewLocked => 'Магазин уже ответил — отзыв больше не меняется';
+
+  @override
+  String get errAlreadyReplied => 'На этот отзыв уже есть ответ';
+
+  @override
+  String get reportAboutReview => 'Отзыв';
+
+  @override
+  String get actionHideReview => 'Скрыть отзыв';
+
+  @override
+  String get resolutionReviewHidden => 'Отзыв скрыт';
+
+  @override
+  String get statOrdersTotal => 'Заказов всего';
+
+  @override
+  String get sellerRevenueMonth => 'Выдано в этом месяце';
+
+  @override
+  String get statRating => 'Рейтинг';
+
+  @override
+  String get topViewedTitle => 'Чаще смотрят';
+
+  @override
+  String get topOrderedTitle => 'Чаще заказывают (90 дней)';
+
+  @override
+  String viewsShort(int count) {
+    return 'Просмотров: $count';
+  }
+
+  @override
+  String piecesShort(int count) {
+    return '$count шт.';
+  }
+
+  @override
+  String ordersStatusLine(int fresh, int work, int done, int cancelled) {
+    return 'Новых $fresh · в работе $work · выдано $done · отменено $cancelled';
+  }
+
+  @override
+  String get ownerBroadcasts => 'Рассылки';
+
+  @override
+  String get newBroadcast => 'Новая рассылка';
+
+  @override
+  String get broadcastToSellers => 'Торговцам';
+
+  @override
+  String get broadcastToBuyers => 'Покупателям';
+
+  @override
+  String get broadcastTitleField => 'Заголовок';
+
+  @override
+  String get broadcastBodyField => 'Текст сообщения';
+
+  @override
+  String get broadcastHint => 'Придёт push-уведомлением и появится в «Сообщениях площадки». Не чаще раза в день для каждой группы.';
+
+  @override
+  String broadcastRecipients(int count) {
+    return 'Получат: $count';
+  }
+
+  @override
+  String broadcastNextAt(String time) {
+    return 'Следующую этой группе — после $time';
+  }
+
+  @override
+  String broadcastSendQuestion(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count людям', one: '$count человеку');
+    return 'Отправить $_temp0?';
+  }
+
+  @override
+  String get broadcastSent => 'Рассылка отправлена';
+
+  @override
+  String broadcastStats(int accounts, int pushed) {
+    return 'Аккаунтов: $accounts · push: $pushed';
+  }
+
+  @override
+  String get broadcastsEmpty => 'Рассылок ещё не было';
+
+  @override
+  String get errBroadcastTooSoon => 'Сегодня этой группе уже отправляли — следующую можно через сутки';
+
+  @override
+  String get announcements => 'Сообщения площадки';
+
+  @override
+  String get announcementsEmpty => 'Сообщений пока нет';
+
+  @override
+  String get announcementNew => 'Новое';
+
+  @override
+  String newAnnouncements(int count) {
+    return 'Новые сообщения площадки: $count';
+  }
+
+  @override
+  String get shopLinkTitle => 'Ссылка и QR-код магазина';
+
+  @override
+  String get shopLinkHint =>
+      'Покажите QR-код на рынке или отправьте ссылку в соцсетях: она откроет ваш магазин, а без приложения — предложит скачать его.';
+
+  @override
+  String get copyLink => 'Скопировать ссылку';
+
+  @override
+  String get shareLink => 'Поделиться';
+
+  @override
+  String shareShopText(String shop, String link) {
+    return '$shop в Bazar TM: $link';
+  }
+
+  @override
+  String get qrSemantics => 'QR-код ссылки на магазин';
+
+  @override
+  String get verifiedHint => 'Значок виден покупателям у магазина и его товаров';
+
+  @override
+  String get shopLinkMissing => 'Ссылка на магазин не найдена';
 }

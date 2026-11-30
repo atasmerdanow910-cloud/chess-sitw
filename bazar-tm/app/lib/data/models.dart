@@ -32,6 +32,7 @@ class Shop {
     this.legalName = '',
     this.returnPolicy = '',
     this.productCount,
+    this.code,
   });
 
   final String id;
@@ -61,6 +62,9 @@ class Shop {
 
   /// Products in the catalog, when the server told us.
   final int? productCount;
+
+  /// The shop's link and QR code: `https://<site>/s/<code>` (from the shop page on the server).
+  final String? code;
 
   String description(Locale locale) => locale.languageCode == 'tk' ? descriptionTk : descriptionRu;
   String get initials => name.split(' ').take(2).map((w) => w.characters.first).join().toUpperCase();
@@ -92,6 +96,8 @@ class Product {
     this.visible = true,
     this.photos = const [],
     this.detailed = true,
+    this.rating,
+    this.ratingCount = 0,
   });
 
   final String id;
@@ -114,6 +120,10 @@ class Product {
 
   /// False for a list tile from the server: description, all photos and variants come with the page.
   final bool detailed;
+
+  /// Stars of the reviews of orders with this product (null without reviews).
+  final double? rating;
+  final int ratingCount;
 
   /// What the cart keeps on the phone between launches: enough to show the line and to order it.
   /// The server checks the price and the stock again when the order is placed.
@@ -163,6 +173,8 @@ class Product {
     visible: visible ?? this.visible,
     photos: photos,
     detailed: detailed,
+    rating: rating,
+    ratingCount: ratingCount,
   );
 }
 

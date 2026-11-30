@@ -293,7 +293,7 @@ class MessagesPage {
 }
 
 /// What a complaint is about and why (the owner sees them on day 7).
-enum ReportTarget { conversation, message, shop, product }
+enum ReportTarget { conversation, message, shop, product, review }
 
 enum ReportWhy { fraud, prohibited, wrongInfo, spam, rude, other }
 

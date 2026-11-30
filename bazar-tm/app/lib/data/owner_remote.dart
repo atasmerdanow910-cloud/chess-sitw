@@ -2,6 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api/api_client.dart';
 import 'chat_remote.dart';
+import 'figures.dart';
+
+export 'figures.dart';
 
 enum InviteStatus { active, used, expired, revoked }
 
@@ -236,6 +239,7 @@ class AdminShop {
     required this.productCount,
     required this.createdAt,
     this.payments = const [],
+    this.verified = false,
   });
 
   factory AdminShop.fromJson(Map<String, dynamic> j) {
@@ -254,6 +258,7 @@ class AdminShop {
       productCount: _int(j['productCount']),
       createdAt: _date(j['createdAt'])!,
       payments: [for (final p in j['payments'] as List? ?? const []) PaymentInfo.fromJson(p as Map<String, dynamic>)],
+      verified: j['verified'] as bool? ?? false,
     );
   }
 
@@ -275,6 +280,9 @@ class AdminShop {
   /// The newest first (only in the shop's own page).
   final List<PaymentInfo> payments;
 
+  /// "Verified trader" badge (day 8), set by the owner.
+  final bool verified;
+
   bool get blocked => status == 'blocked';
 }
 
@@ -282,24 +290,6 @@ class AdminShop {
 enum ShopFilter { all, paid, ending, grace, expired, blocked, pending }
 
 // ---- figures -------------------------------------------------------------------------------------
-
-@immutable
-class DayFigure {
-  const DayFigure(this.day, this.orders, this.amount);
-
-  final DateTime day;
-  final int orders;
-  final double amount;
-}
-
-@immutable
-class MonthFigure {
-  const MonthFigure(this.month, this.amount, this.payments);
-
-  final DateTime month;
-  final double amount;
-  final int payments;
-}
 
 /// The owner's overview (spec, section 4): users, shops, orders and subscription income.
 @immutable
@@ -353,11 +343,12 @@ class OwnerStats {
 
 // ---- complaints --------------------------------------------------------------------------------
 
-enum ReportAction { dismiss, hideProduct, blockShop, blockUser }
+enum ReportAction { dismiss, hideProduct, hideReview, blockShop, blockUser }
 
 const _actionNames = {
   ReportAction.dismiss: 'dismiss',
   ReportAction.hideProduct: 'hide_product',
+  ReportAction.hideReview: 'hide_review',
   ReportAction.blockShop: 'block_shop',
   ReportAction.blockUser: 'block_user',
 };
@@ -396,6 +387,9 @@ class ReportInfo {
   String? get userRole => _part('user')?['role'] as String?;
   bool get userBlocked => _part('user')?['isBlocked'] as bool? ?? false;
   String? get buyerName => _part('buyer')?['name'] as String?;
+  int? get reviewRating => (_part('review')?['rating'] as num?)?.toInt();
+  String? get reviewText => _part('review')?['text'] as String?;
+  bool get reviewHidden => _part('review')?['hidden'] as bool? ?? false;
 
   List<ReportAction> get actions => [
     for (final a in json['actions'] as List? ?? const []) ..._actionNames.entries.where((e) => e.value == a).map((e) => e.key),
@@ -562,6 +556,40 @@ class AdminBanner {
   final String? shopName;
 }
 
+/// A message the owner sent to all sellers or all buyers.
+@immutable
+class BroadcastInfo {
+  const BroadcastInfo({
+    required this.id,
+    required this.audience,
+    required this.title,
+    required this.body,
+    required this.createdAt,
+    required this.recipients,
+    required this.pushed,
+  });
+
+  factory BroadcastInfo.fromJson(Map<String, dynamic> j) => BroadcastInfo(
+    id: j['id'] as String,
+    audience: j['audience'] as String,
+    title: j['title'] as String,
+    body: j['body'] as String,
+    createdAt: DateTime.parse(j['createdAt'] as String).toLocal(),
+    recipients: (j['recipients'] as num).toInt(),
+    pushed: (j['pushed'] as num).toInt(),
+  );
+
+  final String id;
+
+  /// "sellers" or "buyers".
+  final String audience;
+  final String title;
+  final String body;
+  final DateTime createdAt;
+  final int recipients;
+  final int pushed;
+}
+
 @immutable
 class AdminUser {
   const AdminUser({required this.id, required this.role, required this.name, this.phone, required this.isBlocked, required this.createdAt});
@@ -635,13 +663,34 @@ class OwnerApi {
   Future<AdminShop> cancelPayment(String shopId, String paymentId) async =>
       AdminShop.fromJson(await api.delete('/admin/shops/$shopId/payments/$paymentId'));
 
-  Future<AdminShop> updateShop(String shopId, {bool? blocked, String? planId, bool? founder}) async => AdminShop.fromJson(
+  Future<AdminShop> updateShop(String shopId, {bool? blocked, String? planId, bool? founder, bool? verified}) async => AdminShop.fromJson(
     await api.patch('/admin/shops/$shopId', {
       if (blocked != null) 'status': blocked ? 'blocked' : 'active',
       'planId': ?planId,
       'founder': ?founder,
+      'verified': ?verified,
     }),
   );
+
+  // Messages to all sellers or all buyers (day 8).
+
+  Future<({List<BroadcastInfo> items, Map<String, ({int accounts, DateTime? nextAt})> audiences})> broadcasts() async {
+    final res = await api.get('/admin/broadcasts');
+    final audiences = res['audiences'] as Map<String, dynamic>;
+    return (
+      items: [for (final b in res['items'] as List) BroadcastInfo.fromJson(b as Map<String, dynamic>)],
+      audiences: {
+        for (final e in audiences.entries)
+          e.key: (
+            accounts: ((e.value as Map<String, dynamic>)['accounts'] as num).toInt(),
+            nextAt: (e.value as Map<String, dynamic>)['nextAt'] == null ? null : DateTime.parse(e.value['nextAt'] as String).toLocal(),
+          ),
+      },
+    );
+  }
+
+  Future<BroadcastInfo> sendBroadcast({required String audience, required String title, required String body}) async =>
+      BroadcastInfo.fromJson(await api.post('/admin/broadcasts', {'audience': audience, 'title': title.trim(), 'body': body.trim()}));
 
   // Tariffs and settings.
 

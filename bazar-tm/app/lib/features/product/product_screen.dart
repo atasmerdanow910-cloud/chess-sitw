@@ -9,8 +9,10 @@ import '../../data/models.dart';
 import '../../ui/api_errors.dart';
 import '../../ui/cards.dart';
 import '../../ui/common.dart';
+import '../reviews/reviews_ui.dart';
 import '../../ui/favorite_button.dart';
 import '../../ui/report_sheet.dart';
+import '../../data/chat_remote.dart' show ReportTarget;
 import '../chat/chat_screen.dart';
 import '../shop/shop_screen.dart';
 
@@ -117,7 +119,11 @@ class _ProductScreenState extends State<ProductScreen> {
             );
           },
         ),
-        GlassIconButton(icon: Icons.flag_outlined, tooltip: l.report, onPressed: () => showReportSheet(context)),
+        GlassIconButton(
+          icon: Icons.flag_outlined,
+          tooltip: l.report,
+          onPressed: () => showReportSheet(context, target: ReportTarget.product, targetId: product.id),
+        ),
         const SizedBox(width: 8),
       ],
       bottomBar: BottomActionBar(
@@ -204,6 +210,10 @@ class _ProductScreenState extends State<ProductScreen> {
                 PriceText(product.price, style: context.text.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
                 const SizedBox(height: AppSpace.xs),
                 Text(product.title, style: context.text.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+                if (product.ratingCount > 0) ...[
+                  const SizedBox(height: 4),
+                  RatingRow(rating: product.rating ?? 0, reviews: product.ratingCount),
+                ],
                 const SizedBox(height: AppSpace.sm),
                 // Wraps instead of overflowing on a narrow phone with a long Turkmen text.
                 Wrap(
@@ -286,6 +296,12 @@ class _ProductScreenState extends State<ProductScreen> {
               ],
             ),
           ),
+          if (product.ratingCount > 0)
+            ReviewsSection(
+              key: ValueKey('product-reviews-${product.id}'),
+              title: product.title,
+              load: (offset, limit) => context.reviewsApi.product(product.id, offset: offset, limit: limit),
+            ),
           if (more.isNotEmpty) ...[
             SectionHeader(l.moreFromShop),
             SizedBox(

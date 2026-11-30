@@ -31,6 +31,16 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- A shop's link or QR code (Day 8): the web page's "open in the app" button sends
+                 bazartm://open/s/<code>; Flutter gets the path /s/<code> as a route. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="bazartm" android:host="open" android:pathPrefix="/s/"/>
+            </intent-filter>
+            <!-- Flutter's own deep links: the link's path becomes the first (or a pushed) route. -->
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="true" />
         </activity>
         <!-- Push notifications (Day 6): icon, colour and channel of notifications from Firebase. -->
         <meta-data

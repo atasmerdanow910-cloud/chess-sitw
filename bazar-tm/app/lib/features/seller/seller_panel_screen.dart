@@ -4,6 +4,7 @@ import '../../app_scope.dart';
 import '../../core/format/money.dart';
 import '../../core/theme/tokens.dart';
 import '../../data/catalog.dart' show Paged;
+import '../../data/reviews_remote.dart';
 import '../../data/mock_data.dart';
 import '../../data/models.dart';
 import '../../data/orders_remote.dart';
@@ -12,11 +13,14 @@ import '../../data/stores.dart';
 import '../../l10n/app_localizations.dart';
 import '../../ui/api_errors.dart';
 import '../../ui/common.dart';
+import '../../ui/charts.dart';
 import '../../ui/photos.dart';
 import '../orders/orders_screen.dart';
 import '../orders/remote_orders.dart';
 import 'product_edit_screen.dart';
 import 'remote_product_edit_screen.dart';
+import 'shop_link_screen.dart';
+import '../reviews/reviews_ui.dart';
 
 /// The owner's reason for hiding a product: a complaint reason code, or their own words.
 String moderationReasonText(AppLocalizations l, String reason) => switch (reason) {
@@ -41,7 +45,7 @@ String planLabel(AppLocalizations l, SubscriptionPlan plan) => switch (plan) {
 class SellerPanelScreen extends StatefulWidget {
   const SellerPanelScreen({super.key, this.initialTab = 0});
 
-  /// 0 overview, 1 products, 2 orders, 3 shop.
+  /// 0 overview, 1 products, 2 orders, 3 reviews, 4 shop.
   final int initialTab;
 
   @override
@@ -49,6 +53,9 @@ class SellerPanelScreen extends StatefulWidget {
 }
 
 class _SellerPanelScreenState extends State<SellerPanelScreen> {
+  /// Reviews still waiting for the shop's answer (the badge on the "Отзывы" tab).
+  final _unanswered = ValueNotifier(0);
+
   @override
   void initState() {
     super.initState();
@@ -56,7 +63,17 @@ class _SellerPanelScreenState extends State<SellerPanelScreen> {
       if (!mounted || !context.realSeller) return;
       final store = context.app.sellerRemote;
       if (!store.loaded && !store.loading) store.load();
+      // The badge on the Reviews tab; without it the tab still works.
+      context.reviewsApi.mine(unanswered: true).then<void>((page) {
+        if (mounted) _unanswered.value = page.unanswered;
+      }, onError: (Object _) {});
     });
+  }
+
+  @override
+  void dispose() {
+    _unanswered.dispose();
+    super.dispose();
   }
 
   @override
@@ -75,7 +92,7 @@ class _SellerPanelScreenState extends State<SellerPanelScreen> {
     final realShop = context.app.auth.user?.shop;
     final name = remote?.name ?? realShop?.name ?? shop.name;
     return DefaultTabController(
-      length: 4,
+      length: 5,
       initialIndex: widget.initialTab,
       child: PageScaffold(
         title: l.sellerPanel,
@@ -130,6 +147,21 @@ class _SellerPanelScreenState extends State<SellerPanelScreen> {
                         )
                       : Text(l.sellerOrders),
                 ),
+                Tab(
+                  height: 38,
+                  child: real
+                      ? ValueListenableBuilder<int>(
+                          valueListenable: _unanswered,
+                          builder: (context, waiting, _) => Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(l.reviewsTitle),
+                              if (waiting > 0) ...[const SizedBox(width: 6), Badge(label: Text('$waiting'))],
+                            ],
+                          ),
+                        )
+                      : Text(l.reviewsTitle),
+                ),
                 Tab(height: 38, text: l.shopProfile),
               ],
             ),
@@ -137,8 +169,20 @@ class _SellerPanelScreenState extends State<SellerPanelScreen> {
             Expanded(
               child: TabBarView(
                 children: real
-                    ? const [_RealOverview(), _RealProducts(), _RealOrders(), _RealShopProfile()]
-                    : const [_Overview(), _Products(), _Orders(), _ShopProfile()],
+                    ? [
+                        const _RealOverview(),
+                        const _RealProducts(),
+                        const _RealOrders(),
+                        _RealReviews(unanswered: _unanswered),
+                        const _RealShopProfile(),
+                      ]
+                    : [
+                        const _Overview(),
+                        const _Products(),
+                        const _Orders(),
+                        EmptyState(icon: Icons.rate_review_outlined, title: l.reviewsEmpty),
+                        const _ShopProfile(),
+                      ],
               ),
             ),
           ],
@@ -893,6 +937,8 @@ class _RealOverview extends StatelessWidget {
                 );
               },
             ),
+            // Day 8: views, orders, money, rating and what sells.
+            const _SellerFigures(),
             const SizedBox(height: AppSpace.xl),
             Text(l.needsAttention, style: context.text.titleLarge),
             const SizedBox(height: AppSpace.md),
@@ -1284,6 +1330,32 @@ class _RealShopProfileState extends State<_RealShopProfile> {
         child: ListView(
           padding: _listPadding(context),
           children: [
+            // Day 8: the owner's "verified trader" mark, as buyers see it.
+            if (shop.verified) ...[const Align(alignment: Alignment.centerLeft, child: VerifiedBadge(showLabel: true)), gap],
+            // Day 8: the shop's link and QR code for the market and social networks.
+            if (shop.code != null) ...[
+              Pressable(
+                semanticLabel: l.shopLinkTitle,
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => ShopLinkScreen(shopName: shop.name, code: shop.code!),
+                  ),
+                ),
+                child: SurfaceCard(
+                  padding: const EdgeInsets.all(AppSpace.md),
+                  child: Row(
+                    children: [
+                      Icon(Icons.qr_code_2_rounded, color: p.accent, size: 32),
+                      const SizedBox(width: AppSpace.md),
+                      Expanded(child: Text(l.shopLinkTitle, style: context.text.titleSmall)),
+                      Icon(Icons.chevron_right_rounded, color: p.textTertiary),
+                    ],
+                  ),
+                ),
+              ),
+              gap,
+            ],
             SurfaceCard(
               padding: const EdgeInsets.all(AppSpace.md),
               child: Row(
@@ -1384,5 +1456,248 @@ class _RealShopProfileState extends State<_RealShopProfile> {
         ),
       );
     });
+  }
+}
+
+/// The seller's figures from the server: views, orders by day and status, money of handed-over
+/// orders, rating, the most viewed and most ordered products.
+class _SellerFigures extends StatefulWidget {
+  const _SellerFigures();
+
+  @override
+  State<_SellerFigures> createState() => _SellerFiguresState();
+}
+
+class _SellerFiguresState extends State<_SellerFigures> {
+  SellerStats? _stats;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        final stats = await context.app.sellerRemote.stats();
+        if (mounted) setState(() => _stats = stats);
+      } catch (_) {
+        // The figures are extra: the rest of the overview works without them.
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final p = context.palette;
+    final s = _stats;
+    if (s == null) return const SizedBox.shrink();
+    Widget top(String title, List<TopProduct> items, String Function(int) value) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: AppSpace.xl),
+        Text(title, style: context.text.titleLarge),
+        const SizedBox(height: AppSpace.sm),
+        SurfaceCard(
+          padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
+          // List rows need a Material of their own over the card's colour.
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+              children: [
+                for (final (i, x) in items.indexed)
+                  ListTile(
+                    dense: true,
+                    leading: SizedBox(
+                      width: 40,
+                      height: 40,
+                      child: x.photoUrl == null
+                          ? DecoratedBox(
+                              decoration: BoxDecoration(color: p.surfaceRaised, borderRadius: BorderRadius.circular(10)),
+                              child: Center(child: Text('${i + 1}', style: context.text.labelLarge)),
+                            )
+                          : NetPhoto(x.photoUrl!, radius: 10),
+                    ),
+                    title: Text(x.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    trailing: Text(value(x.value), style: context.text.labelLarge?.copyWith(color: p.textSecondary)),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: AppSpace.md),
+        LayoutBuilder(
+          builder: (context, c) {
+            final columns = c.maxWidth >= 560 ? 4 : 2;
+            final width = (c.maxWidth - (columns - 1) * AppSpace.md) / columns;
+            return Wrap(
+              spacing: AppSpace.md,
+              runSpacing: AppSpace.md,
+              children: [
+                for (final (label, value) in [
+                  (l.statViews, formatNumber(s.views)),
+                  (l.statOrdersTotal, formatNumber(s.ordersTotal)),
+                  (l.sellerRevenueMonth, formatTmt(s.revenueMonth)),
+                  (l.statRating, s.rating == null ? '—' : '★ ${s.rating!.toStringAsFixed(1)} (${s.ratingCount})'),
+                ])
+                  SizedBox(
+                    width: width,
+                    child: _StatTile(label: label, value: value),
+                  ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: AppSpace.sm),
+        Text(
+          l.ordersStatusLine(s.ordersNew, s.ordersInWork, s.ordersDelivered, s.ordersCancelled),
+          style: context.text.bodySmall?.copyWith(color: p.textSecondary),
+        ),
+        const SizedBox(height: AppSpace.xl),
+        Text(l.ordersByDayTitle, style: context.text.titleLarge),
+        const SizedBox(height: AppSpace.md),
+        SurfaceCard(child: DailyColumns(days: s.ordersByDay)),
+        if (s.topViewed.isNotEmpty) top(l.topViewedTitle, s.topViewed, (n) => l.viewsShort(n)),
+        if (s.topOrdered.isNotEmpty) top(l.topOrderedTitle, s.topOrdered, (n) => l.piecesShort(n)),
+      ],
+    );
+  }
+}
+
+/// The shop's reviews: what buyers wrote, and the shop's one answer to each.
+class _RealReviews extends StatefulWidget {
+  const _RealReviews({required this.unanswered});
+
+  final ValueNotifier<int> unanswered;
+
+  @override
+  State<_RealReviews> createState() => _RealReviewsState();
+}
+
+class _RealReviewsState extends State<_RealReviews> with AutomaticKeepAliveClientMixin {
+  bool _onlyWaiting = false;
+  List<ReviewInfo> _items = const [];
+  bool _hasMore = false;
+  bool _loading = true;
+  Object? _error;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load({bool more = false}) async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final page = await context.reviewsApi.mine(offset: more ? _items.length : 0, unanswered: _onlyWaiting);
+      if (!mounted) return;
+      setState(() {
+        _items = more ? [..._items, ...page.items] : page.items;
+        _hasMore = page.hasMore;
+      });
+      widget.unanswered.value = page.unanswered;
+    } catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _reply(ReviewInfo review) async {
+    final l = context.l10n;
+    final answered = await showReplySheet(context, review);
+    if (answered == null || !mounted) return;
+    context.showMessage(l.replySent);
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final l = context.l10n;
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
+        padding: _listPadding(context),
+        children: [
+          // A Wrap, not a Row: long Turkmen labels move to a second line instead of overflowing.
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              ChoiceChip(
+                label: Text(l.filterAll),
+                selected: !_onlyWaiting,
+                onSelected: (_) {
+                  setState(() => _onlyWaiting = false);
+                  _load();
+                },
+              ),
+              ValueListenableBuilder<int>(
+                valueListenable: widget.unanswered,
+                builder: (context, waiting, _) => ChoiceChip(
+                  label: Text(l.reviewsWaiting(waiting)),
+                  selected: _onlyWaiting,
+                  onSelected: (_) {
+                    setState(() => _onlyWaiting = true);
+                    _load();
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.md),
+          if (_error != null && _items.isEmpty)
+            EmptyState(
+              icon: Icons.cloud_off_rounded,
+              title: l.loadFailed,
+              hint: errorText(l, _error!),
+              actionLabel: l.retry,
+              onAction: _load,
+            ),
+          if (!_loading && _error == null && _items.isEmpty) EmptyState(icon: Icons.rate_review_outlined, title: l.reviewsEmpty),
+          for (final r in _items) ...[
+            ReviewTile(review: r),
+            if (r.canReply)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: () => _reply(r),
+                  icon: const Icon(Icons.reply_rounded, size: 18),
+                  label: Text(l.replyAction),
+                ),
+              ),
+            if (r.orderNumber != null)
+              Padding(
+                padding: const EdgeInsets.only(left: AppSpace.xs, bottom: AppSpace.xs),
+                child: Text(
+                  l.orderNumber('${r.orderNumber}'),
+                  style: context.text.bodySmall?.copyWith(color: context.palette.textTertiary),
+                ),
+              ),
+            const SizedBox(height: AppSpace.sm),
+          ],
+          if (_hasMore)
+            Center(
+              child: TextButton(onPressed: _loading ? null : () => _load(more: true), child: Text(l.showMore)),
+            ),
+          if (_loading && _items.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(AppSpace.xl),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+        ],
+      ),
+    );
   }
 }

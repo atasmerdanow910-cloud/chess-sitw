@@ -133,6 +133,12 @@ void main() {
       await tester.tap(find.text('Профиль'));
       await tester.pumpAndSettle();
       await tapText(tester, 'Панель торговца');
+      // Day 8 put the shop's figures above it: scroll down to the products that need attention.
+      await tester.scrollUntilVisible(
+        find.text('Требуют внимания'),
+        300,
+        scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).last,
+      );
       expect(find.text('Требуют внимания'), findsOneWidget);
       await tester.tap(panelTab('Товары'));
       await tester.pumpAndSettle();

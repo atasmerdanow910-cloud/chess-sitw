@@ -5,6 +5,7 @@ import '../../core/format/money.dart';
 import '../../core/theme/tokens.dart';
 import '../../data/owner_remote.dart';
 import '../../ui/common.dart';
+import 'owner_broadcasts.dart';
 import 'owner_catalog.dart';
 import 'owner_common.dart';
 import 'owner_invites_screen.dart';
@@ -217,6 +218,7 @@ class _More extends StatelessWidget {
       (Icons.tune_rounded, l.ownerSettings, () => open(const OwnerSettingsScreen())),
       (Icons.category_outlined, l.categories, () => open(const OwnerCategoriesScreen())),
       (Icons.view_carousel_outlined, l.ownerBanners, () => open(const OwnerBannersScreen())),
+      (Icons.campaign_outlined, l.ownerBroadcasts, () => open(const OwnerBroadcastsScreen())),
       (Icons.visibility_off_outlined, l.hiddenProducts, () => open(const HiddenProductsScreen())),
     ];
     return ListView(

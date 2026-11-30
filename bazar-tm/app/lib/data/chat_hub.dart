@@ -28,6 +28,9 @@ class ChatHub extends ChangeNotifier {
   /// Order events from the server ("orders": new count, "order": status) for the orders screens.
   void Function(Map<String, dynamic> event)? onOrderEvent;
 
+  /// The platform owner sent a message to all sellers or all buyers (its audience).
+  void Function(String audience)? onAnnouncement;
+
   late final StreamSubscription<Map<String, dynamic>> _events;
   final Map<String, ConversationFeed> _feeds = {};
 
@@ -209,6 +212,8 @@ class ChatHub extends ChangeNotifier {
         if (id != null) unawaited(_reload(id));
       case 'orders' || 'order':
         onOrderEvent?.call(e);
+      case 'announcement':
+        onAnnouncement?.call(e['audience'] as String? ?? '');
     }
   }
 

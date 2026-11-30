@@ -17,6 +17,9 @@ const lastOrdersKey = 'bg_orders';
 /// The paying reminder shown last (state, days left, end): one a day at most, one after hiding.
 const lastSubscriptionKey = 'bg_subscription';
 
+/// The platform owner's new messages counted last time.
+const lastAnnouncementsKey = 'bg_announcements';
+
 const backgroundTask = 'bazar-check';
 const notificationChannelId = 'bazar_main';
 const notificationIcon = 'ic_stat_bazar';
@@ -99,6 +102,13 @@ Future<void> runBackgroundCheck({
   }
   await prefs.setInt(lastChatsKey, chats);
   await prefs.setInt(lastOrdersKey, orders);
+
+  // The platform owner's messages (day 8): only when there are more new ones than last time.
+  final news = (counts['announcements'] as num?)?.toInt() ?? 0;
+  if (news > (prefs.getInt(lastAnnouncementsKey) ?? 0)) {
+    await notify(4, tk ? 'Meýdançanyň täze habary bar' : 'Новое сообщение от площадки', 'announcements');
+  }
+  await prefs.setInt(lastAnnouncementsKey, news);
 
   // Sellers: paying needs attention (the server reminds by push where Google works).
   final sub = counts['subscription'] as Map<String, dynamic>?;

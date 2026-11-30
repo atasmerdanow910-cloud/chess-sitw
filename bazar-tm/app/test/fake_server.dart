@@ -59,6 +59,229 @@ class FakeServer {
   /// Registered phones (PUT /devices/current) by the user's phone number.
   final Map<String, Map<String, dynamic>> devices = {};
 
+  // ---- day 8: reviews, the owner's messages ---------------------------------------------------------
+
+  /// Reviews, newest first: {id, orderId, shopId, buyer (phone), rating, text, reply, repliedAt, hidden, edited, createdAt}.
+  final List<Map<String, dynamic>> reviews = [];
+
+  /// The owner's messages, newest first, as GET /admin/broadcasts lists them.
+  final List<Map<String, dynamic>> broadcasts = [];
+
+  /// When each user last opened "Сообщения площадки", by phone.
+  final Map<String, DateTime> announcementsSeen = {};
+
+  /// A finished order of [product] from [buyer], handed over [daysAgo] days ago.
+  Map<String, dynamic> addDeliveredOrder(String buyer, String seller, Map<String, dynamic> product, {int qty = 1, int daysAgo = 1}) {
+    final shop = shops[seller]!;
+    final at = DateTime.now().subtract(Duration(days: daysAgo)).toUtc();
+    final made = at.subtract(const Duration(hours: 5));
+    _counter++;
+    final order = <String, dynamic>{
+      'id': 'o-$_counter',
+      'number': ++_orderNumber,
+      'status': 'delivered',
+      'buyer': buyer,
+      'seller': seller,
+      'key': null,
+      'shop': {'id': shop['id'], 'name': shop['name'], 'logoUrl': shop['logoUrl']},
+      'items': [
+        {
+          'productId': product['id'],
+          'title': product['title'],
+          'price': product['price'],
+          'qty': qty,
+          'color': null,
+          'size': null,
+          'photoUrl': null,
+        },
+      ],
+      'total': (product['price'] as num) * qty,
+      'itemCount': qty,
+      'customer': {'name': _users[buyer]?['name'] ?? 'Aýna', 'phone': buyer, 'address': 'Aşgabat', 'comment': ''},
+      'cancelledBy': null,
+      'cancelReason': null,
+      'events': [
+        {'status': 'new', 'actor': 'buyer', 'note': null, 'at': made.toIso8601String()},
+        {'status': 'delivered', 'actor': 'seller', 'note': null, 'at': at.toIso8601String()},
+      ],
+      'createdAt': made.toIso8601String(),
+    };
+    orders.insert(0, order);
+    return order;
+  }
+
+  /// A review of [order], as if its buyer had written it.
+  Map<String, dynamic> addReview(Map<String, dynamic> order, int rating, {String text = '', String? reply, bool hidden = false}) {
+    _counter++;
+    final now = DateTime.now().toUtc().toIso8601String();
+    final review = <String, dynamic>{
+      'id': 'r-$_counter',
+      'orderId': order['id'],
+      'shopId': (order['shop'] as Map)['id'],
+      'buyer': order['buyer'],
+      'rating': rating,
+      'text': text,
+      'reply': reply,
+      'repliedAt': reply == null ? null : now,
+      'hidden': hidden,
+      'edited': false,
+      'createdAt': now,
+    };
+    reviews.insert(0, review);
+    return review;
+  }
+
+  /// Average (one decimal) and count of the reviews buyers see, as the server's ratingOf.
+  Map<String, dynamic> _rating(Iterable<Map<String, dynamic>> list) {
+    final shown = list.where((r) => r['hidden'] != true).toList();
+    final sum = shown.fold<int>(0, (s, r) => s + (r['rating'] as int));
+    return {'average': shown.isEmpty ? null : (sum / shown.length * 10).round() / 10, 'count': shown.length};
+  }
+
+  Iterable<Map<String, dynamic>> _reviewsOfShop(Object? shopId) => reviews.where((r) => r['shopId'] == shopId);
+
+  Iterable<Map<String, dynamic>> _reviewsOfProduct(Object? productId) => reviews.where((r) {
+    final order = orders.where((o) => o['id'] == r['orderId']).firstOrNull;
+    return order != null && (order['items'] as List).any((i) => (i as Map)['productId'] == productId);
+  });
+
+  /// "Aýna Orazowa" → "Aýna O.", as the server shows a buyer.
+  static String? _shortName(Object? name) {
+    final words = (name as String? ?? '').trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    if (words.isEmpty) return null;
+    return words.length > 1 ? '${words[0]} ${words[1][0].toUpperCase()}.' : words[0];
+  }
+
+  Map<String, dynamic> _reviewView(Map<String, dynamic> r) {
+    final order = orders.where((o) => o['id'] == r['orderId']).firstOrNull;
+    return {
+      'id': r['id'],
+      'rating': r['rating'],
+      'text': r['text'],
+      'author': _shortName(_users[r['buyer']]?['name']),
+      'products': {for (final i in order?['items'] as List? ?? const []) (i as Map)['title']}.take(3).toList(),
+      'reply': r['reply'] == null ? null : {'text': r['reply'], 'at': r['repliedAt']},
+      'edited': r['edited'] == true,
+      'createdAt': r['createdAt'],
+    };
+  }
+
+  Map<String, dynamic> _shopReviewView(Map<String, dynamic> r) => {
+    ..._reviewView(r),
+    'orderId': r['orderId'],
+    'orderNumber': orders.where((o) => o['id'] == r['orderId']).firstOrNull?['number'] ?? 0,
+    'hidden': r['hidden'] == true,
+    'canReply': r['reply'] == null && r['hidden'] != true,
+  };
+
+  Map<String, dynamic> _reviewsPage(
+    List<Map<String, dynamic>> all,
+    Map<String, String> q,
+    Map<String, dynamic> Function(Map<String, dynamic>) view,
+  ) {
+    final offset = int.tryParse(q['offset'] ?? '') ?? 0;
+    final limit = int.tryParse(q['limit'] ?? '') ?? 20;
+    final end = offset + limit > all.length ? all.length : offset + limit;
+    return {
+      'items': [
+        if (offset < all.length)
+          for (final r in all.sublist(offset, end)) view(r),
+      ],
+      'hasMore': end < all.length,
+    };
+  }
+
+  /// Who gets the owner's messages for a group, and what a user's own list looks like.
+  List<String> _audiencesOf(String phone) => switch (_users[phone]?['role']) {
+    'seller' => const ['sellers'],
+    'buyer' => const ['buyers'],
+    'owner' => const ['sellers', 'buyers'],
+    _ => const <String>[],
+  };
+
+  List<Map<String, dynamic>> _announcementsFor(String phone) {
+    final audiences = _audiencesOf(phone);
+    final seen = announcementsSeen[phone];
+    return [
+      for (final b in broadcasts)
+        if (audiences.contains(b['audience']))
+          {
+            'id': b['id'],
+            'title': b['title'],
+            'body': b['body'],
+            'createdAt': b['createdAt'],
+            'isNew': seen == null || DateTime.parse(b['createdAt'] as String).isAfter(seen),
+          },
+    ];
+  }
+
+  int _unreadAnnouncements(String phone) => _announcementsFor(phone).where((a) => a['isNew'] == true).length;
+
+  http.Response _announcements(String method, String path, String? me) {
+    if (me == null) return _error(401, 'session_expired');
+    final items = _announcementsFor(me);
+    final unread = items.where((a) => a['isNew'] == true).length;
+    if (path == '/announcements' && method == 'GET') return _json(200, {'items': items, 'unread': unread});
+    if (path == '/announcements/unread' && method == 'GET') return _json(200, {'count': unread});
+    if (path == '/announcements/seen' && method == 'POST') {
+      announcementsSeen[me] = DateTime.now();
+      return http.Response('', 204);
+    }
+    return _error(404, 'not_found');
+  }
+
+  /// The seller's figures, worked out like GET /seller/stats.
+  Map<String, dynamic> _sellerStats(String phone, Map<String, dynamic> shop) {
+    final list = products[phone] ?? const <Map<String, dynamic>>[];
+    final mine = orders.where((o) => o['seller'] == phone).toList();
+    int count(String status) => mine.where((o) => o['status'] == status).length;
+    final delivered = mine.where((o) => o['status'] == 'delivered').fold<num>(0, (s, o) => s + (o['total'] as num));
+    final pieces = <String, int>{};
+    for (final o in mine.where((o) => o['status'] != 'cancelled')) {
+      for (final i in (o['items'] as List).cast<Map<String, dynamic>>()) {
+        pieces[i['productId'] as String] = (pieces[i['productId']] ?? 0) + (i['qty'] as int);
+      }
+    }
+    Map<String, dynamic>? productOf(String id) => list.where((p) => p['id'] == id).firstOrNull;
+    final viewed = list.where((p) => (p['views'] as int) > 0).toList()..sort((a, b) => (b['views'] as int).compareTo(a['views'] as int));
+    final ordered = pieces.entries.where((e) => productOf(e.key) != null).toList()..sort((a, b) => b.value.compareTo(a.value));
+    final today = DateTime.now();
+    Map<String, dynamic> dayOf(int back) {
+      final day = DateTime(today.year, today.month, today.day - back);
+      final those = mine.where((o) {
+        final at = DateTime.parse(o['createdAt'] as String).toLocal();
+        return at.year == day.year && at.month == day.month && at.day == day.day;
+      });
+      return {
+        'day': day.toIso8601String().substring(0, 10),
+        'orders': those.length,
+        'amount': those.where((o) => o['status'] != 'cancelled').fold<num>(0, (s, o) => s + (o['total'] as num)),
+      };
+    }
+
+    return {
+      'views': list.fold<int>(0, (s, p) => s + (p['views'] as int)),
+      'products': {
+        'total': list.length,
+        'visible': list.where((p) => p['visible'] == true && p['moderation'] == null).length,
+        'outOfStock': list.where((p) => p['stock'] == 0).length,
+      },
+      'orders': {
+        for (final status in ['new', 'confirmed', 'shipping', 'delivered', 'cancelled']) status: count(status),
+        'total': mine.length,
+      },
+      'revenue': {'month': delivered, 'total': delivered},
+      'ordersByDay': [for (var back = 13; back >= 0; back--) dayOf(back)],
+      'topViewed': [
+        for (final p in viewed.take(5)) {'id': p['id'], 'title': p['title'], 'photoUrl': null, 'value': p['views']},
+      ],
+      'topOrdered': [
+        for (final e in ordered.take(5)) {'id': e.key, 'title': productOf(e.key)!['title'], 'photoUrl': null, 'value': e.value},
+      ],
+      'rating': _rating(_reviewsOfShop(shop['id'])),
+    };
+  }
+
   // ---- the owner panel (day 7) -------------------------------------------------------------------
 
   /// Tariffs, as the server seeds them; tests may change prices and limits.
@@ -118,7 +341,12 @@ class FakeServer {
     return {'state': 'expired', 'daysLeft': 0, ...base};
   }
 
-  Map<String, dynamic> _sellerShop(Map<String, dynamic> shop) => {...shop, 'plan': planOf(shop), 'subscription': subscriptionOf(shop)};
+  Map<String, dynamic> _sellerShop(Map<String, dynamic> shop) => {
+    ...shop,
+    'plan': planOf(shop),
+    'subscription': subscriptionOf(shop),
+    'rating': _rating(_reviewsOfShop(shop['id'])),
+  };
 
   static const categories = [
     {'id': 'clothes', 'parentId': null, 'nameRu': 'Одежда', 'nameTk': 'Eşikler', 'icon': 'checkroom'},
@@ -183,6 +411,9 @@ class FakeServer {
       'returnPolicy': '',
       'logoUrl': null,
       'productCount': 0,
+      // The shop's link /s/<code> (day 8) and the owner's "verified trader" mark.
+      'code': (shops.length + 1).toRadixString(16).padLeft(8, 'a'),
+      'verified': false,
     };
   }
 
@@ -338,6 +569,7 @@ class FakeServer {
       return _json(200, {
         'chats': unread,
         'orders': waiting,
+        'announcements': _unreadAnnouncements(phone),
         'subscription': attention ? {'state': sub['state'], 'daysLeft': sub['daysLeft'], 'paidUntil': sub['paidUntil']} : null,
       });
     }
@@ -350,7 +582,8 @@ class FakeServer {
       devices[me] = body;
       return _json(200, {'id': 'dev-$me', 'pollToken': 'dev-$me.${'k' * 43}'});
     }
-    if (path.startsWith('/seller/')) return _seller(r.method, path, body, me, multipart);
+    if (path == '/announcements' || path.startsWith('/announcements/')) return _announcements(r.method, path, me);
+    if (path.startsWith('/seller/')) return _seller(r.method, path, body, me, multipart, r.url.queryParameters);
     if (path.startsWith('/admin/')) return _admin(r.method, path, body, me, r.url.queryParameters, multipart ? _fields(r) : null);
     if (path.startsWith('/catalog/')) return _catalog(r.method, path, r.url.queryParameters, me);
     if (path == '/favorites' || path.startsWith('/favorites/')) return _favorites(r.method, path, me);
@@ -377,7 +610,8 @@ class FakeServer {
     'views': p['views'],
     'createdAt': p['createdAt'],
     'photo': (p['photos'] as List).isEmpty ? null : (p['photos'] as List).first,
-    'shop': {'id': shop['id'], 'name': shop['name'], 'logoUrl': shop['logoUrl']},
+    'shop': {'id': shop['id'], 'name': shop['name'], 'logoUrl': shop['logoUrl'], 'verified': shop['verified'] ?? false},
+    'rating': _rating(_reviewsOfProduct(p['id'])),
   };
 
   Map<String, dynamic> _shopCard(Map<String, dynamic> shop) => {
@@ -386,6 +620,8 @@ class FakeServer {
     'logoUrl': shop['logoUrl'],
     'address': shop['address'],
     'productCount': _visible.where((v) => v.$2 == shop).length,
+    'rating': _rating(_reviewsOfShop(shop['id'])),
+    'verified': shop['verified'] ?? false,
   };
 
   http.Response _catalog(String method, String path, Map<String, String> q, String? me) {
@@ -444,9 +680,22 @@ class FakeServer {
         'colors': p['colors'],
         'sizes': p['sizes'],
         'photos': p['photos'],
-        'shop': {'id': shop['id'], 'name': shop['name'], 'logoUrl': shop['logoUrl'], 'address': shop['address'], 'hours': shop['hours']},
+        'shop': {
+          'id': shop['id'],
+          'name': shop['name'],
+          'logoUrl': shop['logoUrl'],
+          'address': shop['address'],
+          'hours': shop['hours'],
+          'verified': shop['verified'] ?? false,
+        },
       }..remove('photo');
       return _json(200, detail);
+    }
+    if (parts.length == 5 && parts[2] == 'products' && parts[4] == 'reviews') {
+      if (!_visible.any((v) => v.$1['id'] == parts[3])) return _error(404, 'not_found');
+      final list = _reviewsOfProduct(parts[3]).where((r) => r['hidden'] != true).toList();
+      final page = _reviewsPage(list, q, _reviewView);
+      return _json(200, (int.tryParse(q['offset'] ?? '') ?? 0) > 0 ? page : {...page, 'summary': _rating(list)});
     }
     if (path == '/catalog/shops') {
       final text = foldForSearch(q['search'] ?? '');
@@ -456,19 +705,35 @@ class FakeServer {
       ];
       return _json(200, _page(list, q));
     }
+    Map<String, dynamic> detail(Map<String, dynamic> shop) => {
+      ..._shopCard(shop),
+      'description': shop['description'],
+      'hours': shop['hours'],
+      'legalName': shop['legalName'],
+      'returnPolicy': shop['returnPolicy'],
+      'hasPhone': (shop['phone'] as String? ?? '').isNotEmpty,
+      'code': shop['code'],
+      'createdAt': '2026-11-01T00:00:00.000Z',
+    };
+    if (parts.length == 5 && parts[2] == 'shops' && parts[3] == 'by-code') {
+      final byCode = shops.values.where((s) => s['code'] == parts[4].toLowerCase() && s['status'] == 'active').firstOrNull;
+      return byCode == null ? _error(404, 'not_found') : _json(200, detail(byCode));
+    }
     final shop = parts.length >= 4 && parts[2] == 'shops'
         ? shops.values.where((s) => s['id'] == parts[3] && s['status'] == 'active').firstOrNull
         : null;
     if (shop == null) return _error(404, 'not_found');
-    if (parts.length == 4) {
+    if (parts.length == 4) return _json(200, detail(shop));
+    if (parts.length == 5 && parts[4] == 'reviews') {
+      final list = _reviewsOfShop(shop['id']).where((r) => r['hidden'] != true).toList();
+      final page = _reviewsPage(list, q, _reviewView);
+      if ((int.tryParse(q['offset'] ?? '') ?? 0) > 0) return _json(200, page);
       return _json(200, {
-        ..._shopCard(shop),
-        'description': shop['description'],
-        'hours': shop['hours'],
-        'legalName': shop['legalName'],
-        'returnPolicy': shop['returnPolicy'],
-        'hasPhone': (shop['phone'] as String? ?? '').isNotEmpty,
-        'createdAt': '2026-11-01T00:00:00.000Z',
+        ...page,
+        'summary': {
+          ..._rating(list),
+          'stars': [for (var star = 1; star <= 5; star++) list.where((r) => r['rating'] == star).length],
+        },
       });
     }
     if (parts.length == 5 && parts[4] == 'contact') {
@@ -497,11 +762,21 @@ class FakeServer {
       'confirmed': ['shipping', 'cancelled'],
       'shipping': ['delivered', 'cancelled'],
     };
+    final review = reviews.where((r) => r['orderId'] == o['id']).firstOrNull;
     return {
       for (final e in o.entries)
         if (!const {'buyer', 'seller', 'key'}.contains(e.key)) e.key: e.value,
       'actions': forShop ? (moves[o['status']] ?? const <String>[]) : (o['status'] == 'new' ? ['cancelled'] : const <String>[]),
+      'review': review == null ? null : {..._reviewView(review), 'canEdit': !forShop && review['reply'] == null},
+      'canReview': !forShop && review == null && _reviewOpen(o),
     };
+  }
+
+  /// A review may be written within 30 days of the hand-over.
+  bool _reviewOpen(Map<String, dynamic> o) {
+    if (o['status'] != 'delivered') return false;
+    final handed = (o['events'] as List).cast<Map<String, dynamic>>().where((e) => e['status'] == 'delivered').lastOrNull;
+    return handed != null && DateTime.now().difference(DateTime.parse(handed['at'] as String)) < const Duration(days: 30);
   }
 
   Map<String, dynamic> _orderSummary(Map<String, dynamic> o, {required bool forShop}) {
@@ -615,6 +890,23 @@ class FakeServer {
     final order = parts.length >= 3 ? orders.where((o) => o['id'] == parts[2] && o['buyer'] == me).firstOrNull : null;
     if (order == null) return _error(404, 'not_found');
     if (parts.length == 3 && r.method == 'GET') return _json(200, _orderView(order, forShop: false));
+    if (parts.length == 4 && parts[3] == 'review' && r.method == 'PUT') {
+      final rating = body['rating'];
+      if (rating is! int || rating < 1 || rating > 5) return _error(400, 'validation_failed');
+      final text = (body['text'] as String? ?? '').trim();
+      final existing = reviews.where((x) => x['orderId'] == order['id']).firstOrNull;
+      if (order['status'] != 'delivered') return _error(409, 'review_not_allowed');
+      if (existing != null) {
+        if (existing['reply'] != null) return _error(409, 'review_locked');
+        existing
+          ..['rating'] = rating
+          ..['text'] = text
+          ..['edited'] = true;
+        return _json(200, {..._reviewView(existing), 'canEdit': true});
+      }
+      if (!_reviewOpen(order)) return _error(409, 'review_not_allowed');
+      return _json(200, {..._reviewView(addReview(order, rating, text: text)), 'canEdit': true});
+    }
     if (parts.length == 4 && parts[3] == 'cancel' && r.method == 'POST') {
       if (order['status'] != 'new') return _error(409, 'invalid_status_change');
       order
@@ -703,7 +995,7 @@ class FakeServer {
     return _error(404, 'not_found');
   }
 
-  http.Response _seller(String method, String path, Map<String, dynamic> body, String? me, bool multipart) {
+  http.Response _seller(String method, String path, Map<String, dynamic> body, String? me, bool multipart, Map<String, String> q) {
     if (me == null) return _error(401, 'session_expired');
     if (_users[me]!['role'] != 'seller' || shops[me] == null) return _error(403, 'forbidden');
     final shop = shops[me]!;
@@ -717,6 +1009,24 @@ class FakeServer {
       return _json(200, _sellerShop(shop));
     }
     if (path == '/seller/plans' && method == 'GET') return _json(200, {'items': plans.where((p) => p['isActive'] == true).toList()});
+    if (path == '/seller/stats' && method == 'GET') return _json(200, _sellerStats(me, shop));
+    if (path == '/seller/reviews' && method == 'GET') {
+      final mine = _reviewsOfShop(shop['id']).toList();
+      final waiting = mine.where((x) => x['reply'] == null && x['hidden'] != true).toList();
+      return _json(200, {..._reviewsPage(q['unanswered'] == 'true' ? waiting : mine, q, _shopReviewView), 'unanswered': waiting.length});
+    }
+    final answer = RegExp(r'^/seller/reviews/([^/]+)/reply$').firstMatch(path);
+    if (answer != null && method == 'POST') {
+      final review = _reviewsOfShop(shop['id']).where((x) => x['id'] == answer[1]).firstOrNull;
+      if (review == null) return _error(404, 'not_found');
+      if (review['reply'] != null) return _error(409, 'already_replied');
+      final text = (body['text'] as String? ?? '').trim();
+      if (text.isEmpty) return _error(400, 'validation_failed');
+      review
+        ..['reply'] = text
+        ..['repliedAt'] = DateTime.now().toUtc().toIso8601String();
+      return _json(201, _shopReviewView(review));
+    }
     if (path == '/seller/shop/logo' && method == 'POST') {
       uploads++;
       shop['logoUrl'] = '/bazar-media/logos/${++_counter}.webp';
@@ -836,6 +1146,9 @@ class FakeServer {
     'status': shop['status'],
     'plan': planOf(shop),
     'founder': shop['founder'] ?? false,
+    'verified': shop['verified'] ?? false,
+    'code': shop['code'],
+    'rating': _rating(_reviewsOfShop(shop['id'])),
     'subscription': subscriptionOf(shop),
     'productCount': (products[phone] ?? const []).length,
     'createdAt': '2026-11-01T00:00:00.000Z',
@@ -887,7 +1200,7 @@ class FakeServer {
       final list = payments.putIfAbsent(shop['id'] as String, () => []);
       if (parts.length == 4 && method == 'GET') return _json(200, _adminShop(phone, shop, detail: true));
       if (parts.length == 4 && method == 'PATCH') {
-        for (final (from, to) in [('status', 'status'), ('planId', 'planId'), ('founder', 'founder')]) {
+        for (final (from, to) in [('status', 'status'), ('planId', 'planId'), ('founder', 'founder'), ('verified', 'verified')]) {
           if (body[from] != null) shop[to] = body[from];
         }
         return _json(200, _adminShop(phone, shop, detail: true));
@@ -926,6 +1239,44 @@ class FakeServer {
       }
     }
 
+    if (path == '/admin/broadcasts' && method == 'GET') {
+      Map<String, dynamic> audience(String group, String role) {
+        final last = broadcasts.where((b) => b['audience'] == group).firstOrNull;
+        final next = last == null ? null : DateTime.parse(last['createdAt'] as String).add(const Duration(hours: 24));
+        return {
+          'accounts': _users.values.where((u) => u['role'] == role).length,
+          'nextAt': next != null && next.isAfter(DateTime.now()) ? next.toUtc().toIso8601String() : null,
+        };
+      }
+
+      return _json(200, {
+        'items': broadcasts,
+        'audiences': {'sellers': audience('sellers', 'seller'), 'buyers': audience('buyers', 'buyer')},
+      });
+    }
+    if (path == '/admin/broadcasts' && method == 'POST') {
+      final group = body['audience'] as String;
+      final last = broadcasts.where((b) => b['audience'] == group).firstOrNull;
+      if (last != null && DateTime.now().difference(DateTime.parse(last['createdAt'] as String)) < const Duration(hours: 24)) {
+        return _json(429, {'statusCode': 429, 'error': 'broadcast_too_soon', 'message': 'x', 'retryAfterSeconds': 3600});
+      }
+      _counter++;
+      final sent = <String, dynamic>{
+        'id': 'bc-$_counter',
+        'audience': group,
+        'title': (body['title'] as String).trim(),
+        'body': (body['body'] as String).trim(),
+        'createdAt': DateTime.now().toUtc().toIso8601String(),
+        'recipients': _users.values.where((u) => u['role'] == (group == 'sellers' ? 'seller' : 'buyer')).length,
+        'pushed': 0,
+      };
+      broadcasts.insert(0, sent);
+      // Like realtime.sendAll: every open app hears it, each decides whether it is for its group.
+      for (final phone in sockets.keys.toList()) {
+        push(phone, {'t': 'announcement', 'audience': group});
+      }
+      return _json(201, sent);
+    }
     if (path == '/admin/plans' && method == 'GET') return _json(200, {'items': plans});
     if (parts.length == 4 && parts[2] == 'plans' && method == 'PATCH') {
       final plan = plans.where((p) => p['id'] == parts[3]).firstOrNull;
@@ -959,7 +1310,13 @@ class FakeServer {
           'hide_product': 'product_hidden',
           'block_shop': 'shop_blocked',
           'block_user': 'user_blocked',
+          'hide_review': 'review_hidden',
         };
+        if (body['action'] == 'hide_review') {
+          final review = reviews.where((x) => x['id'] == report['targetId']).firstOrNull;
+          review?['hidden'] = true;
+          ((report['target'] as Map?)?['review'] as Map?)?['hidden'] = true;
+        }
         report
           ..['status'] = body['action'] == 'dismiss' ? 'dismissed' : 'resolved'
           ..['resolution'] = results[body['action']]

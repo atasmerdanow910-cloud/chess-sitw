@@ -8,6 +8,7 @@ import 'core/push/push_setup.dart';
 import 'core/settings/app_settings.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/tokens.dart';
+import 'data/announcements.dart';
 import 'data/auth_store.dart';
 import 'data/catalog.dart';
 import 'data/chat_hub.dart';
@@ -22,6 +23,8 @@ import 'features/chat/remote_chat_screen.dart' show openThread;
 import 'features/orders/remote_orders.dart' show openRemoteOrder;
 import 'features/onboarding/language_screen.dart';
 import 'features/seller/seller_panel_screen.dart';
+import 'features/announcements/announcements_screen.dart';
+import 'features/shop/shop_link_opener.dart';
 import 'features/shell/root_shell.dart';
 import 'l10n/app_localizations.dart';
 
@@ -58,11 +61,15 @@ class _BazarAppState extends State<BazarApp> {
   late final DeviceFiles _files = DeviceFiles();
   late final VoicePlayback _voice = VoicePlayback();
   late final ChatApi _chatApi = ChatApi(widget.auth.api);
-  late final ChatHub _chatHub = ChatHub(
-    api: _chatApi,
-    socket: ChatSocket(uri: widget.auth.api.socketUri, token: () => widget.auth.api.accessToken, refresh: widget.auth.refreshAccess),
-    outbox: ChatOutbox(api: _chatApi, files: _files, prefs: widget.settings.prefs),
-  )..onOrderEvent = _onOrderEvent;
+  late final ChatHub _chatHub =
+      ChatHub(
+          api: _chatApi,
+          socket: ChatSocket(uri: widget.auth.api.socketUri, token: () => widget.auth.api.accessToken, refresh: widget.auth.refreshAccess),
+          outbox: ChatOutbox(api: _chatApi, files: _files, prefs: widget.settings.prefs),
+        )
+        ..onOrderEvent = _onOrderEvent
+        ..onAnnouncement = _announcementsChanged;
+  late final AnnouncementsStore _announcements = AnnouncementsStore(widget.auth.api);
   late final SellerStore _seller = SellerStore(_products);
   final ValueNotifier<int> _tab = ValueNotifier(0);
   final ValueNotifier<CatalogRequest?> _catalogRequest = ValueNotifier(null);
@@ -79,6 +86,7 @@ class _BazarAppState extends State<BazarApp> {
       onResume: () {
         if (_sellerId != null && widget.auth.serverConnected) _sellerOrders.start();
         _chatHub.resume();
+        if (_userId != null) _announcements.refresh();
       },
       onHide: () {
         _sellerOrders.pause();
@@ -131,6 +139,12 @@ class _BazarAppState extends State<BazarApp> {
         if (widget.auth.user?.role == UserRole.seller) {
           await _navigator.currentState?.push(MaterialPageRoute<void>(builder: (_) => const SellerPanelScreen()));
         }
+      case 'reviews':
+        if (widget.auth.user?.role == UserRole.seller) {
+          await _navigator.currentState?.push(MaterialPageRoute<void>(builder: (_) => const SellerPanelScreen(initialTab: 3)));
+        }
+      case 'announcements':
+        await _navigator.currentState?.push(MaterialPageRoute<void>(builder: (_) => const AnnouncementsScreen()));
     }
   }
 
@@ -154,6 +168,12 @@ class _BazarAppState extends State<BazarApp> {
   }
 
   /// The server tells about orders over the chat connection: the shop's badge updates at once.
+  /// The owner sent a message to sellers or buyers: count it if it is for this user's group.
+  void _announcementsChanged(String audience) {
+    final role = widget.auth.user?.role;
+    if (role == UserRole.owner || (audience == 'sellers') == (role == UserRole.seller)) _announcements.refresh();
+  }
+
   void _onOrderEvent(Map<String, dynamic> event) {
     if (event['t'] == 'orders' && _sellerId != null) _sellerOrders.refresh();
   }
@@ -177,9 +197,11 @@ class _BazarAppState extends State<BazarApp> {
         if (user == null) {
           _chatHub.stop();
           widget.push?.stop();
+          _announcements.clear();
         } else {
           _chatHub.start(user.id);
           widget.push?.start();
+          _announcements.refresh();
         }
       }
       _favorites.clear();
@@ -214,6 +236,7 @@ class _BazarAppState extends State<BazarApp> {
       _tab,
       _catalogRequest,
       _sellerOrders,
+      _announcements,
     ]) {
       n.dispose();
     }
@@ -227,6 +250,7 @@ class _BazarAppState extends State<BazarApp> {
       settings: settings,
       auth: widget.auth,
       sellerRemote: _sellerRemote,
+      announcements: _announcements,
       catalog: _catalog,
       ordersApi: _ordersApi,
       sellerOrders: _sellerOrders,
@@ -257,7 +281,34 @@ class _BazarAppState extends State<BazarApp> {
           supportedLocales: AppSettings.supportedLocales,
           localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates, ...turkmenFallbackDelegates],
           scrollBehavior: const _AppScrollBehavior(),
-          home: const _Gate(),
+          // The first screen comes from onGenerateInitialRoutes: a shop's link or QR code
+          // (/s/<code>) opens that shop over it.
+          onGenerateRoute: (route) {
+            if (route.name == Navigator.defaultRouteName) {
+              return MaterialPageRoute<void>(settings: route, builder: (_) => const _Gate());
+            }
+            final code = shopCodeOf(route.name);
+            return code == null
+                ? null
+                : MaterialPageRoute<void>(
+                    settings: route,
+                    builder: (_) => ShopLinkOpener(code: code),
+                  );
+          },
+          onGenerateInitialRoutes: (initial) {
+            final code = shopCodeOf(initial);
+            return [
+              MaterialPageRoute<void>(
+                settings: const RouteSettings(name: Navigator.defaultRouteName),
+                builder: (_) => const _Gate(),
+              ),
+              if (code != null)
+                MaterialPageRoute<void>(
+                  settings: RouteSettings(name: initial),
+                  builder: (_) => ShopLinkOpener(code: code),
+                ),
+            ];
+          },
         ),
       ),
     );

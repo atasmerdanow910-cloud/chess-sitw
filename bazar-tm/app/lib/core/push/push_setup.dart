@@ -93,6 +93,7 @@ class PushSetup {
       await prefs.remove(lastChatsKey);
       await prefs.remove(lastOrdersKey);
       await prefs.remove(lastSubscriptionKey);
+      await prefs.remove(lastAnnouncementsKey);
       await Workmanager().cancelByUniqueName(backgroundTask);
       // ignore: deprecated_member_use
       if (Firebase.apps.isNotEmpty) await FirebaseMessaging.instance.deleteToken();
@@ -120,7 +121,7 @@ class PushSetup {
   }
 
   void _openPayload(String? payload) {
-    if (payload == 'chats' || payload == 'orders' || payload == 'seller') onOpen?.call({'type': payload!});
+    if (const {'chats', 'orders', 'seller', 'announcements'}.contains(payload)) onOpen?.call({'type': payload!});
   }
 
   Future<Map<String, dynamic>?> _fetchConfig() async {

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api/api_client.dart';
+import 'reviews_remote.dart';
 import 'catalog.dart' show Paged;
 import 'models.dart';
 
@@ -98,6 +99,8 @@ class RemoteOrder {
     required this.events,
     required this.createdAt,
     required this.actions,
+    this.review,
+    this.canReview = false,
   });
 
   factory RemoteOrder.fromJson(Map<String, dynamic> j) {
@@ -122,6 +125,8 @@ class RemoteOrder {
       events: [for (final e in j['events'] as List) RemoteOrderEvent.fromJson(e as Map<String, dynamic>)],
       createdAt: DateTime.parse(j['createdAt'] as String).toLocal(),
       actions: [for (final a in j['actions'] as List) orderStatusFromApi(a as String)],
+      review: j['review'] == null ? null : ReviewInfo.fromJson(j['review'] as Map<String, dynamic>),
+      canReview: j['canReview'] as bool? ?? false,
     );
   }
 
@@ -145,6 +150,12 @@ class RemoteOrder {
   final List<RemoteOrderEvent> events;
   final DateTime createdAt;
   final List<OrderStatus> actions;
+
+  /// The buyer's review of this order (day 8), with the shop's answer.
+  final ReviewInfo? review;
+
+  /// The buyer may write a review now: handed over less than 30 days ago.
+  final bool canReview;
 }
 
 /// A line of an orders list: enough for the card, the rest comes with the order page.

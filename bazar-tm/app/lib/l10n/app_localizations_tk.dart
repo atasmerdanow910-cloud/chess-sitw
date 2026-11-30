@@ -1603,4 +1603,218 @@ class AppLocalizationsTk extends AppLocalizations {
 
   @override
   String get done => 'Taýýar';
+
+  @override
+  String get signInToReport => 'Şikaýat etmek üçin giriň';
+
+  @override
+  String get reportNoteField => 'Jikme-jik (hökman däl)';
+
+  @override
+  String get reviewsTitle => 'Synlar';
+
+  @override
+  String get rateOrder => 'Sargydy bahala';
+
+  @override
+  String get yourReview => 'Siziň synyňyz';
+
+  @override
+  String get reviewTextHint => 'Näme halady ýa-da halamady? (hökman däl)';
+
+  @override
+  String get reviewSend => 'Syny iber';
+
+  @override
+  String get reviewSaved => 'Sag boluň! Syn çap edildi';
+
+  @override
+  String get editReview => 'Syny üýtget';
+
+  @override
+  String get reviewLockedHint => 'Dükan jogap berdi — syn indi üýtgedilmeýär';
+
+  @override
+  String get shopReply => 'Dükanyň jogaby';
+
+  @override
+  String get replyAction => 'Jogap ber';
+
+  @override
+  String get replyHint => 'Alyja jogabyňyz (ony hemmeler görer)';
+
+  @override
+  String get replyOnce => 'Diňe bir gezek jogap berip bolýar';
+
+  @override
+  String get replySent => 'Jogap çap edildi';
+
+  @override
+  String allReviews(int count) {
+    return 'Ähli synlar ($count)';
+  }
+
+  @override
+  String get reviewsEmpty => 'Heniz syn ýok';
+
+  @override
+  String get reviewEdited => 'üýtgedildi';
+
+  @override
+  String reviewsWaiting(int count) {
+    return 'Jogap garaşýar: $count';
+  }
+
+  @override
+  String starsLabel(int count) {
+    return 'Baha: 5-den $count';
+  }
+
+  @override
+  String reviewOrder(String items) {
+    return 'Sargyt: $items';
+  }
+
+  @override
+  String get reviewWithin30 => 'Gowşurylandan soň 30 günüň dowamynda bahalap bolýar';
+
+  @override
+  String get errReviewNotAllowed => 'Syny sargyt gowşurylandan soň 30 günüň dowamynda ýazyp bolýar';
+
+  @override
+  String get errReviewLocked => 'Dükan eýýäm jogap berdi — syn indi üýtgedilmeýär';
+
+  @override
+  String get errAlreadyReplied => 'Bu syna eýýäm jogap berildi';
+
+  @override
+  String get reportAboutReview => 'Syn';
+
+  @override
+  String get actionHideReview => 'Syny gizle';
+
+  @override
+  String get resolutionReviewHidden => 'Syn gizlendi';
+
+  @override
+  String get statOrdersTotal => 'Jemi sargyt';
+
+  @override
+  String get sellerRevenueMonth => 'Şu aý gowşuryldy';
+
+  @override
+  String get statRating => 'Reýting';
+
+  @override
+  String get topViewedTitle => 'Köp görülýän';
+
+  @override
+  String get topOrderedTitle => 'Köp sargyt edilýän (90 gün)';
+
+  @override
+  String viewsShort(int count) {
+    return 'Görlen: $count';
+  }
+
+  @override
+  String piecesShort(int count) {
+    return '$count sany';
+  }
+
+  @override
+  String ordersStatusLine(int fresh, int work, int done, int cancelled) {
+    return 'Täze $fresh · işde $work · gowşuryldy $done · ýatyryldy $cancelled';
+  }
+
+  @override
+  String get ownerBroadcasts => 'Habarnamalar';
+
+  @override
+  String get newBroadcast => 'Täze habarnama';
+
+  @override
+  String get broadcastToSellers => 'Söwdagärlere';
+
+  @override
+  String get broadcastToBuyers => 'Alyjylara';
+
+  @override
+  String get broadcastTitleField => 'Sözbaşy';
+
+  @override
+  String get broadcastBodyField => 'Habaryň teksti';
+
+  @override
+  String get broadcastHint =>
+      'Push-bildiriş bolup geler we «Meýdançanyň habarlary» bölüminde peýda bolar. Her topar üçin günde bir gezekden köp däl.';
+
+  @override
+  String broadcastRecipients(int count) {
+    return 'Alarlar: $count';
+  }
+
+  @override
+  String broadcastNextAt(String time) {
+    return 'Bu topara indikisi — $time soň';
+  }
+
+  @override
+  String broadcastSendQuestion(int count) {
+    return '$count adama ibermelimi?';
+  }
+
+  @override
+  String get broadcastSent => 'Habarnama iberildi';
+
+  @override
+  String broadcastStats(int accounts, int pushed) {
+    return 'Hasaplar: $accounts · push: $pushed';
+  }
+
+  @override
+  String get broadcastsEmpty => 'Heniz habarnama bolmady';
+
+  @override
+  String get errBroadcastTooSoon => 'Bu topara şu gün eýýäm iberildi — indikisini bir günden soň';
+
+  @override
+  String get announcements => 'Meýdançanyň habarlary';
+
+  @override
+  String get announcementsEmpty => 'Heniz habar ýok';
+
+  @override
+  String get announcementNew => 'Täze';
+
+  @override
+  String newAnnouncements(int count) {
+    return 'Meýdançanyň täze habarlary: $count';
+  }
+
+  @override
+  String get shopLinkTitle => 'Dükanyň salgysy we QR-kody';
+
+  @override
+  String get shopLinkHint =>
+      'QR-kody bazarda görkeziň ýa-da salgyny sosial ulgamlarda iberiň: ol dükanyňyzy açar, programma ýok bolsa — ony ýüklemegi teklip eder.';
+
+  @override
+  String get copyLink => 'Salgyny göçür';
+
+  @override
+  String get shareLink => 'Paýlaş';
+
+  @override
+  String shareShopText(String shop, String link) {
+    return 'Bazar TM-de $shop: $link';
+  }
+
+  @override
+  String get qrSemantics => 'Dükanyň salgysynyň QR-kody';
+
+  @override
+  String get verifiedHint => 'Nyşan alyjylara dükanyň we harytlarynyň ýanynda görünýär';
+
+  @override
+  String get shopLinkMissing => 'Dükanyň salgysy tapylmady';
 }

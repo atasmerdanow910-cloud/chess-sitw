@@ -33,6 +33,7 @@ dependencies:
   just_audio: ^0.10.6
   video_player: ^2.14.1
   video_compressor_plus: ^4.1.1
+  qr_flutter: ^4.1.0
 
 dev_dependencies:
   flutter_test:

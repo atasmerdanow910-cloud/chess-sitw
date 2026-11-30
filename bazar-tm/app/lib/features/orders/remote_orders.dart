@@ -12,6 +12,7 @@ import '../../l10n/app_localizations.dart';
 import '../../ui/api_errors.dart';
 import '../../ui/cards.dart' show LoadMoreFooter;
 import '../../ui/common.dart';
+import '../reviews/reviews_ui.dart';
 import '../../ui/photos.dart';
 import '../chat/chat_screen.dart';
 import '../profile/login_screen.dart';
@@ -393,6 +394,11 @@ class _RemoteOrderScreenState extends State<RemoteOrderScreen> {
             ].join(': '),
             icon: Icons.block_rounded,
           ),
+        ],
+        // Day 8: after the order is handed over the buyer rates it; both sides see the review.
+        if (order.status == OrderStatus.delivered && (order.canReview || order.review != null)) ...[
+          const SizedBox(height: AppSpace.lg),
+          OrderReviewBlock(order: order, forShop: widget.forShop, onChanged: _load),
         ],
         const SizedBox(height: AppSpace.lg),
         FieldLabel(widget.forShop ? l.customer : l.deliveryContact),

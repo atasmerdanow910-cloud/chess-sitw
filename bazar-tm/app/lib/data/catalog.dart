@@ -108,6 +108,9 @@ abstract class CatalogSource {
   Future<Paged<Shop>> shops({String search = '', int offset = 0, int limit = 20});
   Future<Shop> shop(String id);
 
+  /// The shop of a link or QR code (`https://<site>/s/<code>`).
+  Future<Shop> shopByCode(String code);
+
   /// The shop's phone (signed-in users only on the server), or null when the shop has none.
   Future<String?> shopPhone(String id);
 
@@ -199,6 +202,9 @@ class DemoCatalog implements CatalogSource {
   Future<Shop> shop(String id) async => Directory.shop(id);
 
   @override
+  Future<Shop> shopByCode(String code) async => throw const ApiException('not_found', status: 404);
+
+  @override
   Future<String?> shopPhone(String id) async => null;
 
   @override
@@ -275,6 +281,8 @@ class RemoteCatalog implements CatalogSource {
       views: (j['views'] as num?)?.toInt() ?? 0,
       isNew: _isNew(j['createdAt']),
       photos: [for (final ph in j['photos'] as List) _photo(ph as Map<String, dynamic>)],
+      rating: _average(j['rating']),
+      ratingCount: _count(j['rating']),
     );
   }
 
@@ -290,6 +298,9 @@ class RemoteCatalog implements CatalogSource {
 
   @override
   Future<Shop> shop(String id) async => _shop(await _api.get('/catalog/shops/${Uri.encodeComponent(id)}'));
+
+  @override
+  Future<Shop> shopByCode(String code) async => _shop(await _api.get('/catalog/shops/by-code/${Uri.encodeComponent(code)}'));
 
   @override
   Future<String?> shopPhone(String id) async => (await _api.get('/catalog/shops/${Uri.encodeComponent(id)}/contact'))['phone'] as String?;
@@ -317,6 +328,8 @@ class RemoteCatalog implements CatalogSource {
       isNew: _isNew(j['createdAt']),
       photos: photo == null ? const [] : [_photo(photo)],
       detailed: false,
+      rating: _average(j['rating']),
+      ratingCount: _count(j['rating']),
     );
   }
 
@@ -330,15 +343,16 @@ class RemoteCatalog implements CatalogSource {
       descriptionTk: description,
       market: j['address'] as String? ?? '',
       hours: j['hours'] as String? ?? '',
-      rating: 0,
-      reviews: 0,
-      verified: false,
+      rating: _average(j['rating']) ?? 0,
+      reviews: _count(j['rating']),
+      verified: j['verified'] as bool? ?? false,
       color: Directory.colorFor(id),
       logoUrl: j['logoUrl'] as String?,
       hasPhone: j['hasPhone'] as bool? ?? false,
       legalName: j['legalName'] as String? ?? '',
       returnPolicy: j['returnPolicy'] as String? ?? '',
       productCount: (j['productCount'] as num?)?.toInt(),
+      code: j['code'] as String?,
     );
     if (j.containsKey('hasPhone') || j.containsKey('productCount')) Directory.putShop(full);
     return full;
@@ -362,6 +376,9 @@ class RemoteCatalog implements CatalogSource {
     width: (j['width'] as num?)?.toInt() ?? 0,
     height: (j['height'] as num?)?.toInt() ?? 0,
   );
+
+  static double? _average(Object? rating) => ((rating as Map<String, dynamic>?)?['average'] as num?)?.toDouble();
+  static int _count(Object? rating) => ((rating as Map<String, dynamic>?)?['count'] as num?)?.toInt() ?? 0;
 
   /// "New" for two weeks after the product appears.
   static bool _isNew(Object? createdAt) {

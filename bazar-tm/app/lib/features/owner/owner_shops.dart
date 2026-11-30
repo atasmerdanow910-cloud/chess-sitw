@@ -228,7 +228,14 @@ class _ShopRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(shop.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.titleSmall),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(shop.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.titleSmall),
+                      ),
+                      if (shop.verified) ...[const SizedBox(width: 4), const VerifiedBadge()],
+                    ],
+                  ),
                   if (who.isNotEmpty)
                     Text(
                       who,
@@ -491,6 +498,13 @@ class _OwnerShopScreenState extends State<OwnerShopScreen> {
                       _FounderTile(
                         shop: shop,
                         onChanged: (v) => _change(() => context.ownerApi.updateShop(shop.id, founder: v)),
+                      ),
+                      SwitchListTile(
+                        secondary: const Icon(Icons.verified_outlined),
+                        title: Text(l.verifiedSeller),
+                        subtitle: Text(l.verifiedHint),
+                        value: shop.verified,
+                        onChanged: (v) => _change(() => context.ownerApi.updateShop(shop.id, verified: v)),
                       ),
                       if (s.state != SubscriptionState.pending)
                         ListTile(leading: const Icon(Icons.open_in_new_rounded), title: Text(l.openShopPage), onTap: () => _openPage(shop)),

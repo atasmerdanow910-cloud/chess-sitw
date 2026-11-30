@@ -24,6 +24,7 @@ String reasonLabel(AppLocalizations l, String code) => switch (code) {
 
 String _aboutLabel(AppLocalizations l, String type) => switch (type) {
   'product' => l.reportAboutProduct,
+  'review' => l.reportAboutReview,
   'shop' => l.reportAboutShop,
   'message' => l.reportAboutMessage,
   'conversation' => l.reportAboutChat,
@@ -32,6 +33,7 @@ String _aboutLabel(AppLocalizations l, String type) => switch (type) {
 
 IconData _aboutIcon(String type) => switch (type) {
   'product' => Icons.inventory_2_outlined,
+  'review' => Icons.rate_review_outlined,
   'shop' => Icons.storefront_outlined,
   'message' => Icons.chat_bubble_outline_rounded,
   'conversation' => Icons.forum_outlined,
@@ -42,6 +44,7 @@ String _resolutionLabel(AppLocalizations l, String? r) => switch (r) {
   'product_hidden' => l.resolutionProductHidden,
   'shop_blocked' => l.resolutionShopBlocked,
   'user_blocked' => l.resolutionUserBlocked,
+  'review_hidden' => l.resolutionReviewHidden,
   _ => l.resolutionDismissed,
 };
 
@@ -50,6 +53,7 @@ String _targetTitle(AppLocalizations l, ReportInfo r) => switch (r.targetType) {
   'product' => r.productTitle ?? l.reportGone,
   'shop' => r.shopName ?? l.reportGone,
   'message' || 'conversation' => r.exists ? '${r.shopName ?? ''} — ${r.buyerName ?? ''}' : l.reportGone,
+  'review' => r.exists ? '${'★' * (r.reviewRating ?? 0)} ${r.shopName ?? ''}' : l.reportGone,
   _ => r.userName ?? l.reportGone,
 };
 
@@ -305,12 +309,15 @@ class _ActionButton extends StatelessWidget {
     final (label, icon) = switch (action) {
       ReportAction.dismiss => (l.actionDismiss, Icons.close_rounded),
       ReportAction.hideProduct => (l.actionHideProduct, Icons.visibility_off_outlined),
+      ReportAction.hideReview => (l.actionHideReview, Icons.visibility_off_outlined),
       ReportAction.blockShop => (l.blockShop, Icons.block_rounded),
       ReportAction.blockUser => (l.actionBlockUser, Icons.person_off_outlined),
     };
     final onTap = busy ? null : onPressed;
     if (action == ReportAction.dismiss) return OutlinedButton.icon(onPressed: onTap, icon: Icon(icon), label: Text(label));
-    if (action == ReportAction.hideProduct) return FilledButton.icon(onPressed: onTap, icon: Icon(icon), label: Text(label));
+    if (action == ReportAction.hideProduct || action == ReportAction.hideReview) {
+      return FilledButton.icon(onPressed: onTap, icon: Icon(icon), label: Text(label));
+    }
     return OutlinedButton.icon(
       style: OutlinedButton.styleFrom(foregroundColor: p.danger),
       onPressed: onTap,
@@ -356,6 +363,15 @@ class _TargetCard extends StatelessWidget {
                 ],
               ),
             ),
+          ],
+        ),
+      if (r.reviewRating != null)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('★' * r.reviewRating!, style: context.text.titleMedium?.copyWith(color: p.warn)),
+            if ((r.reviewText ?? '').isNotEmpty) Text('«${r.reviewText}»', style: context.text.bodyMedium),
+            if (r.reviewHidden) Text(l.resolutionReviewHidden, style: context.text.labelSmall?.copyWith(color: p.danger)),
           ],
         ),
       if (r.shopName != null) _Line(icon: Icons.storefront_outlined, text: r.shopName!, note: r.shopBlocked ? l.subStateBlocked : null),

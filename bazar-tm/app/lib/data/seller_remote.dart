@@ -103,6 +103,10 @@ class ShopProfile {
     this.productCount = 0,
     this.plan,
     this.subscription,
+    this.code,
+    this.verified = false,
+    this.rating,
+    this.ratingCount = 0,
   });
 
   factory ShopProfile.fromJson(Map<String, dynamic> j) => ShopProfile(
@@ -120,6 +124,10 @@ class ShopProfile {
     productCount: (j['productCount'] as num?)?.toInt() ?? 0,
     plan: j['plan'] == null ? null : PlanInfo.fromJson(j['plan'] as Map<String, dynamic>),
     subscription: j['subscription'] == null ? null : SubscriptionInfo.fromJson(j['subscription'] as Map<String, dynamic>),
+    code: j['code'] as String?,
+    verified: j['verified'] as bool? ?? false,
+    rating: ((j['rating'] as Map<String, dynamic>?)?['average'] as num?)?.toDouble(),
+    ratingCount: ((j['rating'] as Map<String, dynamic>?)?['count'] as num?)?.toInt() ?? 0,
   );
 
   final String id;
@@ -141,8 +149,66 @@ class ShopProfile {
   /// Paid, ending soon, in the grace days, hidden, blocked: shown on top of the seller panel.
   final SubscriptionInfo? subscription;
 
+  /// The shop's link and QR code: /s/<code> on the site.
+  final String? code;
+  final bool verified;
+  final double? rating;
+  final int ratingCount;
+
   /// No room for one more product on this plan.
   bool get atLimit => plan?.productLimit != null && productCount >= plan!.productLimit!;
+}
+
+/// A product in the seller's "most viewed" or "most ordered" list.
+@immutable
+class TopProduct {
+  const TopProduct({required this.id, required this.title, this.photoUrl, required this.value});
+
+  factory TopProduct.fromJson(Map<String, dynamic> j) => TopProduct(
+    id: j['id'] as String,
+    title: j['title'] as String,
+    photoUrl: j['photoUrl'] as String?,
+    value: (j['value'] as num).toInt(),
+  );
+
+  final String id;
+  final String title;
+  final String? photoUrl;
+
+  /// Views, or pieces ordered.
+  final int value;
+}
+
+/// The seller's figures (spec, section 4: views, orders, popular products).
+@immutable
+class SellerStats {
+  const SellerStats(this.json);
+
+  final Map<String, dynamic> json;
+
+  int _of(String group, String key) => ((json[group] as Map<String, dynamic>)[key] as num? ?? 0).toInt();
+
+  int get views => (json['views'] as num? ?? 0).toInt();
+  int get ordersTotal => _of('orders', 'total');
+  int get ordersNew => _of('orders', 'new');
+  int get ordersInWork => _of('orders', 'confirmed') + _of('orders', 'shipping');
+  int get ordersDelivered => _of('orders', 'delivered');
+  int get ordersCancelled => _of('orders', 'cancelled');
+  double get revenueMonth => ((json['revenue'] as Map<String, dynamic>)['month'] as num? ?? 0).toDouble();
+  double? get rating => ((json['rating'] as Map<String, dynamic>)['average'] as num?)?.toDouble();
+  int get ratingCount => _of('rating', 'count');
+
+  List<DayFigure> get ordersByDay => [
+    for (final d in json['ordersByDay'] as List)
+      DayFigure(
+        DateTime.parse((d as Map<String, dynamic>)['day'] as String),
+        (d['orders'] as num).toInt(),
+        (d['amount'] as num).toDouble(),
+      ),
+  ];
+
+  List<TopProduct> get topViewed => [for (final p in json['topViewed'] as List) TopProduct.fromJson(p as Map<String, dynamic>)];
+  List<TopProduct> get topOrdered => [for (final p in json['topOrdered'] as List) TopProduct.fromJson(p as Map<String, dynamic>)];
 }
 
 /// What the product form sends. Only the seller's own shop is ever touched: the server takes
@@ -279,6 +345,9 @@ class SellerRemoteStore extends ChangeNotifier {
     shop = ShopProfile.fromJson(await api.upload('/seller/shop/logo', photo.bytes, filename: photo.name, contentType: photo.contentType));
     notifyListeners();
   }
+
+  /// Views, orders by day and status, money of handed-over orders, popular products, rating.
+  Future<SellerStats> stats() async => SellerStats(await api.get('/seller/stats'));
 
   /// Tariffs with their prices, to show the seller what to pay for.
   Future<List<PlanInfo>> plans() async => [

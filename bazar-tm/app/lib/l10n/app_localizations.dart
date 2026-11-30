@@ -3139,6 +3139,378 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Готово'**
   String get done;
+
+  /// No description provided for @signInToReport.
+  ///
+  /// In ru, this message translates to:
+  /// **'Войдите, чтобы пожаловаться'**
+  String get signInToReport;
+
+  /// No description provided for @reportNoteField.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подробнее (необязательно)'**
+  String get reportNoteField;
+
+  /// No description provided for @reviewsTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отзывы'**
+  String get reviewsTitle;
+
+  /// No description provided for @rateOrder.
+  ///
+  /// In ru, this message translates to:
+  /// **'Оценить заказ'**
+  String get rateOrder;
+
+  /// No description provided for @yourReview.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ваш отзыв'**
+  String get yourReview;
+
+  /// No description provided for @reviewTextHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Что понравилось или нет? (необязательно)'**
+  String get reviewTextHint;
+
+  /// No description provided for @reviewSend.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отправить отзыв'**
+  String get reviewSend;
+
+  /// No description provided for @reviewSaved.
+  ///
+  /// In ru, this message translates to:
+  /// **'Спасибо! Отзыв опубликован'**
+  String get reviewSaved;
+
+  /// No description provided for @editReview.
+  ///
+  /// In ru, this message translates to:
+  /// **'Изменить отзыв'**
+  String get editReview;
+
+  /// No description provided for @reviewLockedHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Магазин ответил — отзыв больше не меняется'**
+  String get reviewLockedHint;
+
+  /// No description provided for @shopReply.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ответ магазина'**
+  String get shopReply;
+
+  /// No description provided for @replyAction.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ответить'**
+  String get replyAction;
+
+  /// No description provided for @replyHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ваш ответ покупателю (его увидят все)'**
+  String get replyHint;
+
+  /// No description provided for @replyOnce.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ответить можно один раз'**
+  String get replyOnce;
+
+  /// No description provided for @replySent.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ответ опубликован'**
+  String get replySent;
+
+  /// No description provided for @allReviews.
+  ///
+  /// In ru, this message translates to:
+  /// **'Все отзывы ({count})'**
+  String allReviews(int count);
+
+  /// No description provided for @reviewsEmpty.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отзывов пока нет'**
+  String get reviewsEmpty;
+
+  /// No description provided for @reviewEdited.
+  ///
+  /// In ru, this message translates to:
+  /// **'изменён'**
+  String get reviewEdited;
+
+  /// No description provided for @reviewsWaiting.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ждут ответа: {count}'**
+  String reviewsWaiting(int count);
+
+  /// No description provided for @starsLabel.
+  ///
+  /// In ru, this message translates to:
+  /// **'Оценка: {count} из 5'**
+  String starsLabel(int count);
+
+  /// No description provided for @reviewOrder.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заказ: {items}'**
+  String reviewOrder(String items);
+
+  /// No description provided for @reviewWithin30.
+  ///
+  /// In ru, this message translates to:
+  /// **'Оценить можно в течение 30 дней после выдачи'**
+  String get reviewWithin30;
+
+  /// No description provided for @errReviewNotAllowed.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отзыв можно оставить после выдачи заказа, в течение 30 дней'**
+  String get errReviewNotAllowed;
+
+  /// No description provided for @errReviewLocked.
+  ///
+  /// In ru, this message translates to:
+  /// **'Магазин уже ответил — отзыв больше не меняется'**
+  String get errReviewLocked;
+
+  /// No description provided for @errAlreadyReplied.
+  ///
+  /// In ru, this message translates to:
+  /// **'На этот отзыв уже есть ответ'**
+  String get errAlreadyReplied;
+
+  /// No description provided for @reportAboutReview.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отзыв'**
+  String get reportAboutReview;
+
+  /// No description provided for @actionHideReview.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скрыть отзыв'**
+  String get actionHideReview;
+
+  /// No description provided for @resolutionReviewHidden.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отзыв скрыт'**
+  String get resolutionReviewHidden;
+
+  /// No description provided for @statOrdersTotal.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заказов всего'**
+  String get statOrdersTotal;
+
+  /// No description provided for @sellerRevenueMonth.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выдано в этом месяце'**
+  String get sellerRevenueMonth;
+
+  /// No description provided for @statRating.
+  ///
+  /// In ru, this message translates to:
+  /// **'Рейтинг'**
+  String get statRating;
+
+  /// No description provided for @topViewedTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Чаще смотрят'**
+  String get topViewedTitle;
+
+  /// No description provided for @topOrderedTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Чаще заказывают (90 дней)'**
+  String get topOrderedTitle;
+
+  /// No description provided for @viewsShort.
+  ///
+  /// In ru, this message translates to:
+  /// **'Просмотров: {count}'**
+  String viewsShort(int count);
+
+  /// No description provided for @piecesShort.
+  ///
+  /// In ru, this message translates to:
+  /// **'{count} шт.'**
+  String piecesShort(int count);
+
+  /// No description provided for @ordersStatusLine.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новых {fresh} · в работе {work} · выдано {done} · отменено {cancelled}'**
+  String ordersStatusLine(int fresh, int work, int done, int cancelled);
+
+  /// No description provided for @ownerBroadcasts.
+  ///
+  /// In ru, this message translates to:
+  /// **'Рассылки'**
+  String get ownerBroadcasts;
+
+  /// No description provided for @newBroadcast.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новая рассылка'**
+  String get newBroadcast;
+
+  /// No description provided for @broadcastToSellers.
+  ///
+  /// In ru, this message translates to:
+  /// **'Торговцам'**
+  String get broadcastToSellers;
+
+  /// No description provided for @broadcastToBuyers.
+  ///
+  /// In ru, this message translates to:
+  /// **'Покупателям'**
+  String get broadcastToBuyers;
+
+  /// No description provided for @broadcastTitleField.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заголовок'**
+  String get broadcastTitleField;
+
+  /// No description provided for @broadcastBodyField.
+  ///
+  /// In ru, this message translates to:
+  /// **'Текст сообщения'**
+  String get broadcastBodyField;
+
+  /// No description provided for @broadcastHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Придёт push-уведомлением и появится в «Сообщениях площадки». Не чаще раза в день для каждой группы.'**
+  String get broadcastHint;
+
+  /// No description provided for @broadcastRecipients.
+  ///
+  /// In ru, this message translates to:
+  /// **'Получат: {count}'**
+  String broadcastRecipients(int count);
+
+  /// No description provided for @broadcastNextAt.
+  ///
+  /// In ru, this message translates to:
+  /// **'Следующую этой группе — после {time}'**
+  String broadcastNextAt(String time);
+
+  /// No description provided for @broadcastSendQuestion.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отправить {count, plural, one{{count} человеку} other{{count} людям}}?'**
+  String broadcastSendQuestion(int count);
+
+  /// No description provided for @broadcastSent.
+  ///
+  /// In ru, this message translates to:
+  /// **'Рассылка отправлена'**
+  String get broadcastSent;
+
+  /// No description provided for @broadcastStats.
+  ///
+  /// In ru, this message translates to:
+  /// **'Аккаунтов: {accounts} · push: {pushed}'**
+  String broadcastStats(int accounts, int pushed);
+
+  /// No description provided for @broadcastsEmpty.
+  ///
+  /// In ru, this message translates to:
+  /// **'Рассылок ещё не было'**
+  String get broadcastsEmpty;
+
+  /// No description provided for @errBroadcastTooSoon.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сегодня этой группе уже отправляли — следующую можно через сутки'**
+  String get errBroadcastTooSoon;
+
+  /// No description provided for @announcements.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сообщения площадки'**
+  String get announcements;
+
+  /// No description provided for @announcementsEmpty.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сообщений пока нет'**
+  String get announcementsEmpty;
+
+  /// No description provided for @announcementNew.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новое'**
+  String get announcementNew;
+
+  /// No description provided for @newAnnouncements.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новые сообщения площадки: {count}'**
+  String newAnnouncements(int count);
+
+  /// No description provided for @shopLinkTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ссылка и QR-код магазина'**
+  String get shopLinkTitle;
+
+  /// No description provided for @shopLinkHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Покажите QR-код на рынке или отправьте ссылку в соцсетях: она откроет ваш магазин, а без приложения — предложит скачать его.'**
+  String get shopLinkHint;
+
+  /// No description provided for @copyLink.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скопировать ссылку'**
+  String get copyLink;
+
+  /// No description provided for @shareLink.
+  ///
+  /// In ru, this message translates to:
+  /// **'Поделиться'**
+  String get shareLink;
+
+  /// No description provided for @shareShopText.
+  ///
+  /// In ru, this message translates to:
+  /// **'{shop} в Bazar TM: {link}'**
+  String shareShopText(String shop, String link);
+
+  /// No description provided for @qrSemantics.
+  ///
+  /// In ru, this message translates to:
+  /// **'QR-код ссылки на магазин'**
+  String get qrSemantics;
+
+  /// No description provided for @verifiedHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Значок виден покупателям у магазина и его товаров'**
+  String get verifiedHint;
+
+  /// No description provided for @shopLinkMissing.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ссылка на магазин не найдена'**
+  String get shopLinkMissing;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
