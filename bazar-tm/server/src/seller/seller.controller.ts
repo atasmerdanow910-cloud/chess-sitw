@@ -28,6 +28,7 @@ import { ShopRow, shops } from '../db/schema';
 import { MAX_UPLOAD_BYTES, MediaService } from '../media/media.service';
 import { CreateProductDto, ListProductsQuery, PhotoOrderDto, UpdateProductDto, UpdateShopDto } from '../products/products.dto';
 import { ProductsService, ProductView } from '../products/products.service';
+import { PlanView, planView, PlatformService, subscriptionOf, SubscriptionView } from '../admin/platform.service';
 
 export interface ShopProfileView {
   id: string;
@@ -42,6 +43,10 @@ export interface ShopProfileView {
   returnPolicy: string;
   logoUrl: string | null;
   productCount: number;
+  /** The tariff and its product limit (null: no limit). */
+  plan: PlanView;
+  /** Paid, ending soon, in the grace days, hidden: the seller panel shows it on top. */
+  subscription: SubscriptionView;
 }
 
 /** One photo per request, at most 8 MB; the phone already shrinks it to about 1280 px. */
@@ -64,7 +69,14 @@ export class SellerController {
     @Inject(DB) private readonly db: Db,
     private readonly productsService: ProductsService,
     private readonly media: MediaService,
+    private readonly platform: PlatformService,
   ) {}
+
+  /** Tariffs and their prices, for the seller to see what to pay for. */
+  @Get('plans')
+  plans(): Promise<PlanView[]> {
+    return this.platform.plans(false);
+  }
 
   @Get('shop')
   async shop(@CurrentUser() user: AuthUser): Promise<ShopProfileView> {
@@ -192,6 +204,8 @@ export class SellerController {
       returnPolicy: shop.returnPolicy ?? '',
       logoUrl: this.media.url(shop.logo),
       productCount: await this.productsService.countInShop(shop.id),
+      plan: planView(await this.platform.plan(shop.planId)),
+      subscription: subscriptionOf(shop, await this.platform.settingsRow()),
     };
   }
 }

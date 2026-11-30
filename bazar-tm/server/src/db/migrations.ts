@@ -371,4 +371,94 @@ CREATE TABLE devices (
 CREATE INDEX devices_by_user ON devices (user_id);
 `,
   },
+  {
+    id: '0006_owner_panel',
+    sql: `
+-- Tariffs (spec, section 9). Prices live here, not in the code: the owner changes them in the app.
+CREATE TABLE plans (
+  id text PRIMARY KEY CHECK (id ~ '^[a-z][a-z0-9_]{1,30}$'),
+  name_ru text NOT NULL CHECK (char_length(name_ru) BETWEEN 1 AND 40),
+  name_tk text NOT NULL CHECK (char_length(name_tk) BETWEEN 1 AND 40),
+  price_tenge bigint NOT NULL CHECK (price_tenge >= 0),
+  -- Products a shop may keep; NULL: no limit.
+  product_limit integer CHECK (product_limit > 0),
+  -- "Pro": the shop's goods come first in the catalog.
+  priority boolean NOT NULL DEFAULT false,
+  sort integer NOT NULL DEFAULT 0,
+  is_active boolean NOT NULL DEFAULT true
+);
+INSERT INTO plans (id, name_ru, name_tk, price_tenge, product_limit, priority, sort) VALUES
+  ('trial', 'Пробный', 'Synag', 0, 50, false, 0),
+  ('start', 'Старт', 'Başlangyç', 10000, 50, false, 1),
+  ('business', 'Бизнес', 'Biznes', 20000, 300, false, 2),
+  ('pro', 'Про', 'Pro', 35000, NULL, true, 3);
+
+-- The platform's settings, one row, edited by the owner (owner's decisions of day 7 as defaults).
+CREATE TABLE platform_settings (
+  id boolean PRIMARY KEY DEFAULT true CHECK (id),
+  -- After the paid period the shop stays in the catalog this many days.
+  grace_days integer NOT NULL DEFAULT 3 CHECK (grace_days BETWEEN 0 AND 30),
+  -- The seller is reminded this many days before the end.
+  reminder_days integer NOT NULL DEFAULT 5 CHECK (reminder_days BETWEEN 1 AND 30),
+  trial_days integer NOT NULL DEFAULT 30 CHECK (trial_days BETWEEN 0 AND 365),
+  -- "Founder" price for the first traders, for their first months.
+  founder_price_tenge bigint NOT NULL DEFAULT 5000 CHECK (founder_price_tenge >= 0),
+  founder_months integer NOT NULL DEFAULT 3 CHECK (founder_months BETWEEN 0 AND 24),
+  founder_slots integer NOT NULL DEFAULT 30 CHECK (founder_slots BETWEEN 0 AND 1000),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by uuid REFERENCES users(id) ON DELETE SET NULL
+);
+INSERT INTO platform_settings DEFAULT VALUES;
+
+ALTER TABLE shops ADD COLUMN plan_id text NOT NULL DEFAULT 'trial' REFERENCES plans(id);
+ALTER TABLE shops ADD COLUMN founder boolean NOT NULL DEFAULT false;
+-- When the seller was last reminded about paying (one reminder a day at most).
+ALTER TABLE shops ADD COLUMN reminded_at timestamptz;
+
+-- Subscription payments, recorded by the owner (cash or transfer). A mistaken one can be cancelled:
+-- the shop's paid period goes back to what it was before.
+CREATE TABLE subscription_payments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  shop_id uuid NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  plan_id text NOT NULL REFERENCES plans(id),
+  months integer NOT NULL CHECK (months BETWEEN 1 AND 24),
+  amount_tenge bigint NOT NULL CHECK (amount_tenge >= 0),
+  method text NOT NULL CHECK (method IN ('cash', 'transfer')),
+  note text NOT NULL DEFAULT '' CHECK (char_length(note) <= 300),
+  paid_from timestamptz NOT NULL,
+  paid_until timestamptz NOT NULL CHECK (paid_until > paid_from),
+  previous_until timestamptz,
+  previous_plan_id text REFERENCES plans(id),
+  created_by uuid REFERENCES users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  cancelled_at timestamptz,
+  cancelled_by uuid REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX subscription_payments_by_shop ON subscription_payments (shop_id, created_at DESC);
+CREATE INDEX subscription_payments_by_date ON subscription_payments (created_at) WHERE cancelled_at IS NULL;
+
+-- The owner hides a product after a complaint; the seller cannot show it again.
+ALTER TABLE products ADD COLUMN moderation_hidden_at timestamptz;
+ALTER TABLE products ADD COLUMN moderation_reason text CHECK (char_length(moderation_reason) <= 300);
+
+ALTER TABLE reports ADD COLUMN resolution text CHECK (resolution IN ('dismissed', 'product_hidden', 'shop_blocked', 'user_blocked'));
+ALTER TABLE reports ADD COLUMN owner_note text NOT NULL DEFAULT '' CHECK (char_length(owner_note) <= 300);
+
+-- Home screen banners (owner's decision 4a): a picture with a link to a shop or a category.
+CREATE TABLE banners (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  image_path text NOT NULL,
+  thumb_path text NOT NULL,
+  width integer NOT NULL,
+  height integer NOT NULL,
+  link_type text NOT NULL DEFAULT 'none' CHECK (link_type IN ('none', 'shop', 'category')),
+  link_id text CHECK (char_length(link_id) <= 64),
+  title text NOT NULL DEFAULT '' CHECK (char_length(title) <= 80),
+  sort integer NOT NULL DEFAULT 0,
+  is_active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK ((link_type = 'none') = (link_id IS NULL))
+);
+`,
+  },
 ];

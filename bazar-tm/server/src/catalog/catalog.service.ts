@@ -1,12 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, count, desc, eq, gt, gte, inArray, like, lte, SQL, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, gte, inArray, isNull, like, lte, SQL, sql } from 'drizzle-orm';
+import { graceDaysSql } from '../admin/platform.service';
 import { errors } from '../common/api-error';
 import { RATE_LIMIT_STORE, RateLimitStore } from '../common/rate-limit';
 import { likeContains, searchKey } from '../common/search';
 import { CONFIG } from '../config/config.module';
 import { AppConfig } from '../config/env';
 import { DB, Db } from '../db/db.module';
-import { categories, productMedia, products, productVariants, shops } from '../db/schema';
+import { BannerRow, banners, categories, productMedia, products, productVariants, shops } from '../db/schema';
 import { MediaService } from '../media/media.service';
 import { toTenge } from '../products/products.service';
 import { CatalogProductsQuery, CatalogShopsQuery, ProductSort } from './catalog.dto';
@@ -80,7 +81,19 @@ export interface Page<T> {
   total?: number;
 }
 
+/** A banner on the buyers' home screen (the owner uploads them, decision 4a of day 7). */
+export interface BannerView {
+  id: string;
+  imageUrl: string;
+  width: number;
+  height: number;
+  linkType: 'none' | 'shop' | 'category';
+  linkId: string | null;
+  title: string;
+}
+
 export interface HomeView {
+  banners: BannerView[];
   categories: CategoryView[];
   newProducts: ProductCard[];
   popularShops: ShopCard[];
@@ -93,8 +106,37 @@ const HOUR_MS = 3_600_000;
  * subscription or free month is paid; a product, while it is active and its shop is visible.
  * Hidden, blocked and unpaid data is never deleted — it just stops being shown.
  */
-export const shopVisible: SQL = and(eq(shops.status, 'active'), gt(shops.subscriptionUntil, sql`now()`))!;
-export const productVisible: SQL = and(eq(products.status, 'active'), shopVisible)!;
+/** Active shops whose paid period (plus the owner's grace days, decision of day 7) has not ended. */
+export const shopVisible: SQL = and(eq(shops.status, 'active'), gt(shops.subscriptionUntil, sql`now() - make_interval(days => ${graceDaysSql})`))!;
+/** Products the seller shows and the owner did not hide after a complaint, in visible shops. */
+export const productVisible: SQL = and(eq(products.status, 'active'), isNull(products.moderationHiddenAt), shopVisible)!;
+/** Shops on a plan with catalog priority ("Pro") come first among the popular. */
+const priorityFirst = desc(sql`exists (select 1 from plans pl where pl.id = "shops"."plan_id" and pl.priority)`);
+
+/** Banners whose link leads somewhere a buyer can open now (a visible shop, a shown category, or nowhere). */
+// Written out with table names: inside a one-table select Drizzle leaves columns unqualified, and
+// "id" or "is_active" in a subquery would then silently mean another table's column.
+export const bannerLinkWorks: SQL = sql`(
+  "banners"."link_type" = 'none'
+  OR ("banners"."link_type" = 'shop' AND EXISTS (
+    SELECT 1 FROM shops s WHERE s.id::text = "banners"."link_id" AND s.status = 'active'
+      AND s.subscription_until > now() - make_interval(days => ${graceDaysSql})))
+  OR ("banners"."link_type" = 'category' AND EXISTS (
+    SELECT 1 FROM categories c WHERE c.id = "banners"."link_id" AND c.is_active))
+)`;
+
+export const bannerView = (r: BannerRow, media: MediaService): BannerView => ({
+  id: r.id,
+  imageUrl: media.url(r.imagePath)!,
+  width: r.width,
+  height: r.height,
+  linkType: r.linkType,
+  linkId: r.linkId,
+  title: r.title,
+});
+
+/** Banners shown at once on the home screen. */
+const HOME_BANNERS = 10;
 
 /** Columns of a product tile, from products joined with shops. */
 export const cardColumns = {
@@ -148,17 +190,29 @@ export class CatalogService {
       .orderBy(asc(categories.sort), asc(categories.id));
   }
 
-  /** Categories, newest products and popular shops in one answer: one round trip on a slow network. */
+  /** Shown banners whose shop or category buyers can open now, in the owner's order. */
+  async banners(): Promise<BannerView[]> {
+    const rows = await this.db
+      .select()
+      .from(banners)
+      .where(and(eq(banners.isActive, true), bannerLinkWorks))
+      .orderBy(asc(banners.sort), desc(banners.createdAt))
+      .limit(HOME_BANNERS);
+    return rows.map((r) => bannerView(r, this.media));
+  }
+
+  /** Banners, categories, newest products and popular shops in one answer: one round trip on a slow network. */
   async home(): Promise<HomeView> {
     if (this.homeValue && Date.now() - this.homeAt < this.homeCacheMs) return this.homeValue;
     // Many phones opening the app at once share one database trip instead of each making their own.
     this.home$ ??= (async () => {
-      const [cats, fresh, popular] = await Promise.all([
+      const [shown, cats, fresh, popular] = await Promise.all([
+        this.banners(),
         this.categories(),
         this.products(Object.assign(new CatalogProductsQuery(), { sort: 'new', limit: 12 })),
         this.shops(Object.assign(new CatalogShopsQuery(), { sort: 'popular', limit: 8 }), true),
       ]);
-      const value = { categories: cats, newProducts: fresh.items, popularShops: popular.items };
+      const value = { banners: shown, categories: cats, newProducts: fresh.items, popularShops: popular.items };
       this.homeValue = value;
       this.homeAt = Date.now();
       return value;
@@ -237,8 +291,9 @@ export class CatalogService {
     const text = q.search ? searchKey(q.search) : '';
     if (text) where.push(like(shops.searchKey, likeContains(text)));
     const condition = and(...where);
-    const productCount = sql<number>`count(${products.id}) FILTER (WHERE ${products.status} = 'active')`.mapWith(Number);
-    const views = sql<number>`coalesce(sum(${products.views}) FILTER (WHERE ${products.status} = 'active'), 0)`.mapWith(Number);
+    const shown = sql`${products.status} = 'active' AND ${products.moderationHiddenAt} IS NULL`;
+    const productCount = sql<number>`count(${products.id}) FILTER (WHERE ${shown})`.mapWith(Number);
+    const views = sql<number>`coalesce(sum(${products.views}) FILTER (WHERE ${shown}), 0)`.mapWith(Number);
 
     let query = this.db
       .select({ id: shops.id, name: shops.name, logo: shops.logo, address: shops.address, productCount })
@@ -248,9 +303,9 @@ export class CatalogService {
       .groupBy(shops.id)
       .$dynamic();
     // On the home page a shop without products would be an empty promise: show only shops with goods.
-    if (withProductsOnly) query = query.having(sql`count(${products.id}) FILTER (WHERE ${products.status} = 'active') > 0`);
+    if (withProductsOnly) query = query.having(sql`count(${products.id}) FILTER (WHERE ${shown}) > 0`);
     const rows = await query
-      .orderBy(...(q.sort === 'new' ? [desc(shops.createdAt), desc(shops.id)] : [desc(views), desc(shops.createdAt), desc(shops.id)]))
+      .orderBy(...(q.sort === 'new' ? [desc(shops.createdAt), desc(shops.id)] : [priorityFirst, desc(views), desc(shops.createdAt), desc(shops.id)]))
       .limit(q.limit + 1)
       .offset(q.offset);
     const hasMore = rows.length > q.limit;
@@ -364,7 +419,7 @@ export class CatalogService {
       case 'new':
         return [inStockFirst, desc(products.createdAt), desc(products.id)];
       case 'popular':
-        return [inStockFirst, desc(products.views), desc(products.createdAt), desc(products.id)];
+        return [inStockFirst, priorityFirst, desc(products.views), desc(products.createdAt), desc(products.id)];
     }
   }
 }

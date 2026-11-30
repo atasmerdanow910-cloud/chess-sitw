@@ -4,6 +4,7 @@ import { runMigrations } from '../src/db/migrate';
 import { migrations } from '../src/db/migrations';
 import {
   auditLog,
+  banners,
   categories,
   chatMedia,
   conversations,
@@ -14,12 +15,15 @@ import {
   orderEvents,
   orderItems,
   orders,
+  plans,
+  platformSettings,
   productMedia,
   products,
   productVariants,
   reports,
   sessions,
   shops,
+  subscriptionPayments,
   users,
 } from '../src/db/schema';
 import { createTestDatabase, TestDatabase } from './helpers';
@@ -56,6 +60,10 @@ describe('Database schema (e2e)', () => {
       messages,
       reports,
       devices,
+      plans,
+      platformSettings,
+      subscriptionPayments,
+      banners,
     ].map((t) => [
       getTableConfig(t as PgTable).name,
       t,

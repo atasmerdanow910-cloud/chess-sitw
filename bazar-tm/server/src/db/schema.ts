@@ -48,6 +48,10 @@ export const shops = pgTable('shops', {
   searchKey: text('search_key').notNull().default(''),
   createdAt: createdAt(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  planId: text('plan_id').notNull().default('trial'),
+  /** One of the first traders: the owner may charge the "founder" price for the first months. */
+  founder: boolean('founder').notNull().default(false),
+  remindedAt: timestamp('reminded_at', { withTimezone: true }),
 });
 
 export const invites = pgTable('invites', {
@@ -126,6 +130,9 @@ export const products = pgTable('products', {
   searchKey: text('search_key').notNull().default(''),
   createdAt: createdAt(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  /** Hidden by the owner after a complaint; the seller can't show it again. */
+  moderationHiddenAt: timestamp('moderation_hidden_at', { withTimezone: true }),
+  moderationReason: text('moderation_reason'),
 });
 
 export const productVariants = pgTable('product_variants', {
@@ -292,6 +299,8 @@ export const reports = pgTable('reports', {
   createdAt: createdAt(),
   resolvedAt: timestamp('resolved_at', { withTimezone: true }),
   resolvedBy: uuid('resolved_by').references(() => users.id, { onDelete: 'set null' }),
+  resolution: text('resolution'),
+  ownerNote: text('owner_note').notNull().default(''),
 });
 
 /** A signed-in phone: its push token and the hash of its background-check key. One per session. */
@@ -309,6 +318,70 @@ export const devices = pgTable('devices', {
   pollHash: text('poll_hash').notNull(),
   createdAt: createdAt(),
   lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Tariffs (spec, section 9); the owner edits prices and limits. */
+export const plans = pgTable('plans', {
+  id: text('id').primaryKey(),
+  nameRu: text('name_ru').notNull(),
+  nameTk: text('name_tk').notNull(),
+  priceTenge: bigint('price_tenge', { mode: 'number' }).notNull(),
+  /** Null: no limit. */
+  productLimit: integer('product_limit'),
+  priority: boolean('priority').notNull().default(false),
+  sort: integer('sort').notNull().default(0),
+  isActive: boolean('is_active').notNull().default(true),
+});
+
+/** One row of settings the owner edits: grace and reminder days, trial, founder price. */
+export const platformSettings = pgTable('platform_settings', {
+  id: boolean('id').primaryKey().default(true),
+  graceDays: integer('grace_days').notNull().default(3),
+  reminderDays: integer('reminder_days').notNull().default(5),
+  trialDays: integer('trial_days').notNull().default(30),
+  founderPriceTenge: bigint('founder_price_tenge', { mode: 'number' }).notNull().default(5000),
+  founderMonths: integer('founder_months').notNull().default(3),
+  founderSlots: integer('founder_slots').notNull().default(30),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+});
+
+/** A subscription payment recorded by the owner; cancelling it restores the previous paid period. */
+export const subscriptionPayments = pgTable('subscription_payments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  shopId: uuid('shop_id')
+    .notNull()
+    .references(() => shops.id, { onDelete: 'cascade' }),
+  planId: text('plan_id')
+    .notNull()
+    .references(() => plans.id),
+  months: integer('months').notNull(),
+  amountTenge: bigint('amount_tenge', { mode: 'number' }).notNull(),
+  method: text('method').$type<'cash' | 'transfer'>().notNull(),
+  note: text('note').notNull().default(''),
+  paidFrom: timestamp('paid_from', { withTimezone: true }).notNull(),
+  paidUntil: timestamp('paid_until', { withTimezone: true }).notNull(),
+  previousUntil: timestamp('previous_until', { withTimezone: true }),
+  previousPlanId: text('previous_plan_id').references(() => plans.id),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+  cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+  cancelledBy: uuid('cancelled_by').references(() => users.id, { onDelete: 'set null' }),
+});
+
+/** Home screen banners: a picture with a link to a shop or a category. */
+export const banners = pgTable('banners', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  imagePath: text('image_path').notNull(),
+  thumbPath: text('thumb_path').notNull(),
+  width: integer('width').notNull(),
+  height: integer('height').notNull(),
+  linkType: text('link_type').$type<'none' | 'shop' | 'category'>().notNull().default('none'),
+  linkId: text('link_id'),
+  title: text('title').notNull().default(''),
+  sort: integer('sort').notNull().default(0),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: createdAt(),
 });
 
 export const schema = {
@@ -335,6 +408,10 @@ export const schema = {
   messages,
   reports,
   devices,
+  plans,
+  platformSettings,
+  subscriptionPayments,
+  banners,
 };
 
 export type UserRow = typeof users.$inferSelect;
@@ -353,3 +430,7 @@ export type ConversationRow = typeof conversations.$inferSelect;
 export type MessageRow = typeof messages.$inferSelect;
 export type ChatMediaRow = typeof chatMedia.$inferSelect;
 export type MessageKind = MessageRow['kind'];
+export type PlanRow = typeof plans.$inferSelect;
+export type SettingsRow = typeof platformSettings.$inferSelect;
+export type PaymentRow = typeof subscriptionPayments.$inferSelect;
+export type BannerRow = typeof banners.$inferSelect;

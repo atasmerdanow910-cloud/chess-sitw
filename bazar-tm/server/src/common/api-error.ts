@@ -40,7 +40,13 @@ export type ErrorCode =
   | 'chat_unavailable'
   | 'chat_blocked'
   | 'invalid_media'
-  | 'link_expired';
+  | 'link_expired'
+  | 'plan_limit'
+  | 'product_moderated'
+  | 'founder_slots_full'
+  | 'payment_not_latest'
+  | 'category_in_use'
+  | 'report_closed';
 
 export class ApiError extends HttpException {
   constructor(

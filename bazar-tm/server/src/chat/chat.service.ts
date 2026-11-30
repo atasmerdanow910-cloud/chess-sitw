@@ -3,6 +3,7 @@ import { and, asc, count, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from 
 import { alias } from 'drizzle-orm/pg-core';
 import { isUUID } from 'class-validator';
 import type { Request, Response } from 'express';
+import { productVisible, shopVisible } from '../catalog/catalog.service';
 import { ApiError, errors } from '../common/api-error';
 import { AuthUser } from '../common/auth-user';
 import { DB, Db } from '../db/db.module';
@@ -132,7 +133,11 @@ export class ChatService implements OnModuleInit {
     const existing = await this.find(user.id, shopId);
     if (existing) return this.get(user, existing.id);
 
-    const visible = shop.status === 'active' && shop.subscriptionUntil !== null && shop.subscriptionUntil > new Date();
+    const [visible] = await this.db
+      .select({ id: shops.id })
+      .from(shops)
+      .where(and(eq(shops.id, shopId), shopVisible))
+      .limit(1);
     if (!visible) {
       // A hidden (unpaid) shop still talks to the people who ordered from it; a blocked one does not.
       const [ordered] = await this.db
@@ -446,6 +451,42 @@ export class ChatService implements OnModuleInit {
       .onConflictDoNothing();
   }
 
+  /**
+   * What the platform owner may read of a conversation after a complaint (owner's decision 3a):
+   * the reported message with up to 10 messages on each side of it; for a complaint about the
+   * whole conversation, the 21 messages before the complaint. Never the whole conversation.
+   */
+  async excerpt(conversationId: string, messageId: string | null, upTo: Date): Promise<{ focusSeq: number | null; messages: MessageView[] }> {
+    let rows: MessageRow[];
+    let focusSeq: number | null = null;
+    if (messageId) {
+      const [focus] = await this.db
+        .select({ seq: messages.seq })
+        .from(messages)
+        .where(and(eq(messages.id, messageId), eq(messages.conversationId, conversationId)))
+        .limit(1);
+      if (!focus) return { focusSeq: null, messages: [] };
+      focusSeq = focus.seq;
+      rows = await this.db
+        .select()
+        .from(messages)
+        .where(and(eq(messages.conversationId, conversationId), gt(messages.seq, focus.seq - 11), lt(messages.seq, focus.seq + 11)))
+        .orderBy(asc(messages.seq));
+    } else {
+      rows = (
+        await this.db
+          .select()
+          .from(messages)
+          .where(and(eq(messages.conversationId, conversationId), lt(messages.createdAt, new Date(upTo.getTime() + 1000))))
+          .orderBy(desc(messages.seq))
+          .limit(21)
+      ).reverse();
+    }
+    // Seen by neither side: no "mine" marks, no ids of messages waiting on a phone.
+    const views = await this.views(rows, 'buyer');
+    return { focusSeq, messages: views.map((v) => ({ ...v, fromMe: false, clientId: null })) };
+  }
+
   // ---- inside --------------------------------------------------------------------------------
 
   private async typing(userId: string, conversationId: unknown): Promise<void> {
@@ -591,9 +632,7 @@ export class ChatService implements OnModuleInit {
             id: products.id,
             title: products.title,
             priceTenge: products.priceTenge,
-            status: products.status,
-            shopStatus: shops.status,
-            shopUntil: shops.subscriptionUntil,
+            available: sql<boolean>`(${productVisible})`,
           })
           .from(products)
           .innerJoin(shops, eq(shops.id, products.shopId))
@@ -607,7 +646,6 @@ export class ChatService implements OnModuleInit {
           .orderBy(productMedia.productId, asc(productMedia.sort))
       : [];
     const photoOf = new Map(photos.map((p) => [p.productId, p.thumbPath]));
-    const now = new Date();
     const product = new Map(
       productRows.map((p) => [
         p.id,
@@ -616,7 +654,7 @@ export class ChatService implements OnModuleInit {
           title: p.title,
           price: p.priceTenge / 100,
           photoUrl: this.images.url(photoOf.get(p.id) ?? null),
-          available: p.status === 'active' && p.shopStatus === 'active' && p.shopUntil !== null && p.shopUntil > now,
+          available: p.available === true,
         },
       ]),
     );

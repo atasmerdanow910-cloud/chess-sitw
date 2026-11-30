@@ -12,6 +12,7 @@ import { AppConfig, FirebaseClientConfig } from '../config/env';
 import { DB, Db } from '../db/db.module';
 import { devices, orders, sessions, users } from '../db/schema';
 import { UsersService } from '../users/users.service';
+import { PlatformService, subscriptionOf, SubscriptionState } from '../admin/platform.service';
 import { PUSH_SENDER, PushSender } from './push.service';
 
 export class RegisterDeviceDto {
@@ -38,6 +39,14 @@ const POLL_WINDOW_MS = 3600_000;
 const POLLS_PER_HOUR = 30;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** What the background check learns: counts only, plus the seller's paying state for a reminder. */
+export interface PollResult {
+  chats: number;
+  orders: number;
+  /** Sellers only, when paying needs attention (ending soon, grace days, hidden). */
+  subscription: { state: SubscriptionState; daysLeft: number | null; paidUntil: string | null } | null;
+}
+
 /**
  * Phones of signed-in users: where to send push notifications, and a background-check key for
  * phones without Google services (the owner's choice: both ways). The key opens only one thing —
@@ -53,6 +62,7 @@ export class DevicesService implements OnModuleInit, OnModuleDestroy {
     private readonly chat: ChatService,
     private readonly usersService: UsersService,
     @Inject(RATE_LIMIT_STORE) private readonly limits: RateLimitStore,
+    private readonly platform: PlatformService,
   ) {}
 
   onModuleInit(): void {
@@ -93,7 +103,7 @@ export class DevicesService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Background check: { chats, orders } for a valid key of a live session; 401 otherwise. */
-  async poll(header: string | undefined): Promise<{ chats: number; orders: number }> {
+  async poll(header: string | undefined): Promise<PollResult> {
     const token = header?.startsWith('Device ') ? header.slice(7).trim() : '';
     const dot = token.indexOf('.');
     const id = token.slice(0, dot);
@@ -117,9 +127,14 @@ export class DevicesService implements OnModuleInit, OnModuleDestroy {
     await this.db.update(devices).set({ lastSeenAt: new Date() }).where(eq(devices.id, id));
     const chats = await this.chat.unreadCount(row.userId, row.role);
     let waiting = 0;
+    let subscription: PollResult['subscription'] = null;
     if (row.role === 'seller') {
       const shop = await this.usersService.shopOf(row.userId);
       if (shop) {
+        const sub = subscriptionOf(shop, await this.platform.settingsRow());
+        if (sub.state === 'ending' || sub.state === 'grace' || sub.state === 'expired') {
+          subscription = { state: sub.state, daysLeft: sub.daysLeft, paidUntil: sub.paidUntil };
+        }
         const [r] = await this.db
           .select({ n: sql<number>`count(*)::int` })
           .from(orders)
@@ -127,7 +142,7 @@ export class DevicesService implements OnModuleInit, OnModuleDestroy {
         waiting = r.n;
       }
     }
-    return { chats, orders: waiting };
+    return { chats, orders: waiting, subscription };
   }
 
   /** Phones of sessions that ended no longer get anything. */
@@ -160,7 +175,7 @@ export class DevicesController {
   /** The phone's background check (about every 15 minutes). Signed in by the device key, not a session token. */
   @Public()
   @Get('poll')
-  poll(@Headers('authorization') authorization?: string): Promise<{ chats: number; orders: number }> {
+  poll(@Headers('authorization') authorization?: string): Promise<PollResult> {
     return this.devicesService.poll(authorization);
   }
 }

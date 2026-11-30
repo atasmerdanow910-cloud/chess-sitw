@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, inArray, like, ne, SQL, sql } from 'drizzle-
 import { ApiError, errors } from '../common/api-error';
 import { likeContains, searchKey } from '../common/search';
 import { DB, Db } from '../db/db.module';
-import { categories, ProductRow, productMedia, products, productVariants, ShopRow } from '../db/schema';
+import { categories, plans, ProductRow, productMedia, products, productVariants, ShopRow, shops } from '../db/schema';
 import { MediaService } from '../media/media.service';
 import { UsersService } from '../users/users.service';
 import { CreateProductDto, ListProductsQuery, UpdateProductDto } from './products.dto';
@@ -31,6 +31,8 @@ export interface ProductView {
   sizes: string[];
   photos: PhotoView[];
   views: number;
+  /** Hidden by the platform owner after a complaint: not shown to buyers whatever the seller sets. */
+  moderation: { reason: string } | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -74,6 +76,23 @@ export class ProductsService {
   async create(shopId: string, dto: CreateProductDto): Promise<ProductView> {
     await this.ensureCategory(dto.categoryId);
     const id = await this.db.transaction(async (tx) => {
+      // The plan's limit (spec, section 9). The shop row is locked: two uploads at once can't both
+      // take the last free place.
+      const [shop] = await tx
+        .select({ limit: plans.productLimit, planId: plans.id })
+        .from(shops)
+        .innerJoin(plans, eq(plans.id, shops.planId))
+        .where(eq(shops.id, shopId))
+        .for('update', { of: shops });
+      if (shop?.limit != null) {
+        const [{ n }] = await tx
+          .select({ n: count() })
+          .from(products)
+          .where(and(eq(products.shopId, shopId), ne(products.status, 'deleted')));
+        if (n >= shop.limit) {
+          throw new ApiError('plan_limit', HttpStatus.FORBIDDEN, `The plan allows ${shop.limit} products`, { limit: shop.limit, planId: shop.planId });
+        }
+      }
       const [row] = await tx
         .insert(products)
         .values({
@@ -94,7 +113,10 @@ export class ProductsService {
   }
 
   async update(shopId: string, id: string, dto: UpdateProductDto): Promise<ProductView> {
-    await this.own(shopId, id);
+    const current = await this.own(shopId, id);
+    if (dto.visible === true && current.moderationHiddenAt) {
+      throw new ApiError('product_moderated', HttpStatus.FORBIDDEN, 'The platform owner hid this product');
+    }
     if (dto.categoryId) await this.ensureCategory(dto.categoryId);
     await this.db.transaction(async (tx) => {
       await tx
@@ -232,6 +254,7 @@ export class ProductsService {
       price: r.priceTenge / 100,
       stock: r.stock,
       visible: r.status === 'active',
+      moderation: r.moderationHiddenAt ? { reason: r.moderationReason ?? '' } : null,
       colors: variants.filter((v) => v.productId === r.id && v.name === 'color').map((v) => v.value),
       sizes: variants.filter((v) => v.productId === r.id && v.name === 'size').map((v) => v.value),
       photos: media

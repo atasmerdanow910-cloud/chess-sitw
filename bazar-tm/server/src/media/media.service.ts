@@ -32,6 +32,17 @@ const MIN_FREE_BYTES = 300 * 1024 * 1024;
 export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 const ACCEPTED = new Set(['jpeg', 'png', 'webp']);
 
+/** Largest width and height of a picture (fit inside, or cover and crop). */
+interface Box {
+  width: number;
+  height: number;
+}
+const square = (size: number): Box => ({ width: size, height: size });
+
+/** Home banners: 2:1, wide enough for a phone screen; a small copy for the owner's list. */
+export const BANNER_SIZE: Box = { width: 1200, height: 600 };
+const BANNER_THUMB: Box = { width: 480, height: 240 };
+
 export const invalidImage = () => new ApiError('invalid_image', HttpStatus.BAD_REQUEST, 'Only JPEG, PNG or WebP photos are accepted');
 
 /**
@@ -60,11 +71,16 @@ export class MediaService implements OnModuleInit {
   }
 
   saveProductPhoto(shopId: string, data: Buffer): Promise<SavedImage> {
-    return this.serial(() => this.save(`products/${shopId}`, data, 'inside', 1280, 400));
+    return this.serial(() => this.save(`products/${shopId}`, data, 'inside', square(1280), square(400)));
   }
 
   saveLogo(shopId: string, data: Buffer): Promise<SavedImage> {
-    return this.serial(() => this.save(`logos/${shopId}`, data, 'cover', 512, 128));
+    return this.serial(() => this.save(`logos/${shopId}`, data, 'cover', square(512), square(128)));
+  }
+
+  /** Cut to 2:1 around the middle: every banner fills the same frame on the home screen. */
+  saveBanner(data: Buffer): Promise<SavedImage> {
+    return this.serial(() => this.save('banners', data, 'cover', BANNER_SIZE, BANNER_THUMB));
   }
 
   /** Deletes files; a missing file is not an error. Paths outside the media folder are ignored. */
@@ -88,7 +104,7 @@ export class MediaService implements OnModuleInit {
    * folder). One at a time, like product photos.
    */
   encodeImage(data: Buffer, size: number, thumbSize: number): Promise<EncodedImage> {
-    return this.serial(() => this.encode(data, 'inside', size, thumbSize));
+    return this.serial(() => this.encode(data, 'inside', square(size), square(thumbSize)));
   }
 
   /** Throws disk_full when less than [reserve] bytes are left in [dir]. */
@@ -99,7 +115,7 @@ export class MediaService implements OnModuleInit {
     }
   }
 
-  private async save(dir: string, data: Buffer, fit: 'inside' | 'cover', size: number, thumbSize: number): Promise<SavedImage> {
+  private async save(dir: string, data: Buffer, fit: 'inside' | 'cover', size: Box, thumbSize: Box): Promise<SavedImage> {
     await this.ensureSpace(this.root);
     const image = await this.encode(data, fit, size, thumbSize);
     const name = randomUUID();
@@ -110,7 +126,7 @@ export class MediaService implements OnModuleInit {
     return { path: `${dir}/${name}.webp`, thumbPath: `${dir}/${name}_t.webp`, width: image.width, height: image.height, bytes: image.main.length };
   }
 
-  private async encode(data: Buffer, fit: 'inside' | 'cover', size: number, thumbSize: number): Promise<EncodedImage> {
+  private async encode(data: Buffer, fit: 'inside' | 'cover', size: Box, thumbSize: Box): Promise<EncodedImage> {
     let metadata: Metadata;
     try {
       metadata = await sharp(data, { limitInputPixels: MAX_PIXELS }).metadata();
@@ -125,12 +141,12 @@ export class MediaService implements OnModuleInit {
       const source = sharp(data, { limitInputPixels: MAX_PIXELS, failOn: 'error' }).rotate();
       const main: { data: Buffer; info: OutputInfo } = await source
         .clone()
-        .resize(size, size, { fit, withoutEnlargement: fit === 'inside' })
+        .resize(size.width, size.height, { fit, withoutEnlargement: fit === 'inside' })
         .webp({ quality: 80 })
         .toBuffer({ resolveWithObject: true });
       const thumb = await source
         .clone()
-        .resize(thumbSize, thumbSize, { fit, withoutEnlargement: fit === 'inside' })
+        .resize(thumbSize.width, thumbSize.height, { fit, withoutEnlargement: fit === 'inside' })
         .webp({ quality: 70 })
         .toBuffer();
       return { main: main.data, thumb, width: main.info.width, height: main.info.height };

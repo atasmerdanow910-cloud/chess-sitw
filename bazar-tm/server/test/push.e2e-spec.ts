@@ -168,7 +168,7 @@ describe('Push and devices (e2e)', () => {
   it('answers the background check with counts only, for a live key', async () => {
     const shopKey = (await register(shop, 'shop-phone').expect(200)).body.pollToken as string;
     const counts = (await poll(shopKey).expect(200)).body;
-    expect(counts).toEqual({ chats: 1, orders: 0 });
+    expect(counts).toEqual({ chats: 1, orders: 0, subscription: null });
     // A wrong or missing key, a key of another format.
     await poll(`${shopKey.split('.')[0]}.${'A'.repeat(43)}`).expect(401);
     await ctx.api().get('/api/v1/devices/poll').expect(401);

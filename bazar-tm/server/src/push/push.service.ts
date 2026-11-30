@@ -162,7 +162,34 @@ export const pushTexts = {
   orderStatus: (lang: Lang, n: number, status: string) => ({ title: lang === 'tk' ? `Sargyt № ${n}` : `Заказ № ${n}`, body: STATUS[lang][status] ?? '' }),
   cancelledByBuyer: (lang: Lang, n: number) =>
     lang === 'tk' ? { title: `Sargyt № ${n} ýatyryldy`, body: 'Alyjy sargydy ýatyrdy' } : { title: `Заказ № ${n} отменён`, body: 'Покупатель отменил заказ' },
+  /** Reminders about paying for the shop (spec, section 4: five days before the end). */
+  subscriptionEnding: (lang: Lang, days: number) =>
+    lang === 'tk'
+      ? { title: `Abuna ${days} günden gutarýar`, body: 'Dükan katalogda galar ýaly abunany töläň' }
+      : { title: `Подписка закончится через ${ruDays(days)}`, body: 'Оплатите, чтобы магазин оставался в каталоге' },
+  subscriptionGrace: (lang: Lang, days: number) =>
+    lang === 'tk'
+      ? { title: 'Abuna gutardy', body: `Dükan ${days} günden katalogdan gizlener — abunany töläň` }
+      : { title: 'Подписка закончилась', body: `Через ${ruDays(days)} магазин скроется из каталога — оплатите подписку` },
+  subscriptionHidden: (lang: Lang) =>
+    lang === 'tk'
+      ? { title: 'Dükan katalogdan gizlendi', body: 'Abunany töläň — harytlar we sargytlar saklanýar' }
+      : { title: 'Магазин скрыт из каталога', body: 'Оплатите подписку — товары и заказы сохранены' },
+  productHidden: (lang: Lang) =>
+    lang === 'tk'
+      ? { title: 'Haryt gizlendi', body: 'Meýdançanyň eýesi şikaýat sebäpli harydy gizledi. Sebäbini paneliňizde görüň' }
+      : { title: 'Товар скрыт', body: 'Владелец площадки скрыл товар после жалобы. Причина — в вашей панели' },
 };
+
+/** "1 день", "2 дня", "5 дней". */
+export function ruDays(n: number): string {
+  const tens = n % 100;
+  const ones = n % 10;
+  if (tens >= 11 && tens <= 14) return `${n} дней`;
+  if (ones === 1) return `${n} день`;
+  if (ones >= 2 && ones <= 4) return `${n} дня`;
+  return `${n} дней`;
+}
 
 const THROTTLE_MS = 15_000;
 

@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, HttpStatus, Inject, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Controller, Get, HttpCode, HttpStatus, Inject, Injectable, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { and, count, desc, eq, ilike, or, SQL } from 'drizzle-orm';
@@ -46,10 +46,12 @@ export interface AdminUserView {
 /** Turns user input into a literal LIKE pattern: % and _ typed by the owner match themselves. */
 const likePattern = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
-/** Owner only: find users, block or unblock them, reset a forgotten password. Every action is audited. */
-@Controller('admin/users')
-@Roles('owner')
-export class AdminUsersController {
+/**
+ * Blocking and password resets, shared by the users screen and the complaints screen. A blocked
+ * user is signed out everywhere at once (sessions revoked; open chat connections close within a minute).
+ */
+@Injectable()
+export class AdminUsersService {
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly tokens: TokensService,
@@ -57,8 +59,7 @@ export class AdminUsersController {
     private readonly audit: AuditService,
   ) {}
 
-  @Get()
-  async list(@Query() query: ListUsersQuery): Promise<{ items: AdminUserView[]; total: number }> {
+  async list(query: ListUsersQuery): Promise<{ items: AdminUserView[]; total: number }> {
     const conditions: SQL[] = [];
     if (query.role) conditions.push(eq(users.role, query.role));
     const search = query.search?.trim();
@@ -79,27 +80,20 @@ export class AdminUsersController {
     return { items: rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })), total };
   }
 
-  @Post(':id/block')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  async block(@CurrentUser() owner: AuthUser, @Param('id', new ParseUUIDPipe()) id: string): Promise<void> {
+  async block(ownerId: string, id: string): Promise<void> {
     await this.target(id);
     await this.db.update(users).set({ isBlocked: true, updatedAt: new Date() }).where(eq(users.id, id));
     await this.tokens.revokeAll(id);
-    await this.audit.log(owner.id, 'user.block', 'user', id);
+    await this.audit.log(ownerId, 'user.block', 'user', id);
   }
 
-  @Post(':id/unblock')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  async unblock(@CurrentUser() owner: AuthUser, @Param('id', new ParseUUIDPipe()) id: string): Promise<void> {
+  async unblock(ownerId: string, id: string): Promise<void> {
     await this.target(id);
     await this.db.update(users).set({ isBlocked: false, updatedAt: new Date() }).where(eq(users.id, id));
-    await this.audit.log(owner.id, 'user.unblock', 'user', id);
+    await this.audit.log(ownerId, 'user.unblock', 'user', id);
   }
 
-  /** Forgotten password: the owner gives the user a temporary one; the app then asks for a new password. */
-  @Post(':id/reset-password')
-  @HttpCode(HttpStatus.OK)
-  async resetPassword(@CurrentUser() owner: AuthUser, @Param('id', new ParseUUIDPipe()) id: string): Promise<{ temporaryPassword: string }> {
+  async resetPassword(ownerId: string, id: string): Promise<{ temporaryPassword: string }> {
     const user = await this.target(id);
     if (!user.phone) throw new ApiError('validation_failed', HttpStatus.BAD_REQUEST, 'This user signs in with Google only');
     const temporaryPassword = this.passwords.temporary();
@@ -108,7 +102,7 @@ export class AdminUsersController {
       .set({ passwordHash: await this.passwords.hash(temporaryPassword), mustChangePassword: true, updatedAt: new Date() })
       .where(eq(users.id, id));
     await this.tokens.revokeAll(id);
-    await this.audit.log(owner.id, 'user.reset_password', 'user', id);
+    await this.audit.log(ownerId, 'user.reset_password', 'user', id);
     return { temporaryPassword };
   }
 
@@ -118,5 +112,36 @@ export class AdminUsersController {
     if (!user) throw errors.notFound('User');
     if (user.role === 'owner') throw new ApiError('cannot_change_owner', HttpStatus.FORBIDDEN, 'Owner accounts are managed from the server console');
     return user;
+  }
+}
+
+/** Owner only: find users, block or unblock them, reset a forgotten password. Every action is audited. */
+@Controller('admin/users')
+@Roles('owner')
+export class AdminUsersController {
+  constructor(private readonly service: AdminUsersService) {}
+
+  @Get()
+  list(@Query() query: ListUsersQuery): Promise<{ items: AdminUserView[]; total: number }> {
+    return this.service.list(query);
+  }
+
+  @Post(':id/block')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  block(@CurrentUser() owner: AuthUser, @Param('id', new ParseUUIDPipe()) id: string): Promise<void> {
+    return this.service.block(owner.id, id);
+  }
+
+  @Post(':id/unblock')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  unblock(@CurrentUser() owner: AuthUser, @Param('id', new ParseUUIDPipe()) id: string): Promise<void> {
+    return this.service.unblock(owner.id, id);
+  }
+
+  /** Forgotten password: the owner gives the user a temporary one; the app then asks for a new password. */
+  @Post(':id/reset-password')
+  @HttpCode(HttpStatus.OK)
+  resetPassword(@CurrentUser() owner: AuthUser, @Param('id', new ParseUUIDPipe()) id: string): Promise<{ temporaryPassword: string }> {
+    return this.service.resetPassword(owner.id, id);
   }
 }

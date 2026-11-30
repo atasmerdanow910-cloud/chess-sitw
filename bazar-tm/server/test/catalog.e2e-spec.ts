@@ -73,7 +73,7 @@ describe('Buyer catalog (e2e)', () => {
 
     // The owner blocked one shop; another one did not pay after its free month.
     await ctx.db.pool.query("UPDATE shops SET status = 'blocked' WHERE id = $1", [blocked.shopId]);
-    await ctx.db.pool.query("UPDATE shops SET subscription_until = now() - interval '1 day' WHERE id = $1", [expired.shopId]);
+    await ctx.db.pool.query("UPDATE shops SET subscription_until = now() - interval '10 days' WHERE id = $1", [expired.shopId]);
     // An invite that nobody redeemed yet: its shop is "pending".
     await ctx.api().post('/api/v1/admin/invites').set('Authorization', bearer(owner)).send({ sellerName: 'P', shopName: 'Pending Shop' }).expect(201);
 

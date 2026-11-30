@@ -1,7 +1,14 @@
 import { DynamicModule, Global, Inject, Module, OnApplicationShutdown, Provider } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import Redis from 'ioredis';
-import { AdminUsersController } from './admin/admin-users.controller';
+import { AdminCatalogController, AdminCatalogService } from './admin/admin-catalog';
+import { AdminPlatformController } from './admin/admin-platform.controller';
+import { AdminShopsController, AdminShopsService } from './admin/admin-shops';
+import { AdminUsersController, AdminUsersService } from './admin/admin-users.controller';
+import { ModerationController, ModerationService } from './admin/moderation';
+import { PlatformService } from './admin/platform.service';
+import { RemindersService } from './admin/reminders.service';
+import { StatsController, StatsService } from './admin/stats';
 import { AuditModule } from './audit/audit.service';
 import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
@@ -88,6 +95,11 @@ export class AppModule {
         InvitesController,
         AdminInvitesController,
         AdminUsersController,
+        AdminShopsController,
+        AdminPlatformController,
+        AdminCatalogController,
+        ModerationController,
+        StatsController,
         SellerController,
         CategoriesController,
         CatalogController,
@@ -119,6 +131,13 @@ export class AppModule {
         ChatMediaService,
         ChatService,
         DevicesService,
+        PlatformService,
+        AdminUsersService,
+        AdminShopsService,
+        AdminCatalogService,
+        ModerationService,
+        StatsService,
+        RemindersService,
         // Order matters: who is it → may this role do it → not too often.
         { provide: APP_GUARD, useClass: AuthGuard },
         { provide: APP_GUARD, useClass: RolesGuard },

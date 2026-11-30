@@ -69,7 +69,8 @@ describe('Chat (e2e)', () => {
   it('does not open a chat with your own shop, an unknown or hidden shop', async () => {
     expect((await open(shopA, shopA.shopId).expect(400)).body.error).toBe('own_shop');
     await open(aina, randomUUID()).expect(404);
-    await ctx.db.pool.query("UPDATE shops SET subscription_until = now() - interval '1 day' WHERE id = $1", [shopB.shopId]);
+    // Past the paid period and the grace days: hidden.
+    await ctx.db.pool.query("UPDATE shops SET subscription_until = now() - interval '10 days' WHERE id = $1", [shopB.shopId]);
     await open(merdan, shopB.shopId).expect(404);
     await ctx.db.pool.query("UPDATE shops SET subscription_until = now() + interval '30 days' WHERE id = $1", [shopB.shopId]);
   });

@@ -9,12 +9,13 @@ import { normalizePhone } from '../common/phone';
 import { DB, Db } from '../db/db.module';
 import { invites, shops, users } from '../db/schema';
 import { PublicUser, UsersService } from '../users/users.service';
+import { PlatformService } from '../admin/platform.service';
 
 /** Codes have no look-alike characters (0/O, 1/I/L) so they can be dictated by phone. */
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH = 10;
 export const INVITE_TTL_DAYS = 7;
-/** New sellers get a free first month (spec, section 9). */
+/** New sellers get a free first month (spec, section 9); the owner can change the length in the settings. */
 export const TRIAL_DAYS = 30;
 
 const DAY_MS = 24 * 3600 * 1000;
@@ -45,6 +46,7 @@ export class InvitesService {
     @Inject(DB) private readonly db: Db,
     private readonly audit: AuditService,
     private readonly users: UsersService,
+    private readonly platform: PlatformService,
   ) {}
 
   /** Owner meets a trader, then creates the shop and a one-time code. The code is shown only once. */
@@ -95,6 +97,7 @@ export class InvitesService {
     const normalized = normalizeCode(code);
     if (normalized.length !== CODE_LENGTH) throw this.invalid();
     const now = new Date();
+    const trialDays = (await this.platform.settingsRow()).trialDays;
 
     const outcome = await this.db.transaction(async (tx) => {
       const [user] = await tx.select().from(users).where(eq(users.id, userId)).for('update');
@@ -109,7 +112,7 @@ export class InvitesService {
       await tx.update(invites).set({ usedAt: now, usedBy: userId }).where(eq(invites.id, invite.id));
       await tx
         .update(shops)
-        .set({ ownerUserId: userId, status: 'active', subscriptionUntil: new Date(now.getTime() + TRIAL_DAYS * DAY_MS), updatedAt: now })
+        .set({ ownerUserId: userId, status: 'active', planId: 'trial', subscriptionUntil: new Date(now.getTime() + trialDays * DAY_MS), updatedAt: now })
         .where(eq(shops.id, invite.shopId));
       const [updated] = await tx.update(users).set({ role: 'seller', updatedAt: now }).where(eq(users.id, userId)).returning();
       return { kind: 'ok' as const, user: updated, inviteId: invite.id, shopId: invite.shopId };
