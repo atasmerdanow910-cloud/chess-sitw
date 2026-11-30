@@ -200,27 +200,26 @@ class _ShopScreenState extends State<ShopScreen> {
                         const SizedBox(height: 6),
                       ],
                       const SizedBox(height: AppSpace.md),
-                      Row(
-                        children: [
-                          if (shop.hasPhone) ...[
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: _phoneBusy ? null : _showPhone,
-                                icon: const Icon(Icons.call_outlined, size: 20),
-                                label: Text(l.showPhone, maxLines: 1, overflow: TextOverflow.ellipsis),
-                              ),
-                            ),
-                            const SizedBox(width: AppSpace.sm),
-                          ],
-                          Expanded(
-                            child: FilledButton.icon(
-                              onPressed: () => openChatWith(context, shop.id),
-                              icon: const Icon(Icons.chat_bubble_outline_rounded, size: 20),
-                              label: Text(l.chatWithSeller, maxLines: 1, overflow: TextOverflow.ellipsis),
-                            ),
-                          ),
-                        ],
+                      // One under the other at full width: side by side, "Показать телефон" did not fit a narrow phone.
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: () => openChatWith(context, shop.id),
+                          icon: const Icon(Icons.chat_bubble_outline_rounded, size: 20),
+                          label: Text(l.chatWithSeller),
+                        ),
                       ),
+                      if (shop.hasPhone) ...[
+                        const SizedBox(height: AppSpace.sm),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: _phoneBusy ? null : _showPhone,
+                            icon: const Icon(Icons.call_outlined, size: 20),
+                            label: Text(l.showPhone),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
