@@ -58,10 +58,34 @@ class Paged<T> {
   final int? total;
 }
 
+/// A banner the platform owner put on the home screen: a 2:1 picture, maybe leading to a shop or a category.
+@immutable
+class HomeBanner {
+  const HomeBanner({required this.id, required this.imageUrl, required this.title, this.shopId, this.categoryId});
+
+  factory HomeBanner.fromJson(Map<String, dynamic> j) => HomeBanner(
+    id: j['id'] as String,
+    imageUrl: j['imageUrl'] as String,
+    title: j['title'] as String? ?? '',
+    shopId: j['linkType'] == 'shop' ? j['linkId'] as String? : null,
+    categoryId: j['linkType'] == 'category' ? j['linkId'] as String? : null,
+  );
+
+  final String id;
+
+  /// Server path (/bazar-media/banners/…).
+  final String imageUrl;
+  final String title;
+  final String? shopId;
+  final String? categoryId;
+}
+
 @immutable
 class HomeData {
-  const HomeData({required this.categories, required this.newProducts, required this.popularShops});
+  const HomeData({this.banners = const [], required this.categories, required this.newProducts, required this.popularShops});
 
+  /// The owner's banners; empty in the demo and until the owner adds some.
+  final List<HomeBanner> banners;
   final List<Category> categories;
   final List<Product> newProducts;
   final List<Shop> popularShops;
@@ -199,6 +223,7 @@ class RemoteCatalog implements CatalogSource {
     final categories = [for (final c in res['categories'] as List) _category(c as Map<String, dynamic>)];
     Directory.putCategories(categories);
     return HomeData(
+      banners: [for (final b in res['banners'] as List? ?? const []) HomeBanner.fromJson(b as Map<String, dynamic>)],
       categories: categories,
       newProducts: [for (final p in res['newProducts'] as List) _card(p as Map<String, dynamic>)],
       popularShops: [for (final s in res['popularShops'] as List) _shop(s as Map<String, dynamic>)],
@@ -359,16 +384,29 @@ class RemoteCatalog implements CatalogSource {
     },
   ).query;
 
-  /// Material icon names the server uses for categories.
-  static const _icons = <String, IconData>{
-    'checkroom': Icons.checkroom_rounded,
-    'directions_walk': Icons.directions_walk_rounded,
-    'smartphone': Icons.smartphone_rounded,
-    'headphones': Icons.headphones_rounded,
-    'chair': Icons.chair_rounded,
-    'toys': Icons.toys_rounded,
-    'spa': Icons.spa_rounded,
-    'watch': Icons.watch_rounded,
-    'category': Icons.category_rounded,
-  };
+  static const _icons = categoryIcons;
 }
+
+/// Material icon names the server allows for categories (the owner picks one of them).
+const categoryIcons = <String, IconData>{
+  'checkroom': Icons.checkroom_rounded,
+  'directions_walk': Icons.directions_walk_rounded,
+  'smartphone': Icons.smartphone_rounded,
+  'headphones': Icons.headphones_rounded,
+  'chair': Icons.chair_rounded,
+  'toys': Icons.toys_rounded,
+  'spa': Icons.spa_rounded,
+  'watch': Icons.watch_rounded,
+  'category': Icons.category_rounded,
+  'sports_soccer': Icons.sports_soccer_rounded,
+  'menu_book': Icons.menu_book_rounded,
+  'kitchen': Icons.kitchen_rounded,
+  'local_grocery_store': Icons.local_grocery_store_rounded,
+  'pets': Icons.pets_rounded,
+  'directions_car': Icons.directions_car_rounded,
+  'build': Icons.build_rounded,
+  'diamond': Icons.diamond_rounded,
+  'local_florist': Icons.local_florist_rounded,
+  'computer': Icons.computer_rounded,
+  'tv': Icons.tv_rounded,
+};

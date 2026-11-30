@@ -2215,6 +2215,930 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'{count, plural, =1{1 новое сообщение} few{{count} новых сообщения} many{{count} новых сообщений} other{{count} новых сообщений}}'**
   String newChatMessages(int count);
+
+  /// No description provided for @ownerOverview.
+  ///
+  /// In ru, this message translates to:
+  /// **'Обзор'**
+  String get ownerOverview;
+
+  /// No description provided for @ownerShops.
+  ///
+  /// In ru, this message translates to:
+  /// **'Магазины'**
+  String get ownerShops;
+
+  /// No description provided for @ownerReports.
+  ///
+  /// In ru, this message translates to:
+  /// **'Жалобы'**
+  String get ownerReports;
+
+  /// No description provided for @ownerMore.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ещё'**
+  String get ownerMore;
+
+  /// No description provided for @statUsers.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пользователи'**
+  String get statUsers;
+
+  /// No description provided for @statNewToday.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новых сегодня: {count}'**
+  String statNewToday(int count);
+
+  /// No description provided for @statBuyersSellers.
+  ///
+  /// In ru, this message translates to:
+  /// **'Покупателей {buyers} · торговцев {sellers}'**
+  String statBuyersSellers(int buyers, int sellers);
+
+  /// No description provided for @subStatePaid.
+  ///
+  /// In ru, this message translates to:
+  /// **'Оплачен'**
+  String get subStatePaid;
+
+  /// No description provided for @subStateEnding.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скоро конец оплаты'**
+  String get subStateEnding;
+
+  /// No description provided for @subStateGrace.
+  ///
+  /// In ru, this message translates to:
+  /// **'Льготные дни'**
+  String get subStateGrace;
+
+  /// No description provided for @subStateExpired.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скрыт: не оплачен'**
+  String get subStateExpired;
+
+  /// No description provided for @subStateBlocked.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заблокирован'**
+  String get subStateBlocked;
+
+  /// No description provided for @subStatePending.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ждёт торговца'**
+  String get subStatePending;
+
+  /// No description provided for @statOrdersToday.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заказов сегодня'**
+  String get statOrdersToday;
+
+  /// No description provided for @statOrdersWeek.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заказов за 7 дней'**
+  String get statOrdersWeek;
+
+  /// No description provided for @statOrdersMonth.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заказов в этом месяце'**
+  String get statOrdersMonth;
+
+  /// No description provided for @statRevenueMonth.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подписки в этом месяце'**
+  String get statRevenueMonth;
+
+  /// No description provided for @statRevenueLastMonth.
+  ///
+  /// In ru, this message translates to:
+  /// **'В прошлом месяце: {amount}'**
+  String statRevenueLastMonth(String amount);
+
+  /// No description provided for @statDeliveredMonth.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выдано покупателям в этом месяце на {amount}'**
+  String statDeliveredMonth(String amount);
+
+  /// No description provided for @ordersByDayTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заказы за 14 дней'**
+  String get ordersByDayTitle;
+
+  /// No description provided for @revenueByMonthTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Доход от подписок по месяцам'**
+  String get revenueByMonthTitle;
+
+  /// No description provided for @reportsWaiting.
+  ///
+  /// In ru, this message translates to:
+  /// **'Жалобы ждут решения: {count}'**
+  String reportsWaiting(int count);
+
+  /// No description provided for @shopsToPay.
+  ///
+  /// In ru, this message translates to:
+  /// **'Магазинам пора платить: {count}'**
+  String shopsToPay(int count);
+
+  /// No description provided for @shopsToPayHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скоро конец оплаты или уже льготные дни'**
+  String get shopsToPayHint;
+
+  /// No description provided for @noReports.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новых жалоб нет'**
+  String get noReports;
+
+  /// No description provided for @searchShops.
+  ///
+  /// In ru, this message translates to:
+  /// **'Магазин, торговец или телефон'**
+  String get searchShops;
+
+  /// No description provided for @shopsEmpty.
+  ///
+  /// In ru, this message translates to:
+  /// **'Магазинов не найдено'**
+  String get shopsEmpty;
+
+  /// No description provided for @founderBadge.
+  ///
+  /// In ru, this message translates to:
+  /// **'Основатель'**
+  String get founderBadge;
+
+  /// No description provided for @productsOfLimit.
+  ///
+  /// In ru, this message translates to:
+  /// **'Товаров: {count} из {limit}'**
+  String productsOfLimit(int count, int limit);
+
+  /// No description provided for @noLimit.
+  ///
+  /// In ru, this message translates to:
+  /// **'без лимита'**
+  String get noLimit;
+
+  /// No description provided for @perMonth.
+  ///
+  /// In ru, this message translates to:
+  /// **'{price} в месяц'**
+  String perMonth(String price);
+
+  /// No description provided for @acceptPayment.
+  ///
+  /// In ru, this message translates to:
+  /// **'Принять оплату'**
+  String get acceptPayment;
+
+  /// No description provided for @paymentPlan.
+  ///
+  /// In ru, this message translates to:
+  /// **'Тариф'**
+  String get paymentPlan;
+
+  /// No description provided for @paymentMonths.
+  ///
+  /// In ru, this message translates to:
+  /// **'Месяцев'**
+  String get paymentMonths;
+
+  /// No description provided for @paymentAmount.
+  ///
+  /// In ru, this message translates to:
+  /// **'Получено, TMT'**
+  String get paymentAmount;
+
+  /// No description provided for @paymentCash.
+  ///
+  /// In ru, this message translates to:
+  /// **'Наличные'**
+  String get paymentCash;
+
+  /// No description provided for @paymentTransfer.
+  ///
+  /// In ru, this message translates to:
+  /// **'Перевод'**
+  String get paymentTransfer;
+
+  /// No description provided for @paymentNewUntil.
+  ///
+  /// In ru, this message translates to:
+  /// **'Будет оплачено до {date}'**
+  String paymentNewUntil(String date);
+
+  /// No description provided for @paymentSaved.
+  ///
+  /// In ru, this message translates to:
+  /// **'Оплата записана'**
+  String get paymentSaved;
+
+  /// No description provided for @paymentHistory.
+  ///
+  /// In ru, this message translates to:
+  /// **'История оплат'**
+  String get paymentHistory;
+
+  /// No description provided for @paymentsEmpty.
+  ///
+  /// In ru, this message translates to:
+  /// **'Оплат ещё не было'**
+  String get paymentsEmpty;
+
+  /// No description provided for @cancelPayment.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отменить оплату'**
+  String get cancelPayment;
+
+  /// No description provided for @cancelPaymentQuestion.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отменить эту оплату?'**
+  String get cancelPaymentQuestion;
+
+  /// No description provided for @cancelPaymentText.
+  ///
+  /// In ru, this message translates to:
+  /// **'Срок оплаты вернётся к прежнему. Так исправляют ошибку в записи.'**
+  String get cancelPaymentText;
+
+  /// No description provided for @paymentCancelled.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отменена'**
+  String get paymentCancelled;
+
+  /// No description provided for @monthsShort.
+  ///
+  /// In ru, this message translates to:
+  /// **'{count} мес.'**
+  String monthsShort(int count);
+
+  /// No description provided for @blockShop.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заблокировать магазин'**
+  String get blockShop;
+
+  /// No description provided for @unblockShop.
+  ///
+  /// In ru, this message translates to:
+  /// **'Разблокировать магазин'**
+  String get unblockShop;
+
+  /// No description provided for @blockShopQuestion.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заблокировать магазин?'**
+  String get blockShopQuestion;
+
+  /// No description provided for @blockShopText.
+  ///
+  /// In ru, this message translates to:
+  /// **'Магазин сразу исчезнет из каталога. Товары и заказы сохранятся, торговец увидит, что магазин заблокирован.'**
+  String get blockShopText;
+
+  /// No description provided for @changePlan.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сменить тариф без оплаты'**
+  String get changePlan;
+
+  /// No description provided for @founderPrice.
+  ///
+  /// In ru, this message translates to:
+  /// **'Цена основателя'**
+  String get founderPrice;
+
+  /// No description provided for @founderHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Первые торговцы: {price} в месяц первые {months} мес. Занято мест: {used} из {slots}'**
+  String founderHint(String price, int months, int used, int slots);
+
+  /// No description provided for @shopOwner.
+  ///
+  /// In ru, this message translates to:
+  /// **'Торговец'**
+  String get shopOwner;
+
+  /// No description provided for @openShopPage.
+  ///
+  /// In ru, this message translates to:
+  /// **'Открыть страницу магазина'**
+  String get openShopPage;
+
+  /// No description provided for @reportsOpen.
+  ///
+  /// In ru, this message translates to:
+  /// **'Открытые'**
+  String get reportsOpen;
+
+  /// No description provided for @reportsClosed.
+  ///
+  /// In ru, this message translates to:
+  /// **'Решённые'**
+  String get reportsClosed;
+
+  /// No description provided for @reportAboutProduct.
+  ///
+  /// In ru, this message translates to:
+  /// **'Товар'**
+  String get reportAboutProduct;
+
+  /// No description provided for @reportAboutShop.
+  ///
+  /// In ru, this message translates to:
+  /// **'Магазин'**
+  String get reportAboutShop;
+
+  /// No description provided for @reportAboutMessage.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сообщение в чате'**
+  String get reportAboutMessage;
+
+  /// No description provided for @reportAboutChat.
+  ///
+  /// In ru, this message translates to:
+  /// **'Переписка'**
+  String get reportAboutChat;
+
+  /// No description provided for @reportAboutUser.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пользователь'**
+  String get reportAboutUser;
+
+  /// No description provided for @reportFrom.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пожаловался: {name}'**
+  String reportFrom(String name);
+
+  /// No description provided for @reportSame.
+  ///
+  /// In ru, this message translates to:
+  /// **'Жалоб на это: {count}'**
+  String reportSame(int count);
+
+  /// No description provided for @reportAgainst.
+  ///
+  /// In ru, this message translates to:
+  /// **'На кого: {name}'**
+  String reportAgainst(String name);
+
+  /// No description provided for @reportChatPiece.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отрывок переписки'**
+  String get reportChatPiece;
+
+  /// No description provided for @reportChatPrivacy.
+  ///
+  /// In ru, this message translates to:
+  /// **'Видно только сообщение из жалобы и 20 вокруг него. Этот просмотр записан в журнал.'**
+  String get reportChatPrivacy;
+
+  /// No description provided for @sideBuyer.
+  ///
+  /// In ru, this message translates to:
+  /// **'Покупатель'**
+  String get sideBuyer;
+
+  /// No description provided for @sideShop.
+  ///
+  /// In ru, this message translates to:
+  /// **'Магазин'**
+  String get sideShop;
+
+  /// No description provided for @decision.
+  ///
+  /// In ru, this message translates to:
+  /// **'Решение'**
+  String get decision;
+
+  /// No description provided for @actionDismiss.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отклонить жалобу'**
+  String get actionDismiss;
+
+  /// No description provided for @actionHideProduct.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скрыть товар'**
+  String get actionHideProduct;
+
+  /// No description provided for @actionBlockUser.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заблокировать пользователя'**
+  String get actionBlockUser;
+
+  /// No description provided for @ownerNoteHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заметка или причина (если скрыть товар — её увидит торговец)'**
+  String get ownerNoteHint;
+
+  /// No description provided for @resolutionDismissed.
+  ///
+  /// In ru, this message translates to:
+  /// **'Жалоба отклонена'**
+  String get resolutionDismissed;
+
+  /// No description provided for @resolutionProductHidden.
+  ///
+  /// In ru, this message translates to:
+  /// **'Товар скрыт'**
+  String get resolutionProductHidden;
+
+  /// No description provided for @resolutionShopBlocked.
+  ///
+  /// In ru, this message translates to:
+  /// **'Магазин заблокирован'**
+  String get resolutionShopBlocked;
+
+  /// No description provided for @resolutionUserBlocked.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пользователь заблокирован'**
+  String get resolutionUserBlocked;
+
+  /// No description provided for @blockUserQuestion.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заблокировать {name}?'**
+  String blockUserQuestion(String name);
+
+  /// No description provided for @blockUserText.
+  ///
+  /// In ru, this message translates to:
+  /// **'Человек сразу выйдет из приложения на всех телефонах и не сможет войти, пока вы не разблокируете.'**
+  String get blockUserText;
+
+  /// No description provided for @reportGone.
+  ///
+  /// In ru, this message translates to:
+  /// **'Этого уже нет: удалено'**
+  String get reportGone;
+
+  /// No description provided for @hiddenProducts.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скрытые товары'**
+  String get hiddenProducts;
+
+  /// No description provided for @hiddenProductsEmpty.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скрытых товаров нет'**
+  String get hiddenProductsEmpty;
+
+  /// No description provided for @unhideProduct.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вернуть в каталог'**
+  String get unhideProduct;
+
+  /// No description provided for @ownerPlans.
+  ///
+  /// In ru, this message translates to:
+  /// **'Тарифы'**
+  String get ownerPlans;
+
+  /// No description provided for @ownerSettings.
+  ///
+  /// In ru, this message translates to:
+  /// **'Настройки площадки'**
+  String get ownerSettings;
+
+  /// No description provided for @ownerBanners.
+  ///
+  /// In ru, this message translates to:
+  /// **'Баннеры на главной'**
+  String get ownerBanners;
+
+  /// No description provided for @planPrice.
+  ///
+  /// In ru, this message translates to:
+  /// **'Цена в месяц, TMT'**
+  String get planPrice;
+
+  /// No description provided for @planLimit.
+  ///
+  /// In ru, this message translates to:
+  /// **'Лимит товаров'**
+  String get planLimit;
+
+  /// No description provided for @planUnlimited.
+  ///
+  /// In ru, this message translates to:
+  /// **'Без лимита товаров'**
+  String get planUnlimited;
+
+  /// No description provided for @planPriority.
+  ///
+  /// In ru, this message translates to:
+  /// **'Первым в каталоге'**
+  String get planPriority;
+
+  /// No description provided for @planActive.
+  ///
+  /// In ru, this message translates to:
+  /// **'Тариф доступен'**
+  String get planActive;
+
+  /// No description provided for @nameRu.
+  ///
+  /// In ru, this message translates to:
+  /// **'Название по-русски'**
+  String get nameRu;
+
+  /// No description provided for @nameTk.
+  ///
+  /// In ru, this message translates to:
+  /// **'Название по-туркменски'**
+  String get nameTk;
+
+  /// No description provided for @settingGraceDays.
+  ///
+  /// In ru, this message translates to:
+  /// **'Льготные дни после конца оплаты'**
+  String get settingGraceDays;
+
+  /// No description provided for @settingReminderDays.
+  ///
+  /// In ru, this message translates to:
+  /// **'Напоминать за столько дней'**
+  String get settingReminderDays;
+
+  /// No description provided for @settingTrialDays.
+  ///
+  /// In ru, this message translates to:
+  /// **'Бесплатный пробный период, дней'**
+  String get settingTrialDays;
+
+  /// No description provided for @settingFounderPrice.
+  ///
+  /// In ru, this message translates to:
+  /// **'Цена основателя, TMT в месяц'**
+  String get settingFounderPrice;
+
+  /// No description provided for @settingFounderMonths.
+  ///
+  /// In ru, this message translates to:
+  /// **'Цена основателя действует, месяцев'**
+  String get settingFounderMonths;
+
+  /// No description provided for @settingFounderSlots.
+  ///
+  /// In ru, this message translates to:
+  /// **'Мест для основателей'**
+  String get settingFounderSlots;
+
+  /// No description provided for @settingsHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новые значения действуют сразу для всех магазинов'**
+  String get settingsHint;
+
+  /// No description provided for @addCategory.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новая категория'**
+  String get addCategory;
+
+  /// No description provided for @categoryIcon.
+  ///
+  /// In ru, this message translates to:
+  /// **'Значок'**
+  String get categoryIcon;
+
+  /// No description provided for @categoryHiddenLabel.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скрыта'**
+  String get categoryHiddenLabel;
+
+  /// No description provided for @categoryHideHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скрытую категорию не видят покупатели, и её нельзя выбрать для новых товаров. Старые товары остаются в продаже.'**
+  String get categoryHideHint;
+
+  /// No description provided for @deleteCategoryQuestion.
+  ///
+  /// In ru, this message translates to:
+  /// **'Удалить категорию?'**
+  String get deleteCategoryQuestion;
+
+  /// No description provided for @addBanner.
+  ///
+  /// In ru, this message translates to:
+  /// **'Добавить баннер'**
+  String get addBanner;
+
+  /// No description provided for @bannerHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Картинка обрежется по центру до 2:1 — лучше всего 1200×600.'**
+  String get bannerHint;
+
+  /// No description provided for @bannerLink.
+  ///
+  /// In ru, this message translates to:
+  /// **'Куда ведёт'**
+  String get bannerLink;
+
+  /// No description provided for @bannerLinkNone.
+  ///
+  /// In ru, this message translates to:
+  /// **'Никуда'**
+  String get bannerLinkNone;
+
+  /// No description provided for @bannerLinkShop.
+  ///
+  /// In ru, this message translates to:
+  /// **'В магазин'**
+  String get bannerLinkShop;
+
+  /// No description provided for @bannerLinkCategory.
+  ///
+  /// In ru, this message translates to:
+  /// **'В категорию'**
+  String get bannerLinkCategory;
+
+  /// No description provided for @bannerTitleField.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подпись (необязательно)'**
+  String get bannerTitleField;
+
+  /// No description provided for @bannerLinkBroken.
+  ///
+  /// In ru, this message translates to:
+  /// **'Магазин или категория скрыты — покупатели этот баннер не видят'**
+  String get bannerLinkBroken;
+
+  /// No description provided for @bannerOff.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выключен'**
+  String get bannerOff;
+
+  /// No description provided for @bannersEmpty.
+  ///
+  /// In ru, this message translates to:
+  /// **'Своих баннеров нет — на главной показываются стандартные'**
+  String get bannersEmpty;
+
+  /// No description provided for @deleteBannerQuestion.
+  ///
+  /// In ru, this message translates to:
+  /// **'Удалить баннер?'**
+  String get deleteBannerQuestion;
+
+  /// No description provided for @chooseShop.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выберите магазин'**
+  String get chooseShop;
+
+  /// No description provided for @chooseCategory.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выберите категорию'**
+  String get chooseCategory;
+
+  /// No description provided for @choosePicture.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выбрать картинку'**
+  String get choosePicture;
+
+  /// No description provided for @moveUp.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выше'**
+  String get moveUp;
+
+  /// No description provided for @moveDown.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ниже'**
+  String get moveDown;
+
+  /// No description provided for @searchUsers.
+  ///
+  /// In ru, this message translates to:
+  /// **'Имя или телефон'**
+  String get searchUsers;
+
+  /// No description provided for @usersEmpty.
+  ///
+  /// In ru, this message translates to:
+  /// **'Никого не найдено'**
+  String get usersEmpty;
+
+  /// No description provided for @blockAction.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заблокировать'**
+  String get blockAction;
+
+  /// No description provided for @unblockAction.
+  ///
+  /// In ru, this message translates to:
+  /// **'Разблокировать'**
+  String get unblockAction;
+
+  /// No description provided for @resetPassword.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сбросить пароль'**
+  String get resetPassword;
+
+  /// No description provided for @tempPasswordTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Временный пароль'**
+  String get tempPasswordTitle;
+
+  /// No description provided for @tempPasswordText.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скажите его человеку лично. После входа приложение попросит придумать новый пароль.'**
+  String get tempPasswordText;
+
+  /// No description provided for @subGraceTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подписка закончилась'**
+  String get subGraceTitle;
+
+  /// No description provided for @subGraceText.
+  ///
+  /// In ru, this message translates to:
+  /// **'{count, plural, one{Через {count} день магазин скроется из каталога. Оплатите подписку владельцу площадки.} few{Через {count} дня магазин скроется из каталога. Оплатите подписку владельцу площадки.} other{Через {count} дней магазин скроется из каталога. Оплатите подписку владельцу площадки.}}'**
+  String subGraceText(int count);
+
+  /// No description provided for @subExpiredTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Магазин скрыт из каталога'**
+  String get subExpiredTitle;
+
+  /// No description provided for @subExpiredText.
+  ///
+  /// In ru, this message translates to:
+  /// **'Покупатели его не видят. Товары и заказы сохранены — оплатите подписку, и магазин вернётся.'**
+  String get subExpiredText;
+
+  /// No description provided for @subBlockedTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Магазин заблокирован'**
+  String get subBlockedTitle;
+
+  /// No description provided for @subBlockedText.
+  ///
+  /// In ru, this message translates to:
+  /// **'Владелец площадки заблокировал магазин. Свяжитесь с ним.'**
+  String get subBlockedText;
+
+  /// No description provided for @howToPay.
+  ///
+  /// In ru, this message translates to:
+  /// **'Оплата — лично владельцу площадки, наличными или переводом. Он отметит её в приложении, и срок продлится сразу.'**
+  String get howToPay;
+
+  /// No description provided for @plansAndPrices.
+  ///
+  /// In ru, this message translates to:
+  /// **'Тарифы и цены'**
+  String get plansAndPrices;
+
+  /// No description provided for @limitReached.
+  ///
+  /// In ru, this message translates to:
+  /// **'Достигнут лимит тарифа. Чтобы добавить ещё товары, перейдите на тариф выше.'**
+  String get limitReached;
+
+  /// No description provided for @moderatedLabel.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скрыт владельцем площадки'**
+  String get moderatedLabel;
+
+  /// No description provided for @moderatedReason.
+  ///
+  /// In ru, this message translates to:
+  /// **'Причина: {reason}'**
+  String moderatedReason(String reason);
+
+  /// No description provided for @errPlanLimit.
+  ///
+  /// In ru, this message translates to:
+  /// **'Достигнут лимит товаров вашего тарифа'**
+  String get errPlanLimit;
+
+  /// No description provided for @errProductModerated.
+  ///
+  /// In ru, this message translates to:
+  /// **'Этот товар скрыл владелец площадки — показать его снова нельзя'**
+  String get errProductModerated;
+
+  /// No description provided for @errFounderSlotsFull.
+  ///
+  /// In ru, this message translates to:
+  /// **'Все места основателей заняты — увеличьте их число в настройках'**
+  String get errFounderSlotsFull;
+
+  /// No description provided for @errPaymentNotLatest.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отменить можно только последнюю оплату'**
+  String get errPaymentNotLatest;
+
+  /// No description provided for @errReportClosed.
+  ///
+  /// In ru, this message translates to:
+  /// **'Эта жалоба уже решена'**
+  String get errReportClosed;
+
+  /// No description provided for @errCategoryInUse.
+  ///
+  /// In ru, this message translates to:
+  /// **'В категории есть товары или баннер — её можно только скрыть'**
+  String get errCategoryInUse;
+
+  /// No description provided for @errCannotChangeOwner.
+  ///
+  /// In ru, this message translates to:
+  /// **'Аккаунт владельца меняется только на сервере'**
+  String get errCannotChangeOwner;
+
+  /// No description provided for @errValidation.
+  ///
+  /// In ru, this message translates to:
+  /// **'Проверьте введённые данные'**
+  String get errValidation;
+
+  /// No description provided for @paymentNoteField.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заметка (необязательно)'**
+  String get paymentNoteField;
+
+  /// No description provided for @showAsList.
+  ///
+  /// In ru, this message translates to:
+  /// **'Списком'**
+  String get showAsList;
+
+  /// No description provided for @ordersTotal.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заказов: {count}'**
+  String ordersTotal(int count);
+
+  /// No description provided for @showMore.
+  ///
+  /// In ru, this message translates to:
+  /// **'Показать ещё'**
+  String get showMore;
+
+  /// No description provided for @editAction.
+  ///
+  /// In ru, this message translates to:
+  /// **'Изменить'**
+  String get editAction;
+
+  /// No description provided for @done.
+  ///
+  /// In ru, this message translates to:
+  /// **'Готово'**
+  String get done;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

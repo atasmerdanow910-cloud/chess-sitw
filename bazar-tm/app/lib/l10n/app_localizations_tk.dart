@@ -1104,4 +1104,503 @@ class AppLocalizationsTk extends AppLocalizations {
   String newChatMessages(int count) {
     return '$count täze hat';
   }
+
+  @override
+  String get ownerOverview => 'Umumy';
+
+  @override
+  String get ownerShops => 'Dükanlar';
+
+  @override
+  String get ownerReports => 'Şikaýatlar';
+
+  @override
+  String get ownerMore => 'Goşmaça';
+
+  @override
+  String get statUsers => 'Ulanyjylar';
+
+  @override
+  String statNewToday(int count) {
+    return 'Şu gün täze: $count';
+  }
+
+  @override
+  String statBuyersSellers(int buyers, int sellers) {
+    return 'Alyjy $buyers · söwdagär $sellers';
+  }
+
+  @override
+  String get subStatePaid => 'Tölenen';
+
+  @override
+  String get subStateEnding => 'Töleg ýakynda gutarýar';
+
+  @override
+  String get subStateGrace => 'Möhlet günleri';
+
+  @override
+  String get subStateExpired => 'Gizlenen: tölenmedik';
+
+  @override
+  String get subStateBlocked => 'Petiklenen';
+
+  @override
+  String get subStatePending => 'Söwdagäre garaşýar';
+
+  @override
+  String get statOrdersToday => 'Şu günki sargytlar';
+
+  @override
+  String get statOrdersWeek => '7 günde sargytlar';
+
+  @override
+  String get statOrdersMonth => 'Şu aýdaky sargytlar';
+
+  @override
+  String get statRevenueMonth => 'Şu aýdaky abunalar';
+
+  @override
+  String statRevenueLastMonth(String amount) {
+    return 'Geçen aý: $amount';
+  }
+
+  @override
+  String statDeliveredMonth(String amount) {
+    return 'Şu aý alyjylara $amount gowşuryldy';
+  }
+
+  @override
+  String get ordersByDayTitle => '14 günüň sargytlary';
+
+  @override
+  String get revenueByMonthTitle => 'Abunalardan aýlar boýunça girdeji';
+
+  @override
+  String reportsWaiting(int count) {
+    return 'Çözgüde garaşýan şikaýatlar: $count';
+  }
+
+  @override
+  String shopsToPay(int count) {
+    return 'Tölemeli dükanlar: $count';
+  }
+
+  @override
+  String get shopsToPayHint => 'Töleg ýakynda gutarýar ýa-da möhlet günleri';
+
+  @override
+  String get noReports => 'Täze şikaýat ýok';
+
+  @override
+  String get searchShops => 'Dükan, söwdagär ýa-da telefon';
+
+  @override
+  String get shopsEmpty => 'Dükan tapylmady';
+
+  @override
+  String get founderBadge => 'Esaslandyryjy';
+
+  @override
+  String productsOfLimit(int count, int limit) {
+    return 'Harytlar: $count / $limit';
+  }
+
+  @override
+  String get noLimit => 'çäksiz';
+
+  @override
+  String perMonth(String price) {
+    return 'aýda $price';
+  }
+
+  @override
+  String get acceptPayment => 'Tölegi kabul et';
+
+  @override
+  String get paymentPlan => 'Tarif';
+
+  @override
+  String get paymentMonths => 'Aý sany';
+
+  @override
+  String get paymentAmount => 'Alnan, TMT';
+
+  @override
+  String get paymentCash => 'Nagt';
+
+  @override
+  String get paymentTransfer => 'Geçirim';
+
+  @override
+  String paymentNewUntil(String date) {
+    return '$date çenli tölener';
+  }
+
+  @override
+  String get paymentSaved => 'Töleg ýazyldy';
+
+  @override
+  String get paymentHistory => 'Tölegleriň taryhy';
+
+  @override
+  String get paymentsEmpty => 'Heniz töleg bolmady';
+
+  @override
+  String get cancelPayment => 'Tölegi ýatyr';
+
+  @override
+  String get cancelPaymentQuestion => 'Bu tölegi ýatyrmalymy?';
+
+  @override
+  String get cancelPaymentText => 'Töleg möhleti öňküsine gaýdar. Ýalňyş ýazgy şeýdip düzedilýär.';
+
+  @override
+  String get paymentCancelled => 'Ýatyryldy';
+
+  @override
+  String monthsShort(int count) {
+    return '$count aý';
+  }
+
+  @override
+  String get blockShop => 'Dükany petikle';
+
+  @override
+  String get unblockShop => 'Dükanyň petigini aç';
+
+  @override
+  String get blockShopQuestion => 'Dükany petiklemelimi?';
+
+  @override
+  String get blockShopText => 'Dükan katalogdan derrew aýrylar. Harytlar we sargytlar saklanar, söwdagär dükanyň petiklenendigini görer.';
+
+  @override
+  String get changePlan => 'Tarifi tölegsiz çalyş';
+
+  @override
+  String get founderPrice => 'Esaslandyryjy bahasy';
+
+  @override
+  String founderHint(String price, int months, int used, int slots) {
+    return 'Ilkinji söwdagärler: ilkinji $months aý aýda $price. Eýelenen orunlar: $used / $slots';
+  }
+
+  @override
+  String get shopOwner => 'Söwdagär';
+
+  @override
+  String get openShopPage => 'Dükanyň sahypasyny aç';
+
+  @override
+  String get reportsOpen => 'Açyk';
+
+  @override
+  String get reportsClosed => 'Çözülen';
+
+  @override
+  String get reportAboutProduct => 'Haryt';
+
+  @override
+  String get reportAboutShop => 'Dükan';
+
+  @override
+  String get reportAboutMessage => 'Söhbetdäki hat';
+
+  @override
+  String get reportAboutChat => 'Söhbetdeşlik';
+
+  @override
+  String get reportAboutUser => 'Ulanyjy';
+
+  @override
+  String reportFrom(String name) {
+    return 'Şikaýat eden: $name';
+  }
+
+  @override
+  String reportSame(int count) {
+    return 'Muňa şikaýatlar: $count';
+  }
+
+  @override
+  String reportAgainst(String name) {
+    return 'Kime: $name';
+  }
+
+  @override
+  String get reportChatPiece => 'Söhbetdeşligiň bölegi';
+
+  @override
+  String get reportChatPrivacy => 'Diňe şikaýatdaky hat we onuň töweregindäki 20 hat görünýär. Bu görülişi žurnala ýazyldy.';
+
+  @override
+  String get sideBuyer => 'Alyjy';
+
+  @override
+  String get sideShop => 'Dükan';
+
+  @override
+  String get decision => 'Çözgüt';
+
+  @override
+  String get actionDismiss => 'Şikaýaty ret et';
+
+  @override
+  String get actionHideProduct => 'Harydy gizle';
+
+  @override
+  String get actionBlockUser => 'Ulanyjyny petikle';
+
+  @override
+  String get ownerNoteHint => 'Bellik ýa-da sebäp (haryt gizlense, söwdagär ony görer)';
+
+  @override
+  String get resolutionDismissed => 'Şikaýat ret edildi';
+
+  @override
+  String get resolutionProductHidden => 'Haryt gizlendi';
+
+  @override
+  String get resolutionShopBlocked => 'Dükan petiklendi';
+
+  @override
+  String get resolutionUserBlocked => 'Ulanyjy petiklendi';
+
+  @override
+  String blockUserQuestion(String name) {
+    return '$name petiklemelimi?';
+  }
+
+  @override
+  String get blockUserText => 'Adam ähli telefonlarda programmadan derrew çykar we siz petigi açýançaňyz girip bilmez.';
+
+  @override
+  String get reportGone => 'Bu eýýäm ýok: pozuldy';
+
+  @override
+  String get hiddenProducts => 'Gizlenen harytlar';
+
+  @override
+  String get hiddenProductsEmpty => 'Gizlenen haryt ýok';
+
+  @override
+  String get unhideProduct => 'Kataloga gaýtar';
+
+  @override
+  String get ownerPlans => 'Tarifler';
+
+  @override
+  String get ownerSettings => 'Meýdançanyň sazlamalary';
+
+  @override
+  String get ownerBanners => 'Baş sahypadaky bannerler';
+
+  @override
+  String get planPrice => 'Aýlyk bahasy, TMT';
+
+  @override
+  String get planLimit => 'Haryt çägi';
+
+  @override
+  String get planUnlimited => 'Haryt çäksiz';
+
+  @override
+  String get planPriority => 'Katalogda birinji';
+
+  @override
+  String get planActive => 'Tarif elýeterli';
+
+  @override
+  String get nameRu => 'Rusça ady';
+
+  @override
+  String get nameTk => 'Türkmençe ady';
+
+  @override
+  String get settingGraceDays => 'Töleg gutarandan soňky möhlet günleri';
+
+  @override
+  String get settingReminderDays => 'Şonça gün öň ýatlatmaly';
+
+  @override
+  String get settingTrialDays => 'Mugt synag döwri, gün';
+
+  @override
+  String get settingFounderPrice => 'Esaslandyryjy bahasy, aýda TMT';
+
+  @override
+  String get settingFounderMonths => 'Esaslandyryjy bahasy, aý';
+
+  @override
+  String get settingFounderSlots => 'Esaslandyryjylar üçin orun';
+
+  @override
+  String get settingsHint => 'Täze bahalar ähli dükanlar üçin derrew güýje girýär';
+
+  @override
+  String get addCategory => 'Täze kategoriýa';
+
+  @override
+  String get categoryIcon => 'Nyşan';
+
+  @override
+  String get categoryHiddenLabel => 'Gizlenen';
+
+  @override
+  String get categoryHideHint =>
+      'Gizlenen kategoriýany alyjylar görmeýär we ony täze harytlar üçin saýlap bolmaýar. Köne harytlar satuwda galýar.';
+
+  @override
+  String get deleteCategoryQuestion => 'Kategoriýany pozmalymy?';
+
+  @override
+  String get addBanner => 'Banner goş';
+
+  @override
+  String get bannerHint => 'Surat merkezden 2:1 görnüşe kesiler — iň gowusy 1200×600.';
+
+  @override
+  String get bannerLink => 'Nirä alyp barýar';
+
+  @override
+  String get bannerLinkNone => 'Hiç ýere';
+
+  @override
+  String get bannerLinkShop => 'Dükana';
+
+  @override
+  String get bannerLinkCategory => 'Kategoriýa';
+
+  @override
+  String get bannerTitleField => 'Ýazgy (hökman däl)';
+
+  @override
+  String get bannerLinkBroken => 'Dükan ýa-da kategoriýa gizlenen — alyjylar bu banneri görmeýär';
+
+  @override
+  String get bannerOff => 'Öçük';
+
+  @override
+  String get bannersEmpty => 'Öz banneriňiz ýok — baş sahypada adaty bannerler görkezilýär';
+
+  @override
+  String get deleteBannerQuestion => 'Banneri pozmalymy?';
+
+  @override
+  String get chooseShop => 'Dükany saýlaň';
+
+  @override
+  String get chooseCategory => 'Kategoriýany saýlaň';
+
+  @override
+  String get choosePicture => 'Surat saýla';
+
+  @override
+  String get moveUp => 'Ýokary';
+
+  @override
+  String get moveDown => 'Aşak';
+
+  @override
+  String get searchUsers => 'Ady ýa-da telefony';
+
+  @override
+  String get usersEmpty => 'Hiç kim tapylmady';
+
+  @override
+  String get blockAction => 'Petikle';
+
+  @override
+  String get unblockAction => 'Petigi aç';
+
+  @override
+  String get resetPassword => 'Paroly täzele';
+
+  @override
+  String get tempPasswordTitle => 'Wagtlaýyn parol';
+
+  @override
+  String get tempPasswordText => 'Ony adama özüňiz aýdyň. Girenden soň programma täze parol oýlap tapmagy sorar.';
+
+  @override
+  String get subGraceTitle => 'Abuna gutardy';
+
+  @override
+  String subGraceText(int count) {
+    return 'Dükan $count günden katalogdan gizlener. Abunany meýdançanyň eýesine töläň.';
+  }
+
+  @override
+  String get subExpiredTitle => 'Dükan katalogdan gizlendi';
+
+  @override
+  String get subExpiredText => 'Alyjylar ony görmeýär. Harytlar we sargytlar saklanýar — abunany töläň, dükan yzyna gaýdar.';
+
+  @override
+  String get subBlockedTitle => 'Dükan petiklendi';
+
+  @override
+  String get subBlockedText => 'Meýdançanyň eýesi dükany petikledi. Onuň bilen habarlaşyň.';
+
+  @override
+  String get howToPay => 'Töleg — meýdançanyň eýesine nagt ýa-da geçirim bilen. Ol ony programmada belläp goýar we möhlet derrew uzalar.';
+
+  @override
+  String get plansAndPrices => 'Tarifler we bahalar';
+
+  @override
+  String get limitReached => 'Tarifiň çägine ýetildi. Ýene haryt goşmak üçin has ýokary tarife geçiň.';
+
+  @override
+  String get moderatedLabel => 'Meýdançanyň eýesi gizledi';
+
+  @override
+  String moderatedReason(String reason) {
+    return 'Sebäbi: $reason';
+  }
+
+  @override
+  String get errPlanLimit => 'Tarifiňiziň haryt çägine ýetildi';
+
+  @override
+  String get errProductModerated => 'Bu harydy meýdançanyň eýesi gizledi — ony gaýtadan görkezip bolmaýar';
+
+  @override
+  String get errFounderSlotsFull => 'Esaslandyryjylaryň ähli orunlary eýeleli — sazlamalarda olaryň sanyny artdyryň';
+
+  @override
+  String get errPaymentNotLatest => 'Diňe soňky tölegi ýatyryp bolýar';
+
+  @override
+  String get errReportClosed => 'Bu şikaýat eýýäm çözüldi';
+
+  @override
+  String get errCategoryInUse => 'Kategoriýada harytlar ýa-da banner bar — ony diňe gizläp bolýar';
+
+  @override
+  String get errCannotChangeOwner => 'Eýäniň hasaby diňe serwerde üýtgedilýär';
+
+  @override
+  String get errValidation => 'Girizilen maglumatlary barlaň';
+
+  @override
+  String get paymentNoteField => 'Bellik (hökman däl)';
+
+  @override
+  String get showAsList => 'Sanaw görnüşinde';
+
+  @override
+  String ordersTotal(int count) {
+    return 'Sargytlar: $count';
+  }
+
+  @override
+  String get showMore => 'Ýene görkez';
+
+  @override
+  String get editAction => 'Üýtget';
+
+  @override
+  String get done => 'Taýýar';
 }

@@ -14,6 +14,9 @@ const pollTokenKey = 'bazar_poll_token';
 const lastChatsKey = 'bg_chats';
 const lastOrdersKey = 'bg_orders';
 
+/// The paying reminder shown last (state, days left, end): one a day at most, one after hiding.
+const lastSubscriptionKey = 'bg_subscription';
+
 const backgroundTask = 'bazar-check';
 const notificationChannelId = 'bazar_main';
 const notificationIcon = 'ic_stat_bazar';
@@ -96,4 +99,38 @@ Future<void> runBackgroundCheck({
   }
   await prefs.setInt(lastChatsKey, chats);
   await prefs.setInt(lastOrdersKey, orders);
+
+  // Sellers: paying needs attention (the server reminds by push where Google works).
+  final sub = counts['subscription'] as Map<String, dynamic>?;
+  if (sub != null) {
+    final state = sub['state'] as String;
+    final days = (sub['daysLeft'] as num?)?.toInt() ?? 0;
+    // A new key each day for the countdown; one for the whole hidden time.
+    final key = state == 'expired' ? 'expired:${sub['paidUntil']}' : '$state:$days:${sub['paidUntil']}';
+    if (prefs.getString(lastSubscriptionKey) != key) {
+      final text = switch (state) {
+        'ending' =>
+          tk
+              ? 'Abuna $days günden gutarýar — dükan katalogda galar ýaly töläň'
+              : 'Подписка закончится через ${_ruDays(days)} — оплатите, чтобы магазин оставался в каталоге',
+        'grace' =>
+          tk
+              ? 'Abuna gutardy: dükan $days günden katalogdan gizlener'
+              : 'Подписка закончилась: через ${_ruDays(days)} магазин скроется из каталога',
+        _ => tk ? 'Dükan katalogdan gizlendi — abunany töläň' : 'Магазин скрыт из каталога — оплатите подписку',
+      };
+      await notify(3, text, 'seller');
+      await prefs.setString(lastSubscriptionKey, key);
+    }
+  }
+}
+
+/// "1 день", "2 дня", "5 дней" (the background check has no app texts to hand).
+String _ruDays(int n) {
+  final tens = n % 100;
+  final ones = n % 10;
+  if (tens >= 11 && tens <= 14) return '$n дней';
+  if (ones == 1) return '$n день';
+  if (ones >= 2 && ones <= 4) return '$n дня';
+  return '$n дней';
 }

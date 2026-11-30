@@ -18,6 +18,17 @@ import '../orders/remote_orders.dart';
 import 'product_edit_screen.dart';
 import 'remote_product_edit_screen.dart';
 
+/// The owner's reason for hiding a product: a complaint reason code, or their own words.
+String moderationReasonText(AppLocalizations l, String reason) => switch (reason) {
+  'fraud' => l.reasonFraud,
+  'prohibited' => l.reasonProhibited,
+  'wrong_info' => l.reasonWrongInfo,
+  'spam' => l.reasonSpam,
+  'rude' => l.reasonRude,
+  'other' => l.reasonOther,
+  _ => reason,
+};
+
 String planLabel(AppLocalizations l, SubscriptionPlan plan) => switch (plan) {
   SubscriptionPlan.trial => l.planTrial,
   SubscriptionPlan.start => l.planStart,
@@ -85,6 +96,7 @@ class _SellerPanelScreenState extends State<SellerPanelScreen> {
                 ],
               ),
             ),
+            if (remote?.subscription != null) _SubscriptionAlert(subscription: remote!.subscription!),
             TabBar(
               isScrollable: true,
               tabAlignment: TabAlignment.start,
@@ -234,14 +246,18 @@ class _SubscriptionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final p = context.palette;
-    final realShop = context.app.auth.user?.shop;
-    final paidUntil = realShop?.subscriptionUntil ?? seller.paidUntil;
-    // New sellers start with the free trial month (spec, section 9).
-    final plan = realShop != null ? SubscriptionPlan.trial : seller.plan;
-    final daysLeft = (paidUntil.difference(DateTime.now()).inHours / 24).ceil().clamp(0, 9999);
-    final soon = daysLeft <= 5;
-    final fill = soon ? p.warn : p.chart1;
-    final ratio = (daysLeft / 30).clamp(0.0, 1.0);
+    // A real seller: the server's plan and paying state. The demo build: its test data.
+    final remote = context.realSeller ? context.app.sellerRemote.shop : null;
+    final sub = remote?.subscription;
+    final paidUntil = sub?.paidUntil ?? seller.paidUntil;
+    final planName = remote?.plan?.name(context.locale) ?? planLabel(l, seller.plan);
+    final daysLeft = sub?.daysLeft ?? (paidUntil.difference(DateTime.now()).inHours / 24).ceil().clamp(0, 9999);
+    final state = sub?.state ?? (daysLeft <= 5 ? SubscriptionState.ending : SubscriptionState.paid);
+    final alarm = state == SubscriptionState.grace || state == SubscriptionState.expired || state == SubscriptionState.blocked;
+    final soon = state == SubscriptionState.ending;
+    final fill = alarm ? p.danger : (soon ? p.warn : p.chart1);
+    final paid = state == SubscriptionState.paid || state == SubscriptionState.ending;
+    final ratio = paid ? (daysLeft / 30).clamp(0.0, 1.0) : 0.0;
     return SurfaceCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -251,14 +267,14 @@ class _SubscriptionCard extends StatelessWidget {
               Icon(Icons.workspace_premium_outlined, color: p.textSecondary, size: 20),
               const SizedBox(width: 8),
               Expanded(child: Text(l.subscription, style: context.text.titleMedium)),
-              Text(l.planName(planLabel(l, plan)), style: context.text.labelMedium?.copyWith(color: p.textSecondary)),
+              Text(l.planName(planName), style: context.text.labelMedium?.copyWith(color: p.textSecondary)),
             ],
           ),
           const SizedBox(height: AppSpace.md),
           Text(l.paidUntil(formatDate(paidUntil)), style: context.text.titleLarge),
           const SizedBox(height: AppSpace.md),
           Semantics(
-            label: l.daysLeft(daysLeft),
+            label: paid ? l.daysLeft(daysLeft) : _alertTitle(l, state),
             // Meter: the track is a light step of the fill's own hue, so the bar reads end to end.
             child: Container(
               height: 8,
@@ -277,22 +293,134 @@ class _SubscriptionCard extends StatelessWidget {
           const SizedBox(height: AppSpace.sm),
           Row(
             children: [
-              if (soon) ...[Icon(Icons.warning_amber_rounded, size: 18, color: p.warn), const SizedBox(width: 6)],
-              Text(l.daysLeft(daysLeft), style: context.text.bodyMedium?.copyWith(color: p.textSecondary)),
+              if (soon || alarm) ...[Icon(Icons.warning_amber_rounded, size: 18, color: fill), const SizedBox(width: 6)],
+              Expanded(
+                child: Text(
+                  paid ? l.daysLeft(daysLeft) : _alertTitle(l, state),
+                  style: context.text.bodyMedium?.copyWith(color: p.textSecondary),
+                ),
+              ),
             ],
           ),
-          if (soon) ...[
+          if (soon) ...[const SizedBox(height: AppSpace.md), Text(l.subscriptionSoon, style: context.text.bodyMedium)],
+          if (remote != null) ...[
             const SizedBox(height: AppSpace.md),
-            Text(l.subscriptionSoon, style: context.text.bodyMedium),
-            const SizedBox(height: AppSpace.md),
+            Text(l.howToPay, style: context.text.bodySmall?.copyWith(color: p.textSecondary)),
+            const SizedBox(height: AppSpace.sm),
             OutlinedButton.icon(
-              onPressed: context.comingSoon,
-              icon: const Icon(Icons.support_agent_rounded, size: 20),
-              label: Text(l.contactOwner),
+              onPressed: () => showModalBottomSheet<void>(context: context, useSafeArea: true, builder: (_) => const _PlansSheet()),
+              icon: const Icon(Icons.sell_outlined, size: 20),
+              label: Text(l.plansAndPrices),
             ),
           ],
         ],
       ),
+    );
+  }
+}
+
+String _alertTitle(AppLocalizations l, SubscriptionState state) => switch (state) {
+  SubscriptionState.grace => l.subGraceTitle,
+  SubscriptionState.expired => l.subExpiredTitle,
+  SubscriptionState.blocked => l.subBlockedTitle,
+  _ => l.subscriptionSoon,
+};
+
+/// On top of every tab of the seller panel while paying needs attention: amber in the last days,
+/// red in the grace days (owner's decision of day 7), when the shop is hidden or blocked.
+class _SubscriptionAlert extends StatelessWidget {
+  const _SubscriptionAlert({required this.subscription});
+
+  final SubscriptionInfo subscription;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final p = context.palette;
+    final s = subscription;
+    final (color, icon, title, text) = switch (s.state) {
+      SubscriptionState.ending => (p.warn, Icons.schedule_rounded, l.daysLeft(s.daysLeft ?? 0), l.subscriptionSoon),
+      SubscriptionState.grace => (p.danger, Icons.warning_amber_rounded, l.subGraceTitle, l.subGraceText(s.daysLeft ?? 0)),
+      SubscriptionState.expired => (p.danger, Icons.visibility_off_rounded, l.subExpiredTitle, l.subExpiredText),
+      SubscriptionState.blocked => (p.danger, Icons.block_rounded, l.subBlockedTitle, l.subBlockedText),
+      _ => (null, null, null, null),
+    };
+    if (color == null) return const SizedBox.shrink();
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        width: double.infinity,
+        margin: const EdgeInsets.fromLTRB(AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
+        padding: const EdgeInsets.all(AppSpace.md),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(AppRadii.md),
+          border: Border.all(color: color.withValues(alpha: 0.6)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: color),
+            const SizedBox(width: AppSpace.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title!, style: context.text.titleSmall),
+                  const SizedBox(height: 2),
+                  Text(text!, style: context.text.bodySmall?.copyWith(color: p.text)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Tariffs and prices from the server, with how paying works (in person, cash or transfer).
+class _PlansSheet extends StatelessWidget {
+  const _PlansSheet();
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final p = context.palette;
+    final current = context.app.sellerRemote.shop?.plan?.id;
+    return FutureBuilder<List<PlanInfo>>(
+      future: context.app.sellerRemote.plans(),
+      builder: (context, snap) {
+        final plans = snap.data;
+        return ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.lg, AppSpace.lg, AppSpace.xl),
+          children: [
+            Text(l.plansAndPrices, style: context.text.titleLarge),
+            const SizedBox(height: AppSpace.md),
+            if (snap.hasError) Text(errorText(l, snap.error!)),
+            if (plans == null && !snap.hasError) const Center(child: CircularProgressIndicator()),
+            for (final plan in plans ?? const <PlanInfo>[])
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  plan.id == current ? Icons.radio_button_checked_rounded : Icons.radio_button_unchecked_rounded,
+                  color: plan.id == current ? p.accent : p.textTertiary,
+                ),
+                title: Text(plan.name(context.locale)),
+                subtitle: Text(
+                  [
+                    plan.productLimit == null ? l.planUnlimited : l.productsCount(plan.productLimit!),
+                    if (plan.priority) l.planPriority,
+                  ].join(' · '),
+                ),
+                trailing: Text(l.perMonth(formatTmt(plan.price)), style: context.text.labelLarge),
+              ),
+            const SizedBox(height: AppSpace.md),
+            InfoNote(l.howToPay, icon: Icons.payments_outlined),
+          ],
+        );
+      },
     );
   }
 }
@@ -818,6 +946,8 @@ class _RealProducts extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final store = context.app.sellerRemote;
+    final shop = store.shop;
+    final limit = shop?.plan?.productLimit;
     return _remoteState(
       context,
       store,
@@ -829,11 +959,26 @@ class _RealProducts extends StatelessWidget {
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const RemoteProductEditScreen())),
+                // At the plan's limit the button waits: the server would refuse anyway.
+                onPressed: shop?.atLimit ?? false
+                    ? null
+                    : () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const RemoteProductEditScreen())),
                 icon: const Icon(Icons.add_rounded),
                 label: Text(l.addProduct),
               ),
             ),
+            if (limit != null) ...[
+              const SizedBox(height: AppSpace.sm),
+              Text(
+                '${l.productsOfLimit(shop!.productCount, limit)} · ${l.planName(shop.plan!.name(context.locale))}',
+                textAlign: TextAlign.center,
+                style: context.text.bodySmall?.copyWith(color: shop.atLimit ? context.palette.warn : context.palette.textSecondary),
+              ),
+            ],
+            if (shop?.atLimit ?? false) ...[
+              const SizedBox(height: AppSpace.sm),
+              InfoNote(l.limitReached, icon: Icons.inventory_2_outlined),
+            ],
             const SizedBox(height: AppSpace.md),
             if (store.products.isEmpty) EmptyState(icon: Icons.inventory_2_outlined, title: l.productsEmpty),
             for (final x in store.products) ...[_RealProductRow(product: x), const SizedBox(height: AppSpace.sm)],
@@ -885,7 +1030,7 @@ class _RealProductRow extends StatelessWidget {
     final stockColor = product.stock == 0 ? p.danger : (product.stock <= 5 ? p.warn : p.textSecondary);
     final stockText = product.stock == 0 ? l.outOfStock : l.inStock(product.stock);
     return Opacity(
-      opacity: product.visible ? 1 : 0.6,
+      opacity: product.visible && !product.moderated ? 1 : 0.6,
       child: Pressable(
         semanticLabel: product.title,
         onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => RemoteProductEditScreen(product: product))),
@@ -930,7 +1075,7 @@ class _RealProductRow extends StatelessWidget {
                             child: Text(l.statNoPhoto, maxLines: 1, style: context.text.bodySmall?.copyWith(color: p.warn)),
                           ),
                         ],
-                        if (!product.visible) ...[
+                        if (!product.visible && !product.moderated) ...[
                           const SizedBox(width: 6),
                           Icon(Icons.visibility_off_outlined, size: 14, color: p.textTertiary),
                           const SizedBox(width: 3),
@@ -940,6 +1085,26 @@ class _RealProductRow extends StatelessWidget {
                         ],
                       ],
                     ),
+                    // Hidden by the platform owner after a complaint: why, in the seller's words.
+                    if (product.moderated) ...[
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          Icon(Icons.gpp_maybe_outlined, size: 14, color: p.danger),
+                          const SizedBox(width: 3),
+                          Flexible(
+                            child: Text(l.moderatedLabel, maxLines: 1, style: context.text.bodySmall?.copyWith(color: p.danger)),
+                          ),
+                        ],
+                      ),
+                      if (product.moderationReason!.isNotEmpty)
+                        Text(
+                          l.moderatedReason(moderationReasonText(l, product.moderationReason!)),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.text.bodySmall?.copyWith(color: p.textSecondary),
+                        ),
+                    ],
                   ],
                 ),
               ),
@@ -960,7 +1125,8 @@ class _RealProductRow extends StatelessWidget {
                 },
                 itemBuilder: (_) => [
                   PopupMenuItem(value: _ProductAction.edit, child: Text(l.editProduct)),
-                  PopupMenuItem(value: _ProductAction.toggle, child: Text(product.visible ? l.hide : l.show)),
+                  // A product hidden by the owner can't be shown again by the seller.
+                  PopupMenuItem(value: _ProductAction.toggle, enabled: !product.moderated, child: Text(product.visible ? l.hide : l.show)),
                   PopupMenuItem(
                     value: _ProductAction.delete,
                     child: Text(l.delete, style: TextStyle(color: p.danger)),

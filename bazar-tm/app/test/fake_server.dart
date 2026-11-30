@@ -59,6 +59,67 @@ class FakeServer {
   /// Registered phones (PUT /devices/current) by the user's phone number.
   final Map<String, Map<String, dynamic>> devices = {};
 
+  // ---- the owner panel (day 7) -------------------------------------------------------------------
+
+  /// Tariffs, as the server seeds them; tests may change prices and limits.
+  final List<Map<String, dynamic>> plans = [
+    {'id': 'trial', 'nameRu': 'Пробный', 'nameTk': 'Synag', 'price': 0, 'productLimit': 50, 'priority': false, 'isActive': true},
+    {'id': 'start', 'nameRu': 'Старт', 'nameTk': 'Başlangyç', 'price': 100, 'productLimit': 50, 'priority': false, 'isActive': true},
+    {'id': 'business', 'nameRu': 'Бизнес', 'nameTk': 'Biznes', 'price': 200, 'productLimit': 300, 'priority': false, 'isActive': true},
+    {'id': 'pro', 'nameRu': 'Про', 'nameTk': 'Pro', 'price': 350, 'productLimit': null, 'priority': true, 'isActive': true},
+  ];
+  final Map<String, dynamic> settings = {
+    'graceDays': 3,
+    'reminderDays': 5,
+    'trialDays': 30,
+    'founderPrice': 50,
+    'founderMonths': 3,
+    'founderSlots': 30,
+  };
+
+  /// Subscription payments by shop id, newest first.
+  final Map<String, List<Map<String, dynamic>>> payments = {};
+
+  /// Complaints as GET /admin/reports/:id answers them (the list leaves out "chat").
+  final List<Map<String, dynamic>> ownerReports = [];
+
+  /// The owner's decisions on complaints: {id, action, note}.
+  final List<Map<String, dynamic>> resolutions = [];
+  final List<Map<String, dynamic>> banners = [];
+  final List<Map<String, dynamic>> ownerCategories = [
+    for (final (i, c) in categories.indexed) {...c, 'sort': (i + 1) * 10, 'isActive': true, 'productCount': 0},
+  ];
+
+  /// The overview's figures; a plain default when null.
+  Map<String, dynamic>? stats;
+
+  /// Moves the end of a seller's paid period [days] from now (negative: it already ended).
+  void paidFor(String sellerPhone, int days) {
+    // An hour less, so "3 days" still reads as 3 days left (they are counted up).
+    shops[sellerPhone]!['subscriptionUntil'] = DateTime.now().add(Duration(days: days, hours: -1)).toUtc().toIso8601String();
+  }
+
+  Map<String, dynamic> planOf(Map<String, dynamic> shop) => plans.firstWhere((p) => p['id'] == (shop['planId'] ?? 'trial'));
+
+  /// Where a shop stands with paying, worked out like the server does.
+  Map<String, dynamic> subscriptionOf(Map<String, dynamic> shop) {
+    final untilText = shop['subscriptionUntil'] as String?;
+    final until = untilText == null ? null : DateTime.parse(untilText);
+    final hiddenFrom = until?.add(Duration(days: settings['graceDays'] as int));
+    final base = {'paidUntil': untilText, 'hiddenFrom': hiddenFrom?.toUtc().toIso8601String()};
+    if (shop['status'] == 'pending') return {'state': 'pending', 'daysLeft': null, ...base};
+    if (shop['status'] == 'blocked') return {'state': 'blocked', 'daysLeft': null, ...base};
+    if (until == null) return {'state': 'expired', 'daysLeft': null, ...base};
+    final now = DateTime.now();
+    int days(DateTime to) => (to.difference(now).inMilliseconds / 86400000).ceil().clamp(0, 100000);
+    final reminder = settings['reminderDays'] as int;
+    if (until.isAfter(now)) return {'state': days(until) <= reminder ? 'ending' : 'paid', 'daysLeft': days(until), ...base};
+    if (hiddenFrom!.isAfter(now)) return {'state': 'grace', 'daysLeft': days(hiddenFrom), ...base};
+    return {'state': 'expired', 'daysLeft': 0, ...base};
+  }
+
+  Map<String, dynamic> _sellerShop(Map<String, dynamic> shop) => {...shop, 'plan': planOf(shop), 'subscription': subscriptionOf(shop)};
+
   static const categories = [
     {'id': 'clothes', 'parentId': null, 'nameRu': 'Одежда', 'nameTk': 'Eşikler', 'icon': 'checkroom'},
     {'id': 'phones', 'parentId': null, 'nameRu': 'Телефоны', 'nameTk': 'Telefonlar', 'icon': 'smartphone'},
@@ -271,7 +332,14 @@ class FakeServer {
       if (phone == null) return _error(401, 'unauthorized');
       final unread = chats.values.where((c) => _inChat(c, phone) && (threadView(c, phone)['unread'] as int) > 0).length;
       final waiting = orders.where((o) => o['seller'] == phone && o['status'] == 'new').length;
-      return _json(200, {'chats': unread, 'orders': waiting});
+      final shop = _users[phone]?['role'] == 'seller' ? shops[phone] : null;
+      final sub = shop == null ? null : subscriptionOf(shop);
+      final attention = sub != null && ['ending', 'grace', 'expired'].contains(sub['state']);
+      return _json(200, {
+        'chats': unread,
+        'orders': waiting,
+        'subscription': attention ? {'state': sub['state'], 'daysLeft': sub['daysLeft'], 'paidUntil': sub['paidUntil']} : null,
+      });
     }
     if (path == '/devices/current') {
       if (me == null) return _error(401, 'unauthorized');
@@ -283,7 +351,7 @@ class FakeServer {
       return _json(200, {'id': 'dev-$me', 'pollToken': 'dev-$me.${'k' * 43}'});
     }
     if (path.startsWith('/seller/')) return _seller(r.method, path, body, me, multipart);
-    if (path.startsWith('/admin/')) return _admin(r.method, path, body, me);
+    if (path.startsWith('/admin/')) return _admin(r.method, path, body, me, r.url.queryParameters, multipart ? _fields(r) : null);
     if (path.startsWith('/catalog/')) return _catalog(r.method, path, r.url.queryParameters, me);
     if (path == '/favorites' || path.startsWith('/favorites/')) return _favorites(r.method, path, me);
     return _error(404, 'not_found');
@@ -326,6 +394,13 @@ class FakeServer {
     if (path == '/catalog/home') {
       final items = _visible.toList()..sort((a, b) => (b.$1['createdAt'] as String).compareTo(a.$1['createdAt'] as String));
       return _json(200, {
+        'banners': [
+          for (final b in banners)
+            if (b['isActive'] == true)
+              {
+                for (final k in ['id', 'imageUrl', 'width', 'height', 'linkType', 'linkId', 'title']) k: b[k],
+              },
+        ],
         'categories': categories,
         'newProducts': [for (final (p, s) in items.take(12)) _card(p, s)],
         'popularShops': [
@@ -639,16 +714,27 @@ class FakeServer {
 
     if (path == '/seller/shop') {
       if (method == 'PATCH') shop.addAll(body);
-      return _json(200, shop);
+      return _json(200, _sellerShop(shop));
     }
+    if (path == '/seller/plans' && method == 'GET') return _json(200, {'items': plans.where((p) => p['isActive'] == true).toList()});
     if (path == '/seller/shop/logo' && method == 'POST') {
       uploads++;
       shop['logoUrl'] = '/bazar-media/logos/${++_counter}.webp';
-      return _json(200, shop);
+      return _json(200, _sellerShop(shop));
     }
     if (path == '/seller/products') {
       if (method == 'GET') return _json(200, {'items': list, 'total': list.length});
       if ((body['price'] as num) <= 0) return _error(400, 'validation_failed');
+      final limit = planOf(shop)['productLimit'] as int?;
+      if (limit != null && list.length >= limit) {
+        return _json(403, {
+          'statusCode': 403,
+          'error': 'plan_limit',
+          'message': 'plan_limit',
+          'limit': limit,
+          'planId': planOf(shop)['id'],
+        });
+      }
       final product = addProduct(me, body['title'] as String, price: (body['price'] as num).toDouble(), stock: body['stock'] as int);
       product.addAll({...body, 'visible': true});
       return _json(201, product);
@@ -659,6 +745,7 @@ class FakeServer {
     if (parts.length == 4) {
       if (method == 'GET') return _json(200, product);
       if (method == 'PATCH') {
+        if (body['visible'] == true && product['moderation'] != null) return _error(403, 'product_moderated');
         product.addAll(body);
         return _json(200, product);
       }
@@ -685,9 +772,26 @@ class FakeServer {
     return _error(404, 'not_found');
   }
 
-  http.Response _admin(String method, String path, Map<String, dynamic> body, String? me) {
+  /// Text fields of a multipart form (enough for the banner form). File parts don't match: their
+  /// name is followed by "; filename=…", not by the end of the line.
+  static Map<String, String> _fields(http.Request r) {
+    final text = latin1.decode(r.bodyBytes);
+    final field = RegExp(r'name="([^"]+)"\r\n(?:[^\r\n]+\r\n)*\r\n([^\r]*)\r\n', caseSensitive: false);
+    return {for (final m in field.allMatches(text)) m[1]!: utf8.decode(latin1.encode(m[2]!))};
+  }
+
+  http.Response _admin(
+    String method,
+    String path,
+    Map<String, dynamic> body,
+    String? me,
+    Map<String, String> q,
+    Map<String, String>? form,
+  ) {
     if (me == null) return _error(401, 'session_expired');
     if (_users[me]!['role'] != 'owner') return _error(403, 'forbidden');
+    final owned = _ownerPanel(method, path, body, q, form);
+    if (owned != null) return owned;
     if (path == '/admin/invites' && method == 'GET') return _json(200, {'items': invites});
     if (path == '/admin/invites' && method == 'POST') {
       _counter++;
@@ -715,6 +819,285 @@ class FakeServer {
       return http.Response('', 204);
     }
     return _error(404, 'not_found');
+  }
+
+  String? _shopName(String? shopId) {
+    final shop = shops.values.where((s) => s['id'] == shopId).firstOrNull;
+    return shop == null ? null : shop['name'] as String;
+  }
+
+  String? _phoneOfShop(String shopId) => shops.entries.where((e) => e.value['id'] == shopId).map((e) => e.key).firstOrNull;
+
+  Map<String, dynamic> _adminShop(String phone, Map<String, dynamic> shop, {bool detail = false}) => {
+    'id': shop['id'],
+    'name': shop['name'],
+    'logoUrl': shop['logoUrl'],
+    'owner': {'id': _users[phone]?['id'], 'name': _users[phone]?['name'], 'phone': phone},
+    'status': shop['status'],
+    'plan': planOf(shop),
+    'founder': shop['founder'] ?? false,
+    'subscription': subscriptionOf(shop),
+    'productCount': (products[phone] ?? const []).length,
+    'createdAt': '2026-11-01T00:00:00.000Z',
+    if (detail) 'payments': payments[shop['id']] ?? const [],
+  };
+
+  Map<String, dynamic> _defaultStats() => {
+    'users': {'total': _users.length, 'buyers': 0, 'sellers': shops.length, 'newToday': 0, 'newWeek': 0, 'blocked': 0},
+    'shops': {
+      'total': shops.length,
+      for (final state in ['paid', 'ending', 'grace', 'expired', 'blocked', 'pending'])
+        state: shops.values.where((s) => subscriptionOf(s)['state'] == state).length,
+      'founders': shops.values.where((s) => s['founder'] == true).length,
+    },
+    'products': {'visible': 0, 'hiddenByOwner': 0},
+    'orders': {'today': orders.length, 'week': orders.length, 'month': orders.length, 'deliveredMonth': 0, 'deliveredMonthAmount': 0},
+    'ordersByDay': [
+      for (var i = 13; i >= 0; i--)
+        {
+          'day': DateTime.now().subtract(Duration(days: i)).toIso8601String().substring(0, 10),
+          'orders': i == 0 ? orders.length : 0,
+          'amount': 0,
+        },
+    ],
+    'revenueByMonth': [
+      for (var i = 5; i >= 0; i--)
+        {'month': DateTime(DateTime.now().year, DateTime.now().month - i).toIso8601String().substring(0, 7), 'amount': 0, 'payments': 0},
+    ],
+    'revenue': {'thisMonth': 0, 'lastMonth': 0, 'total': 0},
+    'reports': {'open': ownerReports.where((r) => r['status'] == 'open').length},
+  };
+
+  http.Response? _ownerPanel(String method, String path, Map<String, dynamic> body, Map<String, String> q, Map<String, String>? form) {
+    final parts = path.split('/'); // ['', 'admin', 'shops', id, 'payments', paymentId]
+    if (path == '/admin/stats' && method == 'GET') return _json(200, stats ?? _defaultStats());
+
+    if (path == '/admin/shops' && method == 'GET') {
+      final search = (q['search'] ?? '').toLowerCase();
+      final items = [for (final e in shops.entries) _adminShop(e.key, e.value)]
+          .where((s) => q['state'] == null || (s['subscription'] as Map)['state'] == q['state'])
+          .where((s) => (s['name'] as String).toLowerCase().contains(search))
+          .toList();
+      return _json(200, {'items': items, 'total': items.length, 'founders': shops.values.where((s) => s['founder'] == true).length});
+    }
+    if (parts.length >= 4 && parts[2] == 'shops') {
+      final phone = _phoneOfShop(parts[3]);
+      if (phone == null) return _error(404, 'not_found');
+      final shop = shops[phone]!;
+      final list = payments.putIfAbsent(shop['id'] as String, () => []);
+      if (parts.length == 4 && method == 'GET') return _json(200, _adminShop(phone, shop, detail: true));
+      if (parts.length == 4 && method == 'PATCH') {
+        for (final (from, to) in [('status', 'status'), ('planId', 'planId'), ('founder', 'founder')]) {
+          if (body[from] != null) shop[to] = body[from];
+        }
+        return _json(200, _adminShop(phone, shop, detail: true));
+      }
+      if (parts.length == 5 && parts[4] == 'payments' && method == 'POST') {
+        final now = DateTime.now().toUtc();
+        final until = DateTime.parse(shop['subscriptionUntil'] as String);
+        final from = until.isAfter(now) ? until : now;
+        final to = DateTime.utc(from.year, from.month + (body['months'] as int), from.day, from.hour, from.minute);
+        _counter++;
+        list.insert(0, {
+          'id': 'pay-$_counter',
+          'planId': body['planId'],
+          'months': body['months'],
+          'amount': body['amount'],
+          'method': body['method'],
+          'note': body['note'] ?? '',
+          'paidFrom': from.toIso8601String(),
+          'paidUntil': to.toIso8601String(),
+          'cancelled': false,
+          'createdAt': now.toIso8601String(),
+          '_previousUntil': shop['subscriptionUntil'],
+          '_previousPlan': shop['planId'] ?? 'trial',
+        });
+        shop['subscriptionUntil'] = to.toIso8601String();
+        shop['planId'] = body['planId'];
+        return _json(201, _adminShop(phone, shop, detail: true));
+      }
+      if (parts.length == 6 && parts[4] == 'payments' && method == 'DELETE') {
+        final latest = list.where((p) => p['cancelled'] != true).firstOrNull;
+        if (latest == null || latest['id'] != parts[5]) return _error(409, 'payment_not_latest');
+        latest['cancelled'] = true;
+        shop['subscriptionUntil'] = latest['_previousUntil'];
+        shop['planId'] = latest['_previousPlan'];
+        return _json(200, _adminShop(phone, shop, detail: true));
+      }
+    }
+
+    if (path == '/admin/plans' && method == 'GET') return _json(200, {'items': plans});
+    if (parts.length == 4 && parts[2] == 'plans' && method == 'PATCH') {
+      final plan = plans.where((p) => p['id'] == parts[3]).firstOrNull;
+      if (plan == null) return _error(404, 'not_found');
+      plan.addAll(body);
+      return _json(200, plan);
+    }
+    if (path == '/admin/settings') {
+      if (method == 'PATCH') settings.addAll(body);
+      return _json(200, settings);
+    }
+
+    Map<String, dynamic> listed(Map<String, dynamic> r) => {...r}..remove('chat');
+    if (path == '/admin/reports' && method == 'GET') {
+      final closed = q['status'] == 'closed';
+      final items = [
+        for (final r in ownerReports)
+          if ((r['status'] == 'open') != closed) listed(r),
+      ];
+      return _json(200, {'items': items, 'total': items.length, 'open': ownerReports.where((r) => r['status'] == 'open').length});
+    }
+    if (parts.length >= 4 && parts[2] == 'reports') {
+      final report = ownerReports.where((r) => r['id'] == parts[3]).firstOrNull;
+      if (report == null) return _error(404, 'not_found');
+      if (parts.length == 4 && method == 'GET') return _json(200, report);
+      if (parts.length == 5 && parts[4] == 'resolve' && method == 'POST') {
+        if (report['status'] != 'open') return _error(409, 'report_closed');
+        resolutions.add({'id': report['id'], ...body});
+        const results = {
+          'dismiss': 'dismissed',
+          'hide_product': 'product_hidden',
+          'block_shop': 'shop_blocked',
+          'block_user': 'user_blocked',
+        };
+        report
+          ..['status'] = body['action'] == 'dismiss' ? 'dismissed' : 'resolved'
+          ..['resolution'] = results[body['action']]
+          ..['ownerNote'] = body['note'] ?? ''
+          ..['actions'] = <String>[]
+          ..['resolvedAt'] = DateTime.now().toUtc().toIso8601String();
+        return _json(200, listed(report));
+      }
+    }
+
+    if (path == '/admin/products/hidden' && method == 'GET') {
+      return _json(200, {
+        'items': [
+          for (final e in products.entries)
+            for (final p in e.value)
+              if (p['moderation'] != null)
+                {
+                  'id': p['id'],
+                  'title': p['title'],
+                  'photoUrl': null,
+                  'shop': {'id': shops[e.key]!['id'], 'name': shops[e.key]!['name']},
+                  'reason': (p['moderation'] as Map)['reason'],
+                  'hiddenAt': '2026-11-20T10:00:00.000Z',
+                },
+        ],
+      });
+    }
+    final unhide = RegExp(r'^/admin/products/([^/]+)/unhide$').firstMatch(path);
+    if (unhide != null && method == 'POST') {
+      final product = products.values.expand((l) => l).where((p) => p['id'] == unhide[1] && p['moderation'] != null).firstOrNull;
+      if (product == null) return _error(404, 'not_found');
+      product.remove('moderation');
+      return _json(200, {'ok': true});
+    }
+
+    if (path == '/admin/categories') {
+      if (method == 'GET') {
+        return _json(200, {
+          'items': ownerCategories,
+          'icons': [
+            'checkroom',
+            'directions_walk',
+            'smartphone',
+            'headphones',
+            'chair',
+            'toys',
+            'spa',
+            'watch',
+            'category',
+            'sports_soccer',
+            'pets',
+          ],
+        });
+      }
+      if (method == 'POST') {
+        _counter++;
+        final created = {'id': 'c-$_counter', 'parentId': null, ...body, 'sort': 100 + _counter, 'isActive': true, 'productCount': 0};
+        ownerCategories.add(created);
+        return _json(201, created);
+      }
+    }
+    if (parts.length == 4 && parts[2] == 'categories') {
+      final category = ownerCategories.where((c) => c['id'] == parts[3]).firstOrNull;
+      if (category == null) return _error(404, 'not_found');
+      if (method == 'PATCH') {
+        category.addAll(body);
+        return _json(200, category);
+      }
+      if (method == 'DELETE') {
+        if ((category['productCount'] as int) > 0) return _error(409, 'category_in_use');
+        ownerCategories.remove(category);
+        return http.Response('', 204);
+      }
+    }
+
+    if (path == '/admin/banners') {
+      if (method == 'GET') return _json(200, {'items': banners});
+      if (method == 'POST' && form != null) {
+        _counter++;
+        final linkType = form['linkType'] ?? 'none';
+        final banner = {
+          'id': 'b-$_counter',
+          'imageUrl': '/bazar-media/banners/$_counter.webp',
+          'thumbUrl': '/bazar-media/banners/${_counter}_t.webp',
+          'width': 1200,
+          'height': 600,
+          'linkType': linkType,
+          'linkId': form['linkId'],
+          'title': form['title'] ?? '',
+          'sort': (banners.length + 1) * 10,
+          'isActive': true,
+          'linkWorks': true,
+          'shopName': linkType == 'shop' ? _shopName(form['linkId']) : null,
+        };
+        banners.add(banner);
+        return _json(201, banner);
+      }
+    }
+    if (parts.length == 4 && parts[2] == 'banners') {
+      final banner = banners.where((b) => b['id'] == parts[3]).firstOrNull;
+      if (banner == null) return _error(404, 'not_found');
+      if (method == 'PATCH') {
+        banner.addAll(body);
+        banners.sort((a, b) => (a['sort'] as int).compareTo(b['sort'] as int));
+        return _json(200, banner);
+      }
+      if (method == 'DELETE') {
+        banners.remove(banner);
+        return http.Response('', 204);
+      }
+    }
+
+    if (path == '/admin/users' && method == 'GET') {
+      final search = (q['search'] ?? '').toLowerCase();
+      final items = [
+        for (final u in _users.values)
+          if ((q['role'] == null || u['role'] == q['role']) && (u['name'] as String).toLowerCase().contains(search))
+            {
+              'id': u['id'],
+              'role': u['role'],
+              'name': u['name'],
+              'phone': u['phone'],
+              'isBlocked': u['isBlocked'] ?? false,
+              'createdAt': '2026-11-01T00:00:00.000Z',
+            },
+      ];
+      return _json(200, {'items': items, 'total': items.length});
+    }
+    final userAction = RegExp(r'^/admin/users/([^/]+)/(block|unblock|reset-password)$').firstMatch(path);
+    if (userAction != null && method == 'POST') {
+      final user = _users.values.where((u) => u['id'] == userAction[1]).firstOrNull;
+      if (user == null) return _error(404, 'not_found');
+      if (user['role'] == 'owner') return _error(403, 'cannot_change_owner');
+      if (userAction[2] == 'reset-password') return _json(200, {'temporaryPassword': 'Temp-4821-kq'});
+      user['isBlocked'] = userAction[2] == 'block';
+      return http.Response('', 204);
+    }
+    return null;
   }
 
   // ---- chat -------------------------------------------------------------------------------------

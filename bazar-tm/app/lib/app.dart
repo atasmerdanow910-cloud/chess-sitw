@@ -126,6 +126,11 @@ class _BazarAppState extends State<BazarApp> {
         if (id != null) await openRemoteOrder(context, id, forShop: data['as'] == 'shop');
       case 'orders':
         await _navigator.currentState?.push(MaterialPageRoute<void>(builder: (_) => const SellerPanelScreen(initialTab: 2)));
+      // Payment reminders and a product hidden by the owner: the seller panel shows the details on top.
+      case 'seller':
+        if (widget.auth.user?.role == UserRole.seller) {
+          await _navigator.currentState?.push(MaterialPageRoute<void>(builder: (_) => const SellerPanelScreen()));
+        }
     }
   }
 

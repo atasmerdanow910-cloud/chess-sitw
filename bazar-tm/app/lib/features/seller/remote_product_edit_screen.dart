@@ -7,6 +7,7 @@ import '../../data/seller_remote.dart';
 import '../../ui/api_errors.dart';
 import '../../ui/common.dart';
 import '../../ui/photos.dart';
+import 'seller_panel_screen.dart' show moderationReasonText;
 
 const _maxPhotos = 10;
 
@@ -141,6 +142,14 @@ class _RemoteProductEditScreenState extends State<RemoteProductEditScreen> {
           child: ListView(
             padding: EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.sm, AppSpace.lg, 120 + MediaQuery.paddingOf(context).bottom),
             children: [
+              // Hidden by the platform owner: the seller may fix the product, but can't show it again.
+              if (_product?.moderated ?? false) ...[
+                InfoNote(
+                  '${l.moderatedLabel}. ${l.moderatedReason(moderationReasonText(l, _product!.moderationReason!))}',
+                  icon: Icons.gpp_maybe_outlined,
+                ),
+                const SizedBox(height: AppSpace.md),
+              ],
               FieldLabel(l.productPhotos),
               SizedBox(
                 height: 96,

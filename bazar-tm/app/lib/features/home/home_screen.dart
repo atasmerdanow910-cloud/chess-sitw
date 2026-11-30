@@ -9,7 +9,9 @@ import '../../data/models.dart';
 import '../../ui/api_errors.dart';
 import '../../ui/cards.dart';
 import '../../ui/common.dart';
+import '../../ui/photos.dart';
 import '../shell/root_shell.dart';
+import '../shop/shop_screen.dart';
 
 /// Home: greeting, search pill, banners, categories, popular shops, new products.
 /// Everything below the banners comes from the catalog in one request (one round trip on a slow network).
@@ -119,7 +121,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
-          const SliverToBoxAdapter(child: _Banners()),
+          SliverToBoxAdapter(child: _Banners(owned: data?.banners ?? const [])),
           SliverToBoxAdapter(child: SectionHeader(l.categories)),
           SliverToBoxAdapter(
             child: SizedBox(
@@ -230,7 +232,10 @@ class _CategoryTile extends StatelessWidget {
 }
 
 class _Banners extends StatefulWidget {
-  const _Banners();
+  const _Banners({required this.owned});
+
+  /// The platform owner's banners; until there are some, the app's own three are shown.
+  final List<HomeBanner> owned;
 
   @override
   State<_Banners> createState() => _BannersState();
@@ -241,89 +246,142 @@ class _BannersState extends State<_Banners> {
   int _page = 0;
 
   @override
+  void didUpdateWidget(covariant _Banners old) {
+    super.didUpdateWidget(old);
+    if (old.owned.length != widget.owned.length && _page > 0) {
+      _page = 0;
+      if (_controller.hasClients) _controller.jumpToPage(0);
+    }
+  }
+
+  @override
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  Future<void> _open(HomeBanner banner) async {
+    if (banner.categoryId != null) {
+      context.openCatalog(categoryId: banner.categoryId);
+      return;
+    }
+    final shopId = banner.shopId;
+    if (shopId == null) return;
+    final navigator = Navigator.of(context);
+    try {
+      final shop = await context.app.catalog.shop(shopId);
+      await navigator.push(MaterialPageRoute<void>(builder: (_) => ShopScreen(shop: shop)));
+    } catch (e) {
+      if (mounted) context.showMessage(errorText(context.l10n, e));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final p = context.palette;
-    final banners = [
+    final owned = widget.owned;
+    final builtIn = [
       (l.bannerTitle1, l.bannerText1, Icons.local_shipping_rounded, const Color(0xFF12845A)),
       (l.bannerTitle2, l.bannerText2, Icons.verified_user_rounded, const Color(0xFF5B4BD6)),
       (l.bannerTitle3, l.bannerText3, Icons.payments_rounded, const Color(0xFFB7791F)),
     ];
-    return Column(
-      children: [
-        const SizedBox(height: AppSpace.lg),
-        SizedBox(
-          height: 136,
-          child: PageView.builder(
-            controller: _controller,
-            itemCount: banners.length,
-            onPageChanged: (i) => setState(() => _page = i),
-            itemBuilder: (context, i) {
-              final (title, text, icon, color) = banners[i];
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 5),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(AppRadii.lg),
-                    gradient: LinearGradient(colors: [color, Color.lerp(color, Colors.black, 0.35)!]),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: context.text.titleMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.w800, height: 1.2),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                text,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: context.text.bodySmall?.copyWith(color: Colors.white.withValues(alpha: 0.85)),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Icon(icon, color: Colors.white.withValues(alpha: 0.9), size: 46),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+    final count = owned.isNotEmpty ? owned.length : builtIn.length;
+    return LayoutBuilder(
+      builder: (context, c) {
+        // The owner's pictures are 2:1; the page is 90% of the width with 5 px on each side.
+        final height = ((c.maxWidth * 0.9 - 10) / 2).clamp(120.0, 240.0);
+        return Column(
           children: [
-            for (var i = 0; i < banners.length; i++)
-              AnimatedContainer(
-                duration: AppMotion.of(context, AppMotion.normal),
-                curve: AppMotion.easeOut,
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                width: i == _page ? 18 : 6,
-                height: 6,
-                decoration: BoxDecoration(color: i == _page ? p.accent : p.lineStrong, borderRadius: BorderRadius.circular(3)),
+            const SizedBox(height: AppSpace.lg),
+            SizedBox(
+              height: height,
+              child: PageView.builder(
+                controller: _controller,
+                itemCount: count,
+                onPageChanged: (i) => setState(() => _page = i),
+                itemBuilder: (context, i) {
+                  if (owned.isNotEmpty) {
+                    final banner = owned[i];
+                    final linked = banner.shopId != null || banner.categoryId != null;
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                      child: Semantics(
+                        label: banner.title.isEmpty ? l.appName : banner.title,
+                        button: linked,
+                        excludeSemantics: true,
+                        child: GestureDetector(
+                          onTap: linked ? () => _open(banner) : null,
+                          child: NetPhoto(banner.imageUrl, radius: AppRadii.lg),
+                        ),
+                      ),
+                    );
+                  }
+                  final (title, text, icon, color) = builtIn[i];
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(AppRadii.lg),
+                        gradient: LinearGradient(colors: [color, Color.lerp(color, Colors.black, 0.35)!]),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(18),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    title,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: context.text.titleMedium?.copyWith(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w800,
+                                      height: 1.2,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    text,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: context.text.bodySmall?.copyWith(color: Colors.white.withValues(alpha: 0.85)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Icon(icon, color: Colors.white.withValues(alpha: 0.9), size: 46),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (var i = 0; i < count; i++)
+                  AnimatedContainer(
+                    duration: AppMotion.of(context, AppMotion.normal),
+                    curve: AppMotion.easeOut,
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    width: i == _page ? 18 : 6,
+                    height: 6,
+                    decoration: BoxDecoration(color: i == _page ? p.accent : p.lineStrong, borderRadius: BorderRadius.circular(3)),
+                  ),
+              ],
+            ),
           ],
-        ),
-      ],
+        );
+      },
     );
   }
 }

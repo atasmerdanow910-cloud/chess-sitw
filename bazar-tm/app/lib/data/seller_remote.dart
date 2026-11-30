@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api/api_client.dart';
+import 'owner_remote.dart';
+
+export 'owner_remote.dart' show PlanInfo, SubscriptionInfo, SubscriptionState;
 
 /// Category as the server sends it, with both names.
 class CategoryInfo {
@@ -44,6 +47,7 @@ class RemoteProduct {
     this.sizes = const [],
     this.photos = const [],
     this.views = 0,
+    this.moderationReason,
   });
 
   factory RemoteProduct.fromJson(Map<String, dynamic> j) => RemoteProduct(
@@ -58,6 +62,7 @@ class RemoteProduct {
     sizes: (j['sizes'] as List? ?? const []).cast<String>(),
     photos: (j['photos'] as List? ?? const []).map((p) => RemotePhoto.fromJson(p as Map<String, dynamic>)).toList(),
     views: (j['views'] as num?)?.toInt() ?? 0,
+    moderationReason: (j['moderation'] as Map<String, dynamic>?)?['reason'] as String?,
   );
 
   final String id;
@@ -73,6 +78,12 @@ class RemoteProduct {
   final List<String> sizes;
   final List<RemotePhoto> photos;
   final int views;
+
+  /// Set when the platform owner hid the product after a complaint: the reason, shown to the
+  /// seller. Buyers don't see the product, and the seller can't show it again.
+  final String? moderationReason;
+
+  bool get moderated => moderationReason != null;
 }
 
 /// The seller's shop profile on the server.
@@ -90,6 +101,8 @@ class ShopProfile {
     this.returnPolicy = '',
     this.logoUrl,
     this.productCount = 0,
+    this.plan,
+    this.subscription,
   });
 
   factory ShopProfile.fromJson(Map<String, dynamic> j) => ShopProfile(
@@ -105,6 +118,8 @@ class ShopProfile {
     returnPolicy: (j['returnPolicy'] as String?) ?? '',
     logoUrl: j['logoUrl'] as String?,
     productCount: (j['productCount'] as num?)?.toInt() ?? 0,
+    plan: j['plan'] == null ? null : PlanInfo.fromJson(j['plan'] as Map<String, dynamic>),
+    subscription: j['subscription'] == null ? null : SubscriptionInfo.fromJson(j['subscription'] as Map<String, dynamic>),
   );
 
   final String id;
@@ -119,6 +134,15 @@ class ShopProfile {
   final String returnPolicy;
   final String? logoUrl;
   final int productCount;
+
+  /// The tariff and its product limit (null limit: no limit).
+  final PlanInfo? plan;
+
+  /// Paid, ending soon, in the grace days, hidden, blocked: shown on top of the seller panel.
+  final SubscriptionInfo? subscription;
+
+  /// No room for one more product on this plan.
+  bool get atLimit => plan?.productLimit != null && productCount >= plan!.productLimit!;
 }
 
 /// What the product form sends. Only the seller's own shop is ever touched: the server takes
@@ -255,6 +279,11 @@ class SellerRemoteStore extends ChangeNotifier {
     shop = ShopProfile.fromJson(await api.upload('/seller/shop/logo', photo.bytes, filename: photo.name, contentType: photo.contentType));
     notifyListeners();
   }
+
+  /// Tariffs with their prices, to show the seller what to pay for.
+  Future<List<PlanInfo>> plans() async => [
+    for (final p in (await api.get('/seller/plans'))['items'] as List) PlanInfo.fromJson(p as Map<String, dynamic>),
+  ];
 
   /// Forgets everything when the seller signs out.
   void clear() {

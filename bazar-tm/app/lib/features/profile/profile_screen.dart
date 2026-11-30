@@ -8,6 +8,7 @@ import '../../ui/api_errors.dart';
 import '../../ui/common.dart';
 import '../orders/orders_screen.dart';
 import '../owner/owner_invites_screen.dart';
+import '../owner/owner_panel_screen.dart';
 import '../seller/seller_panel_screen.dart';
 import '../shell/root_shell.dart';
 import 'change_password_screen.dart';
@@ -113,14 +114,19 @@ class ProfileScreen extends StatelessWidget {
                       trailing: app.sellerOrders.waiting > 0 ? l.waitingOrders(app.sellerOrders.waiting) : null,
                       onTap: () => _openSellerPanel(context),
                     )
-                  else if (role == UserRole.owner)
+                  else if (role == UserRole.owner) ...[
+                    _Row(
+                      icon: Icons.admin_panel_settings_outlined,
+                      title: l.ownerPanel,
+                      accent: true,
+                      onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const OwnerPanelScreen())),
+                    ),
                     _Row(
                       icon: Icons.person_add_alt_1_outlined,
                       title: l.inviteSeller,
-                      accent: true,
                       onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const OwnerInvitesScreen())),
-                    )
-                  else
+                    ),
+                  ] else
                     _Row(icon: Icons.storefront_outlined, title: l.iAmSeller, onTap: () => _showInvite(context)),
                   // Without a server (demo build) the seller panel can still be looked at.
                   if (!app.auth.serverConnected) ...[

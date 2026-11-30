@@ -1160,4 +1160,510 @@ class AppLocalizationsRu extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get ownerOverview => 'Обзор';
+
+  @override
+  String get ownerShops => 'Магазины';
+
+  @override
+  String get ownerReports => 'Жалобы';
+
+  @override
+  String get ownerMore => 'Ещё';
+
+  @override
+  String get statUsers => 'Пользователи';
+
+  @override
+  String statNewToday(int count) {
+    return 'Новых сегодня: $count';
+  }
+
+  @override
+  String statBuyersSellers(int buyers, int sellers) {
+    return 'Покупателей $buyers · торговцев $sellers';
+  }
+
+  @override
+  String get subStatePaid => 'Оплачен';
+
+  @override
+  String get subStateEnding => 'Скоро конец оплаты';
+
+  @override
+  String get subStateGrace => 'Льготные дни';
+
+  @override
+  String get subStateExpired => 'Скрыт: не оплачен';
+
+  @override
+  String get subStateBlocked => 'Заблокирован';
+
+  @override
+  String get subStatePending => 'Ждёт торговца';
+
+  @override
+  String get statOrdersToday => 'Заказов сегодня';
+
+  @override
+  String get statOrdersWeek => 'Заказов за 7 дней';
+
+  @override
+  String get statOrdersMonth => 'Заказов в этом месяце';
+
+  @override
+  String get statRevenueMonth => 'Подписки в этом месяце';
+
+  @override
+  String statRevenueLastMonth(String amount) {
+    return 'В прошлом месяце: $amount';
+  }
+
+  @override
+  String statDeliveredMonth(String amount) {
+    return 'Выдано покупателям в этом месяце на $amount';
+  }
+
+  @override
+  String get ordersByDayTitle => 'Заказы за 14 дней';
+
+  @override
+  String get revenueByMonthTitle => 'Доход от подписок по месяцам';
+
+  @override
+  String reportsWaiting(int count) {
+    return 'Жалобы ждут решения: $count';
+  }
+
+  @override
+  String shopsToPay(int count) {
+    return 'Магазинам пора платить: $count';
+  }
+
+  @override
+  String get shopsToPayHint => 'Скоро конец оплаты или уже льготные дни';
+
+  @override
+  String get noReports => 'Новых жалоб нет';
+
+  @override
+  String get searchShops => 'Магазин, торговец или телефон';
+
+  @override
+  String get shopsEmpty => 'Магазинов не найдено';
+
+  @override
+  String get founderBadge => 'Основатель';
+
+  @override
+  String productsOfLimit(int count, int limit) {
+    return 'Товаров: $count из $limit';
+  }
+
+  @override
+  String get noLimit => 'без лимита';
+
+  @override
+  String perMonth(String price) {
+    return '$price в месяц';
+  }
+
+  @override
+  String get acceptPayment => 'Принять оплату';
+
+  @override
+  String get paymentPlan => 'Тариф';
+
+  @override
+  String get paymentMonths => 'Месяцев';
+
+  @override
+  String get paymentAmount => 'Получено, TMT';
+
+  @override
+  String get paymentCash => 'Наличные';
+
+  @override
+  String get paymentTransfer => 'Перевод';
+
+  @override
+  String paymentNewUntil(String date) {
+    return 'Будет оплачено до $date';
+  }
+
+  @override
+  String get paymentSaved => 'Оплата записана';
+
+  @override
+  String get paymentHistory => 'История оплат';
+
+  @override
+  String get paymentsEmpty => 'Оплат ещё не было';
+
+  @override
+  String get cancelPayment => 'Отменить оплату';
+
+  @override
+  String get cancelPaymentQuestion => 'Отменить эту оплату?';
+
+  @override
+  String get cancelPaymentText => 'Срок оплаты вернётся к прежнему. Так исправляют ошибку в записи.';
+
+  @override
+  String get paymentCancelled => 'Отменена';
+
+  @override
+  String monthsShort(int count) {
+    return '$count мес.';
+  }
+
+  @override
+  String get blockShop => 'Заблокировать магазин';
+
+  @override
+  String get unblockShop => 'Разблокировать магазин';
+
+  @override
+  String get blockShopQuestion => 'Заблокировать магазин?';
+
+  @override
+  String get blockShopText => 'Магазин сразу исчезнет из каталога. Товары и заказы сохранятся, торговец увидит, что магазин заблокирован.';
+
+  @override
+  String get changePlan => 'Сменить тариф без оплаты';
+
+  @override
+  String get founderPrice => 'Цена основателя';
+
+  @override
+  String founderHint(String price, int months, int used, int slots) {
+    return 'Первые торговцы: $price в месяц первые $months мес. Занято мест: $used из $slots';
+  }
+
+  @override
+  String get shopOwner => 'Торговец';
+
+  @override
+  String get openShopPage => 'Открыть страницу магазина';
+
+  @override
+  String get reportsOpen => 'Открытые';
+
+  @override
+  String get reportsClosed => 'Решённые';
+
+  @override
+  String get reportAboutProduct => 'Товар';
+
+  @override
+  String get reportAboutShop => 'Магазин';
+
+  @override
+  String get reportAboutMessage => 'Сообщение в чате';
+
+  @override
+  String get reportAboutChat => 'Переписка';
+
+  @override
+  String get reportAboutUser => 'Пользователь';
+
+  @override
+  String reportFrom(String name) {
+    return 'Пожаловался: $name';
+  }
+
+  @override
+  String reportSame(int count) {
+    return 'Жалоб на это: $count';
+  }
+
+  @override
+  String reportAgainst(String name) {
+    return 'На кого: $name';
+  }
+
+  @override
+  String get reportChatPiece => 'Отрывок переписки';
+
+  @override
+  String get reportChatPrivacy => 'Видно только сообщение из жалобы и 20 вокруг него. Этот просмотр записан в журнал.';
+
+  @override
+  String get sideBuyer => 'Покупатель';
+
+  @override
+  String get sideShop => 'Магазин';
+
+  @override
+  String get decision => 'Решение';
+
+  @override
+  String get actionDismiss => 'Отклонить жалобу';
+
+  @override
+  String get actionHideProduct => 'Скрыть товар';
+
+  @override
+  String get actionBlockUser => 'Заблокировать пользователя';
+
+  @override
+  String get ownerNoteHint => 'Заметка или причина (если скрыть товар — её увидит торговец)';
+
+  @override
+  String get resolutionDismissed => 'Жалоба отклонена';
+
+  @override
+  String get resolutionProductHidden => 'Товар скрыт';
+
+  @override
+  String get resolutionShopBlocked => 'Магазин заблокирован';
+
+  @override
+  String get resolutionUserBlocked => 'Пользователь заблокирован';
+
+  @override
+  String blockUserQuestion(String name) {
+    return 'Заблокировать $name?';
+  }
+
+  @override
+  String get blockUserText => 'Человек сразу выйдет из приложения на всех телефонах и не сможет войти, пока вы не разблокируете.';
+
+  @override
+  String get reportGone => 'Этого уже нет: удалено';
+
+  @override
+  String get hiddenProducts => 'Скрытые товары';
+
+  @override
+  String get hiddenProductsEmpty => 'Скрытых товаров нет';
+
+  @override
+  String get unhideProduct => 'Вернуть в каталог';
+
+  @override
+  String get ownerPlans => 'Тарифы';
+
+  @override
+  String get ownerSettings => 'Настройки площадки';
+
+  @override
+  String get ownerBanners => 'Баннеры на главной';
+
+  @override
+  String get planPrice => 'Цена в месяц, TMT';
+
+  @override
+  String get planLimit => 'Лимит товаров';
+
+  @override
+  String get planUnlimited => 'Без лимита товаров';
+
+  @override
+  String get planPriority => 'Первым в каталоге';
+
+  @override
+  String get planActive => 'Тариф доступен';
+
+  @override
+  String get nameRu => 'Название по-русски';
+
+  @override
+  String get nameTk => 'Название по-туркменски';
+
+  @override
+  String get settingGraceDays => 'Льготные дни после конца оплаты';
+
+  @override
+  String get settingReminderDays => 'Напоминать за столько дней';
+
+  @override
+  String get settingTrialDays => 'Бесплатный пробный период, дней';
+
+  @override
+  String get settingFounderPrice => 'Цена основателя, TMT в месяц';
+
+  @override
+  String get settingFounderMonths => 'Цена основателя действует, месяцев';
+
+  @override
+  String get settingFounderSlots => 'Мест для основателей';
+
+  @override
+  String get settingsHint => 'Новые значения действуют сразу для всех магазинов';
+
+  @override
+  String get addCategory => 'Новая категория';
+
+  @override
+  String get categoryIcon => 'Значок';
+
+  @override
+  String get categoryHiddenLabel => 'Скрыта';
+
+  @override
+  String get categoryHideHint =>
+      'Скрытую категорию не видят покупатели, и её нельзя выбрать для новых товаров. Старые товары остаются в продаже.';
+
+  @override
+  String get deleteCategoryQuestion => 'Удалить категорию?';
+
+  @override
+  String get addBanner => 'Добавить баннер';
+
+  @override
+  String get bannerHint => 'Картинка обрежется по центру до 2:1 — лучше всего 1200×600.';
+
+  @override
+  String get bannerLink => 'Куда ведёт';
+
+  @override
+  String get bannerLinkNone => 'Никуда';
+
+  @override
+  String get bannerLinkShop => 'В магазин';
+
+  @override
+  String get bannerLinkCategory => 'В категорию';
+
+  @override
+  String get bannerTitleField => 'Подпись (необязательно)';
+
+  @override
+  String get bannerLinkBroken => 'Магазин или категория скрыты — покупатели этот баннер не видят';
+
+  @override
+  String get bannerOff => 'Выключен';
+
+  @override
+  String get bannersEmpty => 'Своих баннеров нет — на главной показываются стандартные';
+
+  @override
+  String get deleteBannerQuestion => 'Удалить баннер?';
+
+  @override
+  String get chooseShop => 'Выберите магазин';
+
+  @override
+  String get chooseCategory => 'Выберите категорию';
+
+  @override
+  String get choosePicture => 'Выбрать картинку';
+
+  @override
+  String get moveUp => 'Выше';
+
+  @override
+  String get moveDown => 'Ниже';
+
+  @override
+  String get searchUsers => 'Имя или телефон';
+
+  @override
+  String get usersEmpty => 'Никого не найдено';
+
+  @override
+  String get blockAction => 'Заблокировать';
+
+  @override
+  String get unblockAction => 'Разблокировать';
+
+  @override
+  String get resetPassword => 'Сбросить пароль';
+
+  @override
+  String get tempPasswordTitle => 'Временный пароль';
+
+  @override
+  String get tempPasswordText => 'Скажите его человеку лично. После входа приложение попросит придумать новый пароль.';
+
+  @override
+  String get subGraceTitle => 'Подписка закончилась';
+
+  @override
+  String subGraceText(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Через $count дней магазин скроется из каталога. Оплатите подписку владельцу площадки.',
+      few: 'Через $count дня магазин скроется из каталога. Оплатите подписку владельцу площадки.',
+      one: 'Через $count день магазин скроется из каталога. Оплатите подписку владельцу площадки.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get subExpiredTitle => 'Магазин скрыт из каталога';
+
+  @override
+  String get subExpiredText => 'Покупатели его не видят. Товары и заказы сохранены — оплатите подписку, и магазин вернётся.';
+
+  @override
+  String get subBlockedTitle => 'Магазин заблокирован';
+
+  @override
+  String get subBlockedText => 'Владелец площадки заблокировал магазин. Свяжитесь с ним.';
+
+  @override
+  String get howToPay => 'Оплата — лично владельцу площадки, наличными или переводом. Он отметит её в приложении, и срок продлится сразу.';
+
+  @override
+  String get plansAndPrices => 'Тарифы и цены';
+
+  @override
+  String get limitReached => 'Достигнут лимит тарифа. Чтобы добавить ещё товары, перейдите на тариф выше.';
+
+  @override
+  String get moderatedLabel => 'Скрыт владельцем площадки';
+
+  @override
+  String moderatedReason(String reason) {
+    return 'Причина: $reason';
+  }
+
+  @override
+  String get errPlanLimit => 'Достигнут лимит товаров вашего тарифа';
+
+  @override
+  String get errProductModerated => 'Этот товар скрыл владелец площадки — показать его снова нельзя';
+
+  @override
+  String get errFounderSlotsFull => 'Все места основателей заняты — увеличьте их число в настройках';
+
+  @override
+  String get errPaymentNotLatest => 'Отменить можно только последнюю оплату';
+
+  @override
+  String get errReportClosed => 'Эта жалоба уже решена';
+
+  @override
+  String get errCategoryInUse => 'В категории есть товары или баннер — её можно только скрыть';
+
+  @override
+  String get errCannotChangeOwner => 'Аккаунт владельца меняется только на сервере';
+
+  @override
+  String get errValidation => 'Проверьте введённые данные';
+
+  @override
+  String get paymentNoteField => 'Заметка (необязательно)';
+
+  @override
+  String get showAsList => 'Списком';
+
+  @override
+  String ordersTotal(int count) {
+    return 'Заказов: $count';
+  }
+
+  @override
+  String get showMore => 'Показать ещё';
+
+  @override
+  String get editAction => 'Изменить';
+
+  @override
+  String get done => 'Готово';
 }
