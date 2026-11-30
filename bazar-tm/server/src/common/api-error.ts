@@ -36,7 +36,11 @@ export type ErrorCode =
   | 'own_shop'
   | 'invalid_variant'
   | 'invalid_status_change'
-  | 'too_many_open_orders';
+  | 'too_many_open_orders'
+  | 'chat_unavailable'
+  | 'chat_blocked'
+  | 'invalid_media'
+  | 'link_expired';
 
 export class ApiError extends HttpException {
   constructor(

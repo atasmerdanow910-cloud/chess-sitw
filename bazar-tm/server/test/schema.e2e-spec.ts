@@ -5,14 +5,19 @@ import { migrations } from '../src/db/migrations';
 import {
   auditLog,
   categories,
+  chatMedia,
+  conversations,
+  devices,
   favorites,
   invites,
+  messages,
   orderEvents,
   orderItems,
   orders,
   productMedia,
   products,
   productVariants,
+  reports,
   sessions,
   shops,
   users,
@@ -32,7 +37,26 @@ describe('Database schema (e2e)', () => {
   });
 
   it.each(
-    [users, shops, invites, sessions, auditLog, categories, products, productVariants, productMedia, favorites, orders, orderItems, orderEvents].map((t) => [
+    [
+      users,
+      shops,
+      invites,
+      sessions,
+      auditLog,
+      categories,
+      products,
+      productVariants,
+      productMedia,
+      favorites,
+      orders,
+      orderItems,
+      orderEvents,
+      conversations,
+      chatMedia,
+      messages,
+      reports,
+      devices,
+    ].map((t) => [
       getTableConfig(t as PgTable).name,
       t,
     ]),

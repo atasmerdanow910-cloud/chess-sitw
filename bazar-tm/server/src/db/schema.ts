@@ -9,6 +9,7 @@ export const userRole = pgEnum('user_role', ['owner', 'seller', 'buyer']);
 export const shopStatus = pgEnum('shop_status', ['pending', 'active', 'blocked']);
 export const productStatus = pgEnum('product_status', ['active', 'hidden', 'deleted']);
 export const orderStatus = pgEnum('order_status', ['new', 'confirmed', 'shipping', 'delivered', 'cancelled']);
+export const messageKind = pgEnum('message_kind', ['text', 'photo', 'video', 'voice']);
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 
@@ -222,6 +223,94 @@ export const orderEvents = pgTable('order_events', {
   createdAt: createdAt(),
 });
 
+/** One conversation per buyer and shop. Read/delivered marks are "everything up to message N". */
+export const conversations = pgTable('conversations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  buyerId: uuid('buyer_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  shopId: uuid('shop_id')
+    .notNull()
+    .references(() => shops.id, { onDelete: 'cascade' }),
+  lastSeq: bigint('last_seq', { mode: 'number' }).notNull().default(0),
+  lastMessageAt: timestamp('last_message_at', { withTimezone: true }),
+  buyerDeliveredSeq: bigint('buyer_delivered_seq', { mode: 'number' }).notNull().default(0),
+  buyerReadSeq: bigint('buyer_read_seq', { mode: 'number' }).notNull().default(0),
+  shopDeliveredSeq: bigint('shop_delivered_seq', { mode: 'number' }).notNull().default(0),
+  shopReadSeq: bigint('shop_read_seq', { mode: 'number' }).notNull().default(0),
+  blockedByBuyerAt: timestamp('blocked_by_buyer_at', { withTimezone: true }),
+  blockedByShopAt: timestamp('blocked_by_shop_at', { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+/** A photo, video or voice file of a chat. The row outlives the file (deletedAt) after the keeping period. */
+export const chatMedia = pgTable('chat_media', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  conversationId: uuid('conversation_id')
+    .notNull()
+    .references(() => conversations.id, { onDelete: 'cascade' }),
+  uploaderId: uuid('uploader_id').references(() => users.id, { onDelete: 'set null' }),
+  kind: messageKind('kind').notNull(),
+  path: text('path').notNull(),
+  thumbPath: text('thumb_path'),
+  mime: text('mime').notNull(),
+  bytes: integer('bytes').notNull(),
+  width: integer('width'),
+  height: integer('height'),
+  durationMs: integer('duration_ms'),
+  attached: boolean('attached').notNull().default(false),
+  createdAt: createdAt(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+});
+
+export const messages = pgTable('messages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  conversationId: uuid('conversation_id')
+    .notNull()
+    .references(() => conversations.id, { onDelete: 'cascade' }),
+  seq: bigint('seq', { mode: 'number' }).notNull(),
+  senderId: uuid('sender_id').references(() => users.id, { onDelete: 'set null' }),
+  side: text('side').$type<ChatSide>().notNull(),
+  kind: messageKind('kind').notNull(),
+  text: text('text').notNull().default(''),
+  mediaId: uuid('media_id').references(() => chatMedia.id, { onDelete: 'set null' }),
+  productId: uuid('product_id').references(() => products.id, { onDelete: 'set null' }),
+  orderId: uuid('order_id').references(() => orders.id, { onDelete: 'set null' }),
+  clientId: uuid('client_id'),
+  createdAt: createdAt(),
+});
+
+/** Complaints; the owner works through them on day 7. */
+export const reports = pgTable('reports', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  reporterId: uuid('reporter_id').references(() => users.id, { onDelete: 'set null' }),
+  targetType: text('target_type').notNull(),
+  targetId: uuid('target_id').notNull(),
+  reason: text('reason').notNull(),
+  note: text('note').notNull().default(''),
+  status: text('status').notNull().default('open'),
+  createdAt: createdAt(),
+  resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  resolvedBy: uuid('resolved_by').references(() => users.id, { onDelete: 'set null' }),
+});
+
+/** A signed-in phone: its push token and the hash of its background-check key. One per session. */
+export const devices = pgTable('devices', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  sessionId: uuid('session_id')
+    .notNull()
+    .unique()
+    .references(() => sessions.id, { onDelete: 'cascade' }),
+  platform: text('platform').notNull(),
+  pushToken: text('push_token').unique(),
+  pollHash: text('poll_hash').notNull(),
+  createdAt: createdAt(),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const schema = {
   userRole,
   shopStatus,
@@ -240,6 +329,12 @@ export const schema = {
   orders,
   orderItems,
   orderEvents,
+  messageKind,
+  conversations,
+  chatMedia,
+  messages,
+  reports,
+  devices,
 };
 
 export type UserRow = typeof users.$inferSelect;
@@ -252,3 +347,9 @@ export type ProductMediaRow = typeof productMedia.$inferSelect;
 export type CategoryRow = typeof categories.$inferSelect;
 export type OrderRow = typeof orders.$inferSelect;
 export type OrderStatus = OrderRow['status'];
+/** Which side of a conversation: the buyer or the shop (its seller). */
+export type ChatSide = 'buyer' | 'shop';
+export type ConversationRow = typeof conversations.$inferSelect;
+export type MessageRow = typeof messages.$inferSelect;
+export type ChatMediaRow = typeof chatMedia.$inferSelect;
+export type MessageKind = MessageRow['kind'];

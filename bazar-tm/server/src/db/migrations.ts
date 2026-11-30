@@ -273,4 +273,102 @@ CREATE TABLE order_events (
 CREATE INDEX order_events_by_order ON order_events (order_id, id);
 `,
   },
+  {
+    id: '0005_chat',
+    sql: `
+CREATE TYPE message_kind AS ENUM ('text', 'photo', 'video', 'voice');
+
+-- One conversation per buyer and shop. Cards of a product or an order travel on the messages.
+CREATE TABLE conversations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  buyer_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  shop_id uuid NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  -- Messages are numbered 1, 2, 3 … in the order the server accepted them.
+  last_seq bigint NOT NULL DEFAULT 0,
+  last_message_at timestamptz,
+  -- "Everything up to message N reached / was read by this side": one number, not a row per message.
+  buyer_delivered_seq bigint NOT NULL DEFAULT 0,
+  buyer_read_seq bigint NOT NULL DEFAULT 0,
+  shop_delivered_seq bigint NOT NULL DEFAULT 0,
+  shop_read_seq bigint NOT NULL DEFAULT 0,
+  -- While either side has blocked the other, nobody writes in this conversation.
+  blocked_by_buyer_at timestamptz,
+  blocked_by_shop_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (buyer_id, shop_id)
+);
+CREATE INDEX conversations_by_buyer ON conversations (buyer_id, last_message_at DESC) WHERE last_seq > 0;
+CREATE INDEX conversations_by_shop ON conversations (shop_id, last_message_at DESC) WHERE last_seq > 0;
+
+-- Photos, videos and voice messages of chats. Files live outside the public media folder and are
+-- given out only by temporary signed links. After the keeping period the file is deleted and the
+-- row stays, so the conversation can say "file deleted".
+CREATE TABLE chat_media (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  conversation_id uuid NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  uploader_id uuid REFERENCES users(id) ON DELETE SET NULL,
+  kind message_kind NOT NULL CHECK (kind <> 'text'),
+  path text NOT NULL,
+  thumb_path text,
+  mime text NOT NULL,
+  bytes integer NOT NULL CHECK (bytes > 0),
+  width integer,
+  height integer,
+  duration_ms integer CHECK (duration_ms >= 0),
+  attached boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  deleted_at timestamptz
+);
+CREATE INDEX chat_media_alive ON chat_media (created_at) WHERE deleted_at IS NULL;
+
+CREATE TABLE messages (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  conversation_id uuid NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  seq bigint NOT NULL,
+  sender_id uuid REFERENCES users(id) ON DELETE SET NULL,
+  side text NOT NULL CHECK (side IN ('buyer', 'shop')),
+  kind message_kind NOT NULL,
+  text text NOT NULL DEFAULT '' CHECK (char_length(text) <= 2000),
+  media_id uuid REFERENCES chat_media(id) ON DELETE SET NULL,
+  product_id uuid REFERENCES products(id) ON DELETE SET NULL,
+  order_id uuid REFERENCES orders(id) ON DELETE SET NULL,
+  -- The app's own id of the message: a repeat after a dropped connection is the same message.
+  client_id uuid,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (conversation_id, seq)
+);
+CREATE UNIQUE INDEX messages_client_id ON messages (sender_id, client_id) WHERE client_id IS NOT NULL;
+
+-- Complaints about a conversation, a message, a shop, a product or a user. The owner handles them (day 7).
+CREATE TABLE reports (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  reporter_id uuid REFERENCES users(id) ON DELETE SET NULL,
+  target_type text NOT NULL CHECK (target_type IN ('conversation', 'message', 'shop', 'product', 'user')),
+  target_id uuid NOT NULL,
+  reason text NOT NULL CHECK (reason IN ('fraud', 'prohibited', 'wrong_info', 'spam', 'rude', 'other')),
+  note text NOT NULL DEFAULT '' CHECK (char_length(note) <= 500),
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved', 'dismissed')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  resolved_at timestamptz,
+  resolved_by uuid REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX reports_open ON reports (created_at) WHERE status = 'open';
+-- One open complaint per person and target: pressing the button again does not pile up rows.
+CREATE UNIQUE INDEX reports_once ON reports (reporter_id, target_type, target_id) WHERE status = 'open';
+
+-- A phone signed in to an account (one row per session): where to send push notifications, and a
+-- separate key that only lets the phone ask "is there anything new?" in the background.
+CREATE TABLE devices (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  session_id uuid NOT NULL UNIQUE REFERENCES sessions(id) ON DELETE CASCADE,
+  platform text NOT NULL CHECK (platform IN ('android', 'ios', 'web')),
+  push_token text UNIQUE CHECK (char_length(push_token) <= 4096),
+  poll_hash text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  last_seen_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX devices_by_user ON devices (user_id);
+`,
+  },
 ];

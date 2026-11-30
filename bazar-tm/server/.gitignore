@@ -1,2 +1,3 @@
-# Photos saved while developing (not the code in src/media)
+# Photos and chat files saved while developing (not the code in src/media)
 /media/
+/chat-media/

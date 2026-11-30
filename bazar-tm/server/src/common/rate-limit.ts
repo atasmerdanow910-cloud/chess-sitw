@@ -100,8 +100,11 @@ export interface RateLimitRule {
 const RATE_LIMIT_KEY = 'bazar:rate-limit';
 const GLOBAL_WINDOW_MS = 60_000;
 
-/** Limits requests per client IP (and per user when signed in). Mobile networks share IPs, so limits are generous. */
-export const RateLimit = (rule: RateLimitRule) => SetMetadata(RATE_LIMIT_KEY, rule);
+/**
+ * Limits requests per client IP (and per user when signed in). Mobile networks share IPs, so limits
+ * are generous. Several rules make a short burst limit and a longer daily one.
+ */
+export const RateLimit = (...rules: RateLimitRule[]) => SetMetadata(RATE_LIMIT_KEY, rules);
 
 /** Requests from the server itself (nginx and systemd health probes) never count against limits. */
 function isLoopback(ip: string | undefined): boolean {
@@ -132,8 +135,8 @@ export class RateLimitGuard implements CanActivate {
       if (count > this.config.rateLimit.globalPerMinute) this.tooMany(GLOBAL_WINDOW_MS);
     }
 
-    const rule = this.reflector.getAllAndOverride<RateLimitRule | undefined>(RATE_LIMIT_KEY, [context.getHandler(), context.getClass()]);
-    if (rule) {
+    const rules = this.reflector.getAllAndOverride<RateLimitRule[] | undefined>(RATE_LIMIT_KEY, [context.getHandler(), context.getClass()]) ?? [];
+    for (const rule of rules) {
       const count = await this.store.hit(`${rule.name}:${who}`, rule.windowMs);
       if (count > rule.limit) this.tooMany(rule.windowMs);
     }

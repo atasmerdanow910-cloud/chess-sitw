@@ -7,6 +7,8 @@ import { DB, Db } from '../db/db.module';
 import { orderEvents, orderItems, OrderRow, orders, OrderStatus, productMedia, products, productVariants, shops } from '../db/schema';
 import { MediaService } from '../media/media.service';
 import { ProductsService } from '../products/products.service';
+import { pushTexts, PushService } from '../push/push.service';
+import { RealtimeService } from '../realtime/realtime.service';
 import { ChangeOrderStatusDto, OrdersPageQuery, PlaceOrderDto, SellerOrdersQuery } from './orders.dto';
 
 /** Orders a buyer may have waiting for the shop at once: enough for real shopping, too few to tie up a shop's stock. */
@@ -107,6 +109,8 @@ export class OrdersService {
     @Inject(DB) private readonly db: Db,
     private readonly products: ProductsService,
     private readonly media: MediaService,
+    private readonly realtime: RealtimeService,
+    private readonly push: PushService,
   ) {}
 
   async place(buyerId: string, dto: PlaceOrderDto, clientKey?: string): Promise<{ order: OrderView; created: boolean }> {
@@ -128,7 +132,9 @@ export class OrdersService {
 
     try {
       const id = await this.db.transaction((tx) => this.insert(tx, buyerId, dto, phone, clientKey));
-      return { order: await this.view(await this.row(id), 'buyer'), created: true };
+      const row = await this.row(id);
+      this.announce(row, 'placed');
+      return { order: await this.view(row, 'buyer'), created: true };
     } catch (error) {
       // The very same request arrived twice at once (a repeat after a dropped connection): both get one order.
       if (clientKey && isUniqueViolation(error)) {
@@ -248,7 +254,9 @@ export class OrdersService {
       if (order.status !== 'new') throw invalidChange();
       await this.cancel(tx, order.id, 'buyer', reason?.trim() || null);
     });
-    return this.buyerOrder(buyerId, id);
+    const view = await this.buyerOrder(buyerId, id);
+    this.announce(await this.row(id), 'cancelled-by-buyer');
+    return view;
   }
 
   async sellerOrders(sellerId: string, q: SellerOrdersQuery): Promise<OrdersPage> {
@@ -290,7 +298,32 @@ export class OrdersService {
       await tx.update(orders).set({ status: dto.status, updatedAt: new Date() }).where(eq(orders.id, order.id));
       await tx.insert(orderEvents).values({ orderId: order.id, status: dto.status, actor: 'seller' });
     });
-    return this.sellerOrder(sellerId, id);
+    const view = await this.sellerOrder(sellerId, id);
+    this.announce(await this.row(id), 'moved-by-shop');
+    return view;
+  }
+
+  /**
+   * Tells the other side at once: the shop's open apps get the new count of waiting orders, the
+   * buyer's open apps the new status; a phone with the app closed gets a push (no names, no items).
+   */
+  private announce(order: OrderRow, what: 'placed' | 'cancelled-by-buyer' | 'moved-by-shop'): void {
+    void (async () => {
+      const [shop] = await this.db.select({ ownerUserId: shops.ownerUserId }).from(shops).where(eq(shops.id, order.shopId)).limit(1);
+      const owner = shop?.ownerUserId ?? null;
+      const [{ waiting }] = await this.db
+        .select({ waiting: count() })
+        .from(orders)
+        .where(and(eq(orders.shopId, order.shopId), eq(orders.status, 'new')));
+      const event = { t: 'order', id: order.id, number: order.number, status: order.status } as const;
+      this.realtime.send(owner, { t: 'orders', waiting });
+      this.realtime.send(owner, event);
+      this.realtime.send(order.buyerId, event);
+      const data = { type: 'order', orderId: order.id };
+      if (what === 'placed') this.push.notify(owner, (lang) => pushTexts.newOrder(lang, order.number), data, `order-${order.id}`);
+      if (what === 'cancelled-by-buyer') this.push.notify(owner, (lang) => pushTexts.cancelledByBuyer(lang, order.number), data, `order-${order.id}`);
+      if (what === 'moved-by-shop') this.push.notify(order.buyerId, (lang) => pushTexts.orderStatus(lang, order.number, order.status), data, `order-${order.id}`);
+    })().catch(() => undefined);
   }
 
   private async cancel(tx: Tx, orderId: string, by: Viewer, reason: string | null): Promise<void> {

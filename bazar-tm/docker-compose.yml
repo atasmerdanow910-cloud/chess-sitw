@@ -44,6 +44,8 @@ services:
         condition: service_healthy
     volumes:
       - media:/var/lib/bazar-tm/media
+      # Chat files: private, given out only by temporary signed links (never served as static files).
+      - chat-media:/var/lib/bazar-tm/chat-media
     ports:
       - "127.0.0.1:3000:3000"
 
@@ -51,3 +53,4 @@ volumes:
   pgdata:
   redisdata:
   media:
+  chat-media:

@@ -13,7 +13,11 @@
 # SystemMarket на DOMAIN выключается (после вашего «ДА»); его данные сохраняются в архив.
 #
 # Повторный запуск безопасен: обновит сервер и приложение; база, фото, пароли и ключи сохраняются.
+#
+# Push-уведомления (Firebase): bash bazar-install.sh firebase — спросит два файла из консоли
+# Firebase и обновит сервер. Как получить файлы — bazar-tm/docs/PUSH.md.
 set -euo pipefail
+MODE="${1:-}"
 
 DOMAIN="${DOMAIN:-sstymmarket.click}"
 REPO="${REPO:-atasmerdanow910-cloud/chess-sitw}"
@@ -24,7 +28,10 @@ APP=/opt/bazar-tm
 DATA=/var/lib/bazar-tm
 PUBLIC=$DATA/public
 MEDIA=$DATA/media
+# Файлы чатов (фото, видео, голосовые): nginx их не раздаёт, только сервер по временным ссылкам
+CHAT_MEDIA=$DATA/chat-media
 ETC=/etc/bazar-tm
+FCM_KEY=$ETC/firebase-key.json
 ENVF=$ETC/env
 SITE=/etc/nginx/sites-available/bazar-tm
 BACKUPS=/root/backups
@@ -33,6 +40,7 @@ say()  { printf '\n\033[1;36m▶ %s\033[0m\n' "$*"; }
 ok()   { printf '\033[1;32m✔ %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m! %s\033[0m\n' "$*"; }
 fail() { printf '\033[1;31m✘ %s\033[0m\n' "$*" >&2; exit 1; }
+case "$MODE" in ""|firebase) ;; *) fail "Неизвестный режим: $MODE (можно: firebase)" ;; esac
 
 [ "$(id -u)" -eq 0 ] || fail "Запустите от root"
 [ "$(uname -m)" = "x86_64" ] || fail "Нужен сервер x86_64 (сейчас $(uname -m))"
@@ -128,9 +136,10 @@ ok "База bazar готова"
 # ── 4. Пользователь, папки, настройки ─────────────────────────────────────────
 say "4/8 Папки и настройки"
 id -u bazar >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin bazar
-mkdir -p "$APP/releases" "$MEDIA" "$PUBLIC"
-chown bazar:bazar "$MEDIA"
+mkdir -p "$APP/releases" "$MEDIA" "$PUBLIC" "$CHAT_MEDIA"
+chown bazar:bazar "$MEDIA" "$CHAT_MEDIA"
 chmod 755 "$DATA" "$MEDIA" "$PUBLIC"
+chmod 700 "$CHAT_MEDIA"
 if [ ! -f "$ENVF" ]; then
   umask 077
   cat > "$ENVF" <<EOF
@@ -151,6 +160,49 @@ else
   ok "Настройки сохранены с прошлой установки"
 fi
 chmod 600 "$ENVF"
+# setenv KEY VALUE — заменить или добавить строку настроек; setdefault — только если её ещё нет
+setenv() { if grep -q "^$1=" "$ENVF"; then sed -i "s#^$1=.*#$1=$2#" "$ENVF"; else printf '%s=%s\n' "$1" "$2" >> "$ENVF"; fi; }
+setdefault() { grep -q "^$1=" "$ENVF" || printf '%s=%s\n' "$1" "$2" >> "$ENVF"; }
+setenv CHAT_MEDIA_DIR "$CHAT_MEDIA"
+# Одновременных соединений чата: на сервере с 512 МБ памяти хватит 500
+setdefault WS_MAX_CONNECTIONS 500
+
+if [ "$MODE" = "firebase" ]; then
+  say "Push-уведомления: подключаю Firebase"
+  echo "Нужны два файла из консоли Firebase (как их получить — bazar-tm/docs/PUSH.md):"
+  echo "  1) google-services.json — настройки приложения (не секрет);"
+  echo "  2) ключ сервисного аккаунта (…firebase-adminsdk….json) — СЕКРЕТ, никому не пересылайте."
+  paste_json() {
+    echo "Откройте файл, скопируйте всё содержимое и вставьте сюда. Затем нажмите Enter и Ctrl+D:"
+    cat > "$1" </dev/tty
+  }
+  GS="$(mktemp)"; KEYTMP="$(mktemp)"; chmod 600 "$GS" "$KEYTMP"
+  echo; echo "Файл 1 из 2: google-services.json"; paste_json "$GS"
+  VALUES="$(node -e '
+    const j = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+    const c = (j.client || []).find((x) => x.client_info?.android_client_info?.package_name === "click.sstymmarket.bazar_tm");
+    if (!c) { console.error("В файле нет Android-приложения click.sstymmarket.bazar_tm"); process.exit(1); }
+    const v = {
+      FIREBASE_API_KEY: c.api_key?.[0]?.current_key,
+      FIREBASE_APP_ID: c.client_info?.mobilesdk_app_id,
+      FIREBASE_SENDER_ID: j.project_info?.project_number,
+      FIREBASE_PROJECT_ID: j.project_info?.project_id,
+    };
+    if (Object.values(v).some((x) => !x)) { console.error("Файл неполный"); process.exit(1); }
+    for (const [k, x] of Object.entries(v)) console.log(k + "=" + x);
+  ' "$GS")" || { rm -f "$GS" "$KEYTMP"; fail "Это не файл google-services.json приложения Bazar TM"; }
+  PROJECT="$(printf '%s\n' "$VALUES" | sed -n 's/^FIREBASE_PROJECT_ID=//p')"
+  echo; echo "Файл 2 из 2: ключ сервисного аккаунта"; paste_json "$KEYTMP"
+  node -e '
+    const j = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+    if (j.type !== "service_account" || !j.private_key || !j.client_email) { console.error("Это не ключ сервисного аккаунта"); process.exit(1); }
+    if (j.project_id !== process.argv[2]) { console.error("Ключ от другого проекта Firebase: " + j.project_id); process.exit(1); }
+  ' "$KEYTMP" "$PROJECT" || { rm -f "$GS" "$KEYTMP"; fail "Ключ не подходит, ничего не изменено"; }
+  install -m 600 -o root -g root "$KEYTMP" "$FCM_KEY"
+  while IFS='=' read -r k v; do [ -n "$k" ] && setenv "$k" "$v"; done <<< "$VALUES"
+  rm -f "$GS" "$KEYTMP"
+  ok "Firebase подключён (проект $PROJECT). Ключ: $FCM_KEY (только для root)"
+fi
 
 # ── 5. Сервер Bazar TM ────────────────────────────────────────────────────────
 say "5/8 Скачиваю сервер и приложение"
@@ -171,6 +223,19 @@ for apk in bazar-tm.apk bazar-tm-arm64.apk; do
 done
 ok "Версия сервера: $(basename "$REL")"
 
+# Ключ Firebase отдаётся программе через systemd (LoadCredential): файл остаётся только у root.
+PUSH_UNIT=""
+if [ -f "$FCM_KEY" ]; then
+  if [ "$(systemctl --version | awk 'NR==1{print $2}')" -ge 248 ] 2>/dev/null; then
+    PUSH_UNIT="LoadCredential=firebase-key:$FCM_KEY
+Environment=FCM_KEY_FILE=%d/firebase-key"
+  else
+    install -d -m 700 -o bazar -g bazar "$DATA/secrets"
+    install -m 600 -o bazar -g bazar "$FCM_KEY" "$DATA/secrets/firebase-key.json"
+    PUSH_UNIT="Environment=FCM_KEY_FILE=$DATA/secrets/firebase-key.json"
+  fi
+fi
+
 cat > /etc/systemd/system/bazar-tm.service <<EOF
 [Unit]
 Description=Bazar TM API
@@ -182,10 +247,11 @@ User=bazar
 Group=bazar
 WorkingDirectory=$APP/current
 EnvironmentFile=$ENVF
+$PUSH_UNIT
 ExecStart=/usr/bin/node --max-old-space-size=160 dist/main.js
 Restart=always
 RestartSec=3
-# Защита: программа видит только свою папку с фото, не может стать root и менять систему
+# Защита: программа пишет только в свои папки с фото и файлами чатов, не может стать root и менять систему
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
@@ -196,7 +262,7 @@ ProtectKernelModules=true
 ProtectControlGroups=true
 RestrictSUIDSGID=true
 LockPersonality=true
-ReadWritePaths=$MEDIA
+ReadWritePaths=$MEDIA $CHAT_MEDIA
 MemoryMax=320M
 TasksMax=64
 
@@ -279,6 +345,32 @@ server {
     root $PUBLIC;
     index index.html;
 
+    # Чат в реальном времени (WebSocket): соединение живёт долго, сервер проверяет его каждые 30 секунд
+    location = /api/v1/ws {
+        limit_req zone=bazar_api burst=20 nodelay;
+        proxy_pass http://127.0.0.1:$PORT;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_read_timeout 90s;
+        proxy_send_timeout 90s;
+    }
+    # Видео и голосовые в чат: до 30 МБ; на медленной сети загрузка идёт долго
+    location ~ ^/api/v1/chats/[0-9a-f-]+/media\$ {
+        client_max_body_size 31m;
+        client_body_timeout 120s;
+        limit_req zone=bazar_api burst=100 nodelay;
+        proxy_pass http://127.0.0.1:$PORT;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_read_timeout 120s;
+        proxy_send_timeout 120s;
+    }
     location /api/v1/ {
         # Burst absorbs normal bursts (opening the app loads several things at once); a sustained
         # flood is slowed to 20 req/s per address (many phones can share one operator address).
@@ -335,6 +427,10 @@ check "$DOMAIN" "/" 200
 check "$DOMAIN" "/api/v1/health/ready" 200
 check "$DOMAIN" "/bazar-tm.apk" 200
 [ -f /etc/nginx/snippets/systemmarket-vpn-admin.conf ] && check "$DOMAIN" "/admin" 200
+WS_CODE="$(curl -sk -o /dev/null -w '%{http_code}' --max-time 3 --http1.1 --resolve "$DOMAIN:443:127.0.0.1" \
+  -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: QmF6YXJUTVdzQ2hlY2sxMg==' \
+  "https://$DOMAIN/api/v1/ws" || true)"
+if [ "$WS_CODE" = "101" ]; then ok "Чат в реальном времени (WebSocket) — работает"; else warn "WebSocket ответил $WS_CODE (ожидался 101)"; fi
 
 # ── 8. Аккаунт владельца ──────────────────────────────────────────────────────
 say "8/8 Аккаунт владельца площадки"
@@ -351,6 +447,11 @@ printf '\n\033[1;32m════════════════════
 printf '  Сайт и приложение:  \033[1mhttps://%s/\033[0m\n' "$DOMAIN"
 printf '  APK для Android:    \033[1mhttps://%s/bazar-tm.apk\033[0m\n' "$DOMAIN"
 printf '  Сервер (API):       https://%s/api/v1/health\n' "$DOMAIN"
+if [ -f "$FCM_KEY" ]; then
+  printf '  Push-уведомления:   включены (Firebase)\n'
+else
+  printf '  Push-уведомления:   выключены — включить: bash bazar-install.sh firebase (см. docs/PUSH.md)\n'
+fi
 printf '\033[1;32m════════════════════════════════════════════════\033[0m\n'
 echo "Обновить: снова запустите  bash bazar-install.sh"
 echo "Логи:     journalctl -u bazar-tm -f"

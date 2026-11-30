@@ -26,6 +26,25 @@ export interface AppConfig {
     /** Public path of the photos, e.g. /bazar-media/products/<shop>/<file>.webp */
     urlPrefix: string;
   };
+  chat: {
+    /** Photos, videos and voice messages of chats: NOT served by nginx, only through signed links. */
+    mediaDir: string;
+    /** Chat files are deleted after this many days (owner's decision: one year). Text stays. */
+    mediaDays: number;
+    /** How long a signed link to a chat file works. */
+    linkTtlSeconds: number;
+    /** Open WebSocket connections at most (each takes some memory on a small server). */
+    maxSockets: number;
+  };
+  push: {
+    /** Firebase service-account key file (JSON). Push notifications are off without it. */
+    fcmKeyFile: string | null;
+    /**
+     * The app's public Firebase settings (from google-services.json). The app asks the server for
+     * them, so one APK works with whatever Firebase project the owner sets up on the server.
+     */
+    firebaseClient: FirebaseClientConfig | null;
+  };
   auth: {
     /** HMAC key for access tokens, at least 32 characters. */
     jwtSecret: string;
@@ -36,7 +55,14 @@ export interface AppConfig {
   };
 }
 
-export const APP_VERSION = '0.5.0';
+export const APP_VERSION = '0.6.0';
+
+export interface FirebaseClientConfig {
+  apiKey: string;
+  appId: string;
+  senderId: string;
+  projectId: string;
+}
 
 export class ConfigError extends Error {}
 
@@ -107,6 +133,18 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
   const mediaDir = env.MEDIA_DIR?.trim() || (production ? '/var/lib/bazar-tm/media' : resolve('media'));
   if (!mediaDir.startsWith('/')) throw new ConfigError('MEDIA_DIR must be an absolute path');
 
+  // Chat files are private: a folder of their own, never inside the public photo folder.
+  const chatMediaDir = env.CHAT_MEDIA_DIR?.trim() || (production ? '/var/lib/bazar-tm/chat-media' : resolve('chat-media'));
+  if (!chatMediaDir.startsWith('/')) throw new ConfigError('CHAT_MEDIA_DIR must be an absolute path');
+  const inside = (a: string, b: string) => a === b || a.startsWith(b.endsWith('/') ? b : `${b}/`);
+  if (inside(chatMediaDir, mediaDir) || inside(mediaDir, chatMediaDir)) {
+    throw new ConfigError('CHAT_MEDIA_DIR must not be inside MEDIA_DIR (that folder is public)');
+  }
+
+  const fcmKeyFile = env.FCM_KEY_FILE?.trim() || null;
+  if (fcmKeyFile && !fcmKeyFile.startsWith('/')) throw new ConfigError('FCM_KEY_FILE must be an absolute path');
+  const firebaseClient = firebaseClientFrom(env);
+
   return {
     nodeEnv,
     // Bind to localhost by default: in production nginx is the only way in.
@@ -118,6 +156,13 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     redisUrl,
     rateLimit: { globalPerMinute },
     media: { dir: mediaDir, serve: env.SERVE_MEDIA !== 'false', urlPrefix: '/bazar-media' },
+    chat: {
+      mediaDir: chatMediaDir,
+      mediaDays: intFrom(env, 'CHAT_MEDIA_DAYS', 365, 7, 3650),
+      linkTtlSeconds: intFrom(env, 'CHAT_LINK_TTL_SECONDS', 12 * 3600, 60, 7 * 24 * 3600),
+      maxSockets: intFrom(env, 'WS_MAX_CONNECTIONS', 2000, 10, 100_000),
+    },
+    push: { fcmKeyFile, firebaseClient },
     auth: {
       jwtSecret,
       accessTtlSeconds: intFrom(env, 'ACCESS_TOKEN_TTL_SECONDS', 900, 60, 3600),
@@ -125,4 +170,22 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
       googleClientIds,
     },
   };
+}
+
+/** All four FIREBASE_* values or none of them (push in the app stays off then). */
+function firebaseClientFrom(env: NodeJS.ProcessEnv): FirebaseClientConfig | null {
+  const value = {
+    apiKey: env.FIREBASE_API_KEY?.trim() ?? '',
+    appId: env.FIREBASE_APP_ID?.trim() ?? '',
+    senderId: env.FIREBASE_SENDER_ID?.trim() ?? '',
+    projectId: env.FIREBASE_PROJECT_ID?.trim() ?? '',
+  };
+  const given = Object.values(value).filter(Boolean).length;
+  if (given === 0) return null;
+  if (given < 4) throw new ConfigError('Set all of FIREBASE_API_KEY, FIREBASE_APP_ID, FIREBASE_SENDER_ID and FIREBASE_PROJECT_ID, or none');
+  if (!/^[\w-]{20,80}$/.test(value.apiKey)) throw new ConfigError('FIREBASE_API_KEY looks wrong');
+  if (!/^\d+:\d+:android:[0-9a-f]+$/.test(value.appId)) throw new ConfigError('FIREBASE_APP_ID must look like 1:1234567890:android:abc123');
+  if (!/^\d{5,20}$/.test(value.senderId)) throw new ConfigError('FIREBASE_SENDER_ID must be the project number');
+  if (!/^[a-z0-9-]{4,40}$/.test(value.projectId)) throw new ConfigError('FIREBASE_PROJECT_ID looks wrong');
+  return value;
 }

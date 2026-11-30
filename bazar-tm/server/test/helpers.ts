@@ -12,6 +12,7 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { JoseGoogleVerifier } from '../src/auth/google-verifier';
 import { MemoryRateLimitStore } from '../src/common/rate-limit';
+import { PushSender } from '../src/push/push.service';
 import { AppConfig, loadConfig } from '../src/config/env';
 import { runMigrations } from '../src/db/migrate';
 import { Migration } from '../src/db/migrations';
@@ -90,13 +91,15 @@ export interface TestContext {
   close(): Promise<void>;
 }
 
-export async function createTestApp(env: Record<string, string> = {}): Promise<TestContext> {
+export async function createTestApp(env: Record<string, string> = {}, options: { pushSender?: PushSender } = {}): Promise<TestContext> {
   const db = await createTestDatabase();
   const google = await FakeGoogle.create();
-  // Photos of each test run go to a temporary folder that is deleted afterwards.
+  // Photos and chat files of each test run go to temporary folders that are deleted afterwards.
   const mediaDir = await mkdtemp(join(tmpdir(), 'bazar-media-'));
+  const chatMediaDir = await mkdtemp(join(tmpdir(), 'bazar-chat-'));
   const config = loadConfig({
     MEDIA_DIR: mediaDir,
+    CHAT_MEDIA_DIR: chatMediaDir,
     NODE_ENV: 'test',
     DATABASE_URL: db.url,
     // A fresh random signing key per run: no test secret is stored in git.
@@ -106,7 +109,13 @@ export async function createTestApp(env: Record<string, string> = {}): Promise<T
     ...env,
   });
   const moduleRef = await Test.createTestingModule({
-    imports: [AppModule.forRoot(config, { googleVerifier: google.verifier(config.auth.googleClientIds), rateLimitStore: new MemoryRateLimitStore() })],
+    imports: [
+      AppModule.forRoot(config, {
+        googleVerifier: google.verifier(config.auth.googleClientIds),
+        rateLimitStore: new MemoryRateLimitStore(),
+        pushSender: options.pushSender,
+      }),
+    ],
   }).compile();
   const app = moduleRef.createNestApplication({ logger: false });
   configureApp(app, config);
@@ -121,6 +130,7 @@ export async function createTestApp(env: Record<string, string> = {}): Promise<T
       await app.close();
       await db.drop();
       await rm(mediaDir, { recursive: true, force: true });
+      await rm(chatMediaDir, { recursive: true, force: true });
     },
   };
 }

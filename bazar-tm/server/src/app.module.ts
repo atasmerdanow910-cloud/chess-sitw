@@ -8,6 +8,9 @@ import { AuthService } from './auth/auth.service';
 import { GOOGLE_VERIFIER, GoogleVerifier, JoseGoogleVerifier } from './auth/google-verifier';
 import { AuthGuard, RolesGuard } from './auth/guards';
 import { CatalogController } from './catalog/catalog.controller';
+import { ChatMediaController, ChatsController, ReportsController, SellerChatsController } from './chat/chat.controller';
+import { ChatMediaService } from './chat/chat-media.service';
+import { ChatService } from './chat/chat.service';
 import { CatalogService } from './catalog/catalog.service';
 import { PasswordService } from './auth/password.service';
 import { TokensService } from './auth/tokens.service';
@@ -25,6 +28,9 @@ import { OrdersService } from './orders/orders.service';
 import { SellerController } from './seller/seller.controller';
 import { MediaService } from './media/media.service';
 import { CategoriesController } from './products/categories.controller';
+import { AppConfigController, DevicesController, DevicesService } from './push/devices';
+import { createPushSender, PUSH_SENDER, PushSender, PushService } from './push/push.service';
+import { RealtimeService } from './realtime/realtime.service';
 import { ProductsService } from './products/products.service';
 import { MeController } from './users/me.controller';
 import { UsersService } from './users/users.service';
@@ -33,6 +39,8 @@ export interface AppModuleOptions {
   /** Tests replace Google's key server with local keys. */
   googleVerifier?: GoogleVerifier;
   rateLimitStore?: RateLimitStore;
+  /** Tests catch push notifications instead of sending them to Google. */
+  pushSender?: PushSender;
 }
 
 @Global()
@@ -54,6 +62,10 @@ export class AppModule {
       useFactory: (): RateLimitStore =>
         options.rateLimitStore ??
         (config.redisUrl ? new RedisRateLimitStore(new Redis(config.redisUrl, { maxRetriesPerRequest: 2 })) : new MemoryRateLimitStore()),
+    };
+    const pushSender: Provider = {
+      provide: PUSH_SENDER,
+      useFactory: (): PushSender => options.pushSender ?? createPushSender(config),
     };
     const googleVerifier: Provider = {
       provide: GOOGLE_VERIFIER,
@@ -82,6 +94,12 @@ export class AppModule {
         FavoritesController,
         OrdersController,
         SellerOrdersController,
+        ChatsController,
+        SellerChatsController,
+        ChatMediaController,
+        ReportsController,
+        DevicesController,
+        AppConfigController,
       ],
       providers: [
         googleVerifier,
@@ -95,6 +113,12 @@ export class AppModule {
         CatalogService,
         FavoritesService,
         OrdersService,
+        pushSender,
+        RealtimeService,
+        PushService,
+        ChatMediaService,
+        ChatService,
+        DevicesService,
         // Order matters: who is it → may this role do it → not too often.
         { provide: APP_GUARD, useClass: AuthGuard },
         { provide: APP_GUARD, useClass: RolesGuard },
