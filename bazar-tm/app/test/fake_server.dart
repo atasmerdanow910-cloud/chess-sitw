@@ -265,6 +265,14 @@ class FakeServer {
       return http.Response('', 204);
     }
     if (path == '/config/push' && r.method == 'GET') return _json(200, {'firebase': firebase});
+    if (path == '/devices/poll' && r.method == 'GET') {
+      final key = r.headers['Authorization']?.replaceFirst('Device ', '') ?? '';
+      final phone = devices.keys.where((p) => key == 'dev-$p.${'k' * 43}').firstOrNull;
+      if (phone == null) return _error(401, 'unauthorized');
+      final unread = chats.values.where((c) => _inChat(c, phone) && (threadView(c, phone)['unread'] as int) > 0).length;
+      final waiting = orders.where((o) => o['seller'] == phone && o['status'] == 'new').length;
+      return _json(200, {'chats': unread, 'orders': waiting});
+    }
     if (path == '/devices/current') {
       if (me == null) return _error(401, 'unauthorized');
       if (r.method == 'DELETE') {

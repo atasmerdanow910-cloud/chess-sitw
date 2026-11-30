@@ -319,10 +319,14 @@ export class OrdersService {
       this.realtime.send(owner, { t: 'orders', waiting });
       this.realtime.send(owner, event);
       this.realtime.send(order.buyerId, event);
-      const data = { type: 'order', orderId: order.id };
-      if (what === 'placed') this.push.notify(owner, (lang) => pushTexts.newOrder(lang, order.number), data, `order-${order.id}`);
-      if (what === 'cancelled-by-buyer') this.push.notify(owner, (lang) => pushTexts.cancelledByBuyer(lang, order.number), data, `order-${order.id}`);
-      if (what === 'moved-by-shop') this.push.notify(order.buyerId, (lang) => pushTexts.orderStatus(lang, order.number, order.status), data, `order-${order.id}`);
+      // "as" tells the app which side's order page to open on tap.
+      const forShop = { type: 'order', orderId: order.id, as: 'shop' };
+      const forBuyer = { type: 'order', orderId: order.id, as: 'buyer' };
+      if (what === 'placed') this.push.notify(owner, (lang) => pushTexts.newOrder(lang, order.number), forShop, `order-${order.id}`);
+      if (what === 'cancelled-by-buyer') this.push.notify(owner, (lang) => pushTexts.cancelledByBuyer(lang, order.number), forShop, `order-${order.id}`);
+      if (what === 'moved-by-shop') {
+        this.push.notify(order.buyerId, (lang) => pushTexts.orderStatus(lang, order.number, order.status), forBuyer, `order-${order.id}`);
+      }
     })().catch(() => undefined);
   }
 

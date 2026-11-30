@@ -6,7 +6,9 @@ plugins {
 
 android {
     namespace = "click.sstymmarket.bazar_tm"
-    compileSdk = flutter.compileSdkVersion
+    // Notifications (flutter_local_notifications, androidx.core 1.19) are built against Android 17 (API 37).
+    // This is the SDK the app is compiled with, not the phones it runs on (that is minSdk).
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -60,4 +62,7 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // BazarApplication.kt starts Firebase itself (the same BoM as the firebase_core plugin).
+    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+    implementation("com.google.firebase:firebase-common")
 }

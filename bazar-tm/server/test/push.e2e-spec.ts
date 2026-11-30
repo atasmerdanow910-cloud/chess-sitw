@@ -71,16 +71,24 @@ describe('Push and devices (e2e)', () => {
     const res = await ctx.api().get('/api/v1/config/push').expect(200);
     expect(res.body).toEqual({ firebase: null });
     expect(res.headers['cache-control']).toBe('public, max-age=3600');
-    const configured = await createTestApp({
+    const firebase = {
       FIREBASE_API_KEY: 'A'.repeat(39),
       FIREBASE_APP_ID: '1:123456789012:android:0a1b2c3d4e5f',
       FIREBASE_SENDER_ID: '123456789012',
       FIREBASE_PROJECT_ID: 'bazar-tm-1a2b3',
-    });
+    };
+    const configured = await createTestApp(firebase, { pushSender: new FakeSender() });
     try {
       expect((await configured.api().get('/api/v1/config/push').expect(200)).body.firebase).toMatchObject({ projectId: 'bazar-tm-1a2b3' });
     } finally {
       await configured.close();
+    }
+    // Settings without a working key: phones must keep their own background check.
+    const keyless = await createTestApp(firebase);
+    try {
+      expect((await keyless.api().get('/api/v1/config/push').expect(200)).body).toEqual({ firebase: null });
+    } finally {
+      await keyless.close();
     }
   });
 
@@ -145,7 +153,7 @@ describe('Push and devices (e2e)', () => {
     expect(sender.to('shop-phone').find((m) => m.data.type === 'order')).toEqual({
       title: `Новый заказ № ${order.number}`,
       body: 'Подтвердите его в панели торговца',
-      data: { type: 'order', orderId: order.id },
+      data: { type: 'order', orderId: order.id, as: 'shop' },
       collapseKey: `order-${order.id}`,
     });
     await ctx.api().patch(`/api/v1/seller/orders/${order.id}`).set('Authorization', bearer(shop)).send({ status: 'confirmed' }).expect(200);
@@ -153,6 +161,7 @@ describe('Push and devices (e2e)', () => {
     expect(sender.to('buyer-phone').find((m) => m.data.orderId === order.id)).toMatchObject({
       title: `Sargyt № ${order.number}`,
       body: 'Dükan sargydy tassyklady',
+      data: { type: 'order', orderId: order.id, as: 'buyer' },
     });
   });
 

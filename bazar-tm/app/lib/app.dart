@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app_scope.dart';
 import 'core/l10n/turkmen_fallback.dart';
 import 'core/platform/device_files.dart';
+import 'core/push/push_setup.dart';
 import 'core/settings/app_settings.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/tokens.dart';
@@ -17,6 +18,8 @@ import 'data/orders_remote.dart';
 import 'data/seller_remote.dart';
 import 'data/stores.dart';
 import 'features/chat/chat_media.dart';
+import 'features/chat/remote_chat_screen.dart' show openThread;
+import 'features/orders/remote_orders.dart' show openRemoteOrder;
 import 'features/onboarding/language_screen.dart';
 import 'features/seller/seller_panel_screen.dart';
 import 'features/shell/root_shell.dart';
@@ -24,10 +27,13 @@ import 'l10n/app_localizations.dart';
 
 /// Root widget: creates the stores once, then rebuilds MaterialApp when language or theme change.
 class BazarApp extends StatefulWidget {
-  const BazarApp({super.key, required this.settings, required this.auth});
+  const BazarApp({super.key, required this.settings, required this.auth, this.push});
 
   final AppSettings settings;
   final AuthStore auth;
+
+  /// Push notifications; null in the browser preview, the demo build and tests.
+  final PushSetup? push;
 
   @override
   State<BazarApp> createState() => _BazarAppState();
@@ -79,7 +85,48 @@ class _BazarAppState extends State<BazarApp> {
         _chatHub.pause();
       },
     );
+    widget.push?.onOpen = _openFromNotification;
+    // The background check (phones without Google) then tells only about news the app has not shown.
+    _chatHub.addListener(_rememberCounts);
+    _sellerOrders.addListener(_rememberCounts);
     _onAuthChange();
+  }
+
+  int? _chatsShown;
+  int? _ordersShown;
+  void _rememberCounts() {
+    final chats = _chatHub.unreadConversations;
+    final orders = _sellerOrders.waiting;
+    if (chats == _chatsShown && orders == _ordersShown) return;
+    _chatsShown = chats;
+    _ordersShown = orders;
+    widget.push?.rememberCounts(chats: chats, orders: orders);
+  }
+
+  /// A tapped notification opens what it is about.
+  Future<void> _openFromNotification(Map<String, String> data) async {
+    final context = _navigator.currentContext;
+    if (context == null || !widget.auth.signedIn) return;
+    switch (data['type']) {
+      case 'chat':
+        final id = data['conversationId'];
+        if (id == null) return;
+        try {
+          final thread = await _chatApi.get(id);
+          final ctx = _navigator.currentContext;
+          if (ctx != null && ctx.mounted) await openThread(ctx, thread);
+        } catch (_) {
+          _tab.value = 3;
+        }
+      case 'chats':
+        _navigator.currentState?.popUntil((route) => route.isFirst);
+        _tab.value = 3;
+      case 'order':
+        final id = data['orderId'];
+        if (id != null) await openRemoteOrder(context, id, forShop: data['as'] == 'shop');
+      case 'orders':
+        await _navigator.currentState?.push(MaterialPageRoute<void>(builder: (_) => const SellerPanelScreen(initialTab: 2)));
+    }
   }
 
   /// A new order arrived while the app is open: say so, with a button to the shop's orders.
@@ -124,8 +171,10 @@ class _BazarAppState extends State<BazarApp> {
       if (widget.auth.serverConnected) {
         if (user == null) {
           _chatHub.stop();
+          widget.push?.stop();
         } else {
           _chatHub.start(user.id);
+          widget.push?.start();
         }
       }
       _favorites.clear();
@@ -143,6 +192,8 @@ class _BazarAppState extends State<BazarApp> {
   void dispose() {
     widget.settings.removeListener(_syncLocale);
     widget.auth.removeListener(_onAuthChange);
+    _chatHub.removeListener(_rememberCounts);
+    _sellerOrders.removeListener(_rememberCounts);
     _lifecycle.dispose();
     _chatHub.socket.dispose();
     _chatHub.outbox.dispose();
@@ -182,6 +233,7 @@ class _BazarAppState extends State<BazarApp> {
       chatHub: _chatHub,
       files: _files,
       voice: _voice,
+      push: widget.push,
       seller: _seller,
       tab: _tab,
       catalogRequest: _catalogRequest,

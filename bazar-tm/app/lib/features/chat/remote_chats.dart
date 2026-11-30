@@ -55,7 +55,8 @@ class RemoteChatsList extends StatelessWidget {
             onAction: () => context.openCatalog(),
           );
         }
-        return RefreshIndicator(
+        final push = app.push;
+        final list = RefreshIndicator(
           onRefresh: hub.refresh,
           child: ListView.separated(
             padding: EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.sm, AppSpace.lg, navBarSpace(context)),
@@ -76,6 +77,32 @@ class RemoteChatsList extends StatelessWidget {
               return ThreadTile(thread: threads[i], typing: hub.isTyping(threads[i].id));
             },
           ),
+        );
+        if (push == null) return list;
+        // Notifications are not allowed: say so above the list, with a button to ask again.
+        return ValueListenableBuilder<bool>(
+          valueListenable: push.blocked,
+          builder: (context, blocked, _) => !blocked
+              ? list
+              : Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.sm, AppSpace.lg, 0),
+                      child: SurfaceCard(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+                        child: Row(
+                          children: [
+                            Icon(Icons.notifications_off_outlined, color: context.palette.warn),
+                            const SizedBox(width: 10),
+                            Expanded(child: Text(l.pushOffHint, style: context.text.bodyMedium)),
+                            TextButton(onPressed: push.askAgain, child: Text(l.enableAction)),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Expanded(child: list),
+                  ],
+                ),
         );
       },
     );

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -5,6 +6,7 @@ import 'app.dart';
 import 'core/api/api_client.dart';
 import 'core/auth/google_auth.dart';
 import 'core/auth/session_storage.dart';
+import 'core/push/push_setup.dart';
 import 'core/settings/app_settings.dart';
 import 'data/auth_store.dart';
 
@@ -23,5 +25,9 @@ Future<void> main() async {
     storage: apiBaseUrl.isEmpty ? MemorySessionStorage() : SecureSessionStorage(),
     google: PluginGoogleAuth(googleServerClientId),
   );
-  runApp(BazarApp(settings: AppSettings(prefs), auth: auth));
+  // Push notifications: Android phones of the server build (the browser preview has none).
+  final push = !kIsWeb && defaultTargetPlatform == TargetPlatform.android && apiBaseUrl.isNotEmpty
+      ? PushSetup(api: auth.api, prefs: prefs)
+      : null;
+  runApp(BazarApp(settings: AppSettings(prefs), auth: auth, push: push));
 }

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'core/platform/device_files.dart';
+import 'core/push/push_setup.dart';
 import 'core/settings/app_settings.dart';
 import 'core/theme/tokens.dart';
 import 'data/auth_store.dart';
@@ -41,6 +42,7 @@ class AppScope extends InheritedWidget {
     required this.chatHub,
     required this.files,
     required this.voice,
+    this.push,
     required this.seller,
     required this.tab,
     required this.catalogRequest,
@@ -75,6 +77,9 @@ class AppScope extends InheritedWidget {
 
   /// One voice message plays at a time.
   final VoicePlayback voice;
+
+  /// Push notifications (Android phones of the server build), or null.
+  final PushSetup? push;
   final SellerStore seller;
 
   /// Selected bottom tab (0 home, 1 catalog, 2 cart, 3 chats, 4 profile).

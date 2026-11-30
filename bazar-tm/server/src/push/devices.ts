@@ -12,6 +12,7 @@ import { AppConfig, FirebaseClientConfig } from '../config/env';
 import { DB, Db } from '../db/db.module';
 import { devices, orders, sessions, users } from '../db/schema';
 import { UsersService } from '../users/users.service';
+import { PUSH_SENDER, PushSender } from './push.service';
 
 export class RegisterDeviceDto {
   @IsIn(['android', 'ios', 'web'])
@@ -164,15 +165,22 @@ export class DevicesController {
   }
 }
 
-/** Public settings the app needs before sign-in. Nothing secret: these values are inside every APK anyway. */
+/**
+ * Public settings the app needs before sign-in. Nothing secret: these values are inside every APK anyway.
+ * They are given out only while the server can really send pushes (a working key): otherwise phones
+ * would rely on Firebase and switch off their own background check, and hear nothing at all.
+ */
 @Controller('config')
 export class AppConfigController {
-  constructor(@Inject(CONFIG) private readonly config: AppConfig) {}
+  constructor(
+    @Inject(CONFIG) private readonly config: AppConfig,
+    @Inject(PUSH_SENDER) private readonly sender: PushSender,
+  ) {}
 
   @Public()
   @Get('push')
   @Header('Cache-Control', 'public, max-age=3600')
   push(): { firebase: FirebaseClientConfig | null } {
-    return { firebase: this.config.push.firebaseClient };
+    return { firebase: this.sender.enabled ? this.config.push.firebaseClient : null };
   }
 }
