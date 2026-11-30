@@ -106,11 +106,13 @@ class _SellerPanelScreenState extends State<SellerPanelScreen> {
                           listenable: context.app.sellerOrders,
                           builder: (context, _) {
                             final waiting = context.app.sellerOrders.waiting;
-                            return Badge(
-                              isLabelVisible: waiting > 0,
-                              label: Text('$waiting'),
-                              offset: const Offset(14, -6),
-                              child: Text(l.sellerOrders),
+                            // The count sits beside the word, not over it.
+                            return Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(l.sellerOrders),
+                                if (waiting > 0) ...[const SizedBox(width: 6), Badge(label: Text('$waiting'))],
+                              ],
                             );
                           },
                         )
