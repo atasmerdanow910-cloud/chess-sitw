@@ -1789,6 +1789,168 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Юрлицо или ИП'**
   String get shopLegalName;
+
+  /// No description provided for @signInToOrder.
+  ///
+  /// In ru, this message translates to:
+  /// **'Войдите, чтобы оформить заказ'**
+  String get signInToOrder;
+
+  /// No description provided for @signInForOrders.
+  ///
+  /// In ru, this message translates to:
+  /// **'Войдите, чтобы видеть свои заказы'**
+  String get signInForOrders;
+
+  /// No description provided for @errProductUnavailable.
+  ///
+  /// In ru, this message translates to:
+  /// **'Часть товаров уже не продаётся — они убраны из корзины'**
+  String get errProductUnavailable;
+
+  /// No description provided for @errOutOfStock.
+  ///
+  /// In ru, this message translates to:
+  /// **'Столько нет в наличии: осталось {count} шт. Корзина исправлена'**
+  String errOutOfStock(int count);
+
+  /// No description provided for @errOwnShop.
+  ///
+  /// In ru, this message translates to:
+  /// **'Нельзя заказать в своём магазине'**
+  String get errOwnShop;
+
+  /// No description provided for @errTooManyOpenOrders.
+  ///
+  /// In ru, this message translates to:
+  /// **'Много заказов ждут ответа торговцев. Дождитесь ответа'**
+  String get errTooManyOpenOrders;
+
+  /// No description provided for @errInvalidStatusChange.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заказ уже изменился — данные обновлены'**
+  String get errInvalidStatusChange;
+
+  /// No description provided for @errInvalidVariant.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выберите цвет и размер заново'**
+  String get errInvalidVariant;
+
+  /// No description provided for @priceChangedNote.
+  ///
+  /// In ru, this message translates to:
+  /// **'Торговец изменил цену: итог заказа {total}'**
+  String priceChangedNote(String total);
+
+  /// No description provided for @stockReservedNote.
+  ///
+  /// In ru, this message translates to:
+  /// **'Товар отложен для вас, пока торговец не ответит'**
+  String get stockReservedNote;
+
+  /// No description provided for @cancelOrderQuestion.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отменить заказ?'**
+  String get cancelOrderQuestion;
+
+  /// No description provided for @cancelReasonLabel.
+  ///
+  /// In ru, this message translates to:
+  /// **'Причина отмены'**
+  String get cancelReasonLabel;
+
+  /// No description provided for @cancelReasonOptional.
+  ///
+  /// In ru, this message translates to:
+  /// **'Причина (необязательно)'**
+  String get cancelReasonOptional;
+
+  /// No description provided for @cancelReasonShopHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Покупатель увидит причину'**
+  String get cancelReasonShopHint;
+
+  /// No description provided for @keepOrder.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не отменять'**
+  String get keepOrder;
+
+  /// No description provided for @orderHistory.
+  ///
+  /// In ru, this message translates to:
+  /// **'История заказа'**
+  String get orderHistory;
+
+  /// No description provided for @cancelledByBuyer.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отменён покупателем'**
+  String get cancelledByBuyer;
+
+  /// No description provided for @cancelledByShop.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отменён магазином'**
+  String get cancelledByShop;
+
+  /// No description provided for @byBuyer.
+  ///
+  /// In ru, this message translates to:
+  /// **'покупатель'**
+  String get byBuyer;
+
+  /// No description provided for @byShop.
+  ///
+  /// In ru, this message translates to:
+  /// **'магазин'**
+  String get byShop;
+
+  /// No description provided for @newOrdersNotice.
+  ///
+  /// In ru, this message translates to:
+  /// **'{count, plural, one{Новый заказ в вашем магазине} few{{count} новых заказа в вашем магазине} many{{count} новых заказов в вашем магазине} other{{count} новых заказа в вашем магазине}}'**
+  String newOrdersNotice(int count);
+
+  /// No description provided for @openAction.
+  ///
+  /// In ru, this message translates to:
+  /// **'Открыть'**
+  String get openAction;
+
+  /// No description provided for @filterActive.
+  ///
+  /// In ru, this message translates to:
+  /// **'В работе'**
+  String get filterActive;
+
+  /// No description provided for @filterAll.
+  ///
+  /// In ru, this message translates to:
+  /// **'Все'**
+  String get filterAll;
+
+  /// No description provided for @waitingOrders.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ждут ответа: {count}'**
+  String waitingOrders(int count);
+
+  /// No description provided for @answerBuyersHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подтвердите заказ или напишите покупателю в чате'**
+  String get answerBuyersHint;
+
+  /// No description provided for @deliveryContact.
+  ///
+  /// In ru, this message translates to:
+  /// **'Куда и кому'**
+  String get deliveryContact;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

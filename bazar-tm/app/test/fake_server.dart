@@ -25,6 +25,16 @@ class FakeServer {
   /// Every request with its query string, e.g. "GET /catalog/products?search=…&sort=cheap".
   final List<String> queries = [];
 
+  /// Orders, newest first. Each keeps the buyer's and the seller's phone for the access checks.
+  final List<Map<String, dynamic>> orders = [];
+  int _orderNumber = 1000;
+
+  /// Idempotency-Key of every order request, in order.
+  final List<String?> orderKeys = [];
+
+  /// The next order is made, but its answer is lost on the way (a dropped mobile connection).
+  bool loseNextOrderAnswer = false;
+
   static const categories = [
     {'id': 'clothes', 'parentId': null, 'nameRu': 'Одежда', 'nameTk': 'Eşikler', 'icon': 'checkroom'},
     {'id': 'phones', 'parentId': null, 'nameRu': 'Телефоны', 'nameTk': 'Telefonlar', 'icon': 'smartphone'},
@@ -218,6 +228,8 @@ class FakeServer {
         return _json(200, _users[me]!);
     }
     if (path == '/categories' && r.method == 'GET') return _json(200, {'items': categories});
+    if (path == '/orders' || path.startsWith('/orders/')) return _buyerOrders(r, path, body, me);
+    if (path.startsWith('/seller/orders')) return _shopOrders(r.method, path, r.url.queryParameters, body, me);
     if (path.startsWith('/seller/')) return _seller(r.method, path, body, me, multipart);
     if (path.startsWith('/admin/')) return _admin(r.method, path, body, me);
     if (path.startsWith('/catalog/')) return _catalog(r.method, path, r.url.queryParameters, me);
@@ -350,6 +362,192 @@ class FakeServer {
       'hasMore': end < all.length,
       if (offset == 0) 'total': all.length,
     };
+  }
+
+  Map<String, dynamic> _orderView(Map<String, dynamic> o, {required bool forShop}) {
+    const moves = {
+      'new': ['confirmed', 'cancelled'],
+      'confirmed': ['shipping', 'cancelled'],
+      'shipping': ['delivered', 'cancelled'],
+    };
+    return {
+      for (final e in o.entries)
+        if (!const {'buyer', 'seller', 'key'}.contains(e.key)) e.key: e.value,
+      'actions': forShop ? (moves[o['status']] ?? const <String>[]) : (o['status'] == 'new' ? ['cancelled'] : const <String>[]),
+    };
+  }
+
+  Map<String, dynamic> _orderSummary(Map<String, dynamic> o, {required bool forShop}) {
+    final first = (o['items'] as List).first as Map<String, dynamic>;
+    return {
+      'id': o['id'],
+      'number': o['number'],
+      'status': o['status'],
+      'shop': o['shop'],
+      'total': o['total'],
+      'itemCount': o['itemCount'],
+      'firstItem': {'title': first['title'], 'photoUrl': first['photoUrl']},
+      if (forShop) 'customerName': (o['customer'] as Map)['name'],
+      'createdAt': o['createdAt'],
+    };
+  }
+
+  void _event(Map<String, dynamic> o, String status, String actor, [String? note]) =>
+      (o['events'] as List).add({'status': status, 'actor': actor, 'note': note, 'at': DateTime.now().toUtc().toIso8601String()});
+
+  /// Cancelling gives the reserved goods back, as on the server.
+  void _giveBack(Map<String, dynamic> o) {
+    for (final item in (o['items'] as List).cast<Map<String, dynamic>>()) {
+      final product =
+          _visible.map((v) => v.$1).where((p) => p['id'] == item['productId']).firstOrNull ??
+          products.values.expand((l) => l).where((p) => p['id'] == item['productId']).firstOrNull;
+      if (product != null) product['stock'] = (product['stock'] as int) + (item['qty'] as int);
+    }
+  }
+
+  http.Response _buyerOrders(http.Request r, String path, Map<String, dynamic> body, String? me) {
+    if (me == null) return _error(401, 'unauthorized');
+    final parts = path.split('/'); // ['', 'orders', id, 'cancel']
+    if (path == '/orders' && r.method == 'POST') {
+      final key = r.headers['Idempotency-Key'];
+      orderKeys.add(key);
+      final repeat = orders.where((o) => o['buyer'] == me && key != null && o['key'] == key).firstOrNull;
+      if (repeat != null) return _json(200, _orderView(repeat, forShop: false));
+      final items = (body['items'] as List).cast<Map<String, dynamic>>();
+      final visible = {for (final (p, s) in _visible) p['id'] as String: (p, s)};
+      final missing = [
+        for (final i in items)
+          if (!visible.containsKey(i['productId'])) i['productId'],
+      ];
+      if (missing.isNotEmpty) return _json(409, {'statusCode': 409, 'error': 'product_unavailable', 'message': 'x', 'productIds': missing});
+      final shopsOf = {for (final i in items) visible[i['productId']]!.$2};
+      if (shopsOf.length > 1) return _error(400, 'one_shop_per_order');
+      final shop = shopsOf.single;
+      if (shops[me] == shop) return _error(400, 'own_shop');
+      for (final i in items) {
+        final p = visible[i['productId']]!.$1;
+        if ((i['qty'] as int) > (p['stock'] as int)) {
+          return _json(409, {'statusCode': 409, 'error': 'out_of_stock', 'message': 'x', 'productId': p['id'], 'available': p['stock']});
+        }
+      }
+      for (final i in items) {
+        final p = visible[i['productId']]!.$1;
+        p['stock'] = (p['stock'] as int) - (i['qty'] as int);
+      }
+      final lines = [
+        for (final i in items)
+          {
+            'productId': i['productId'],
+            'title': visible[i['productId']]!.$1['title'],
+            'price': visible[i['productId']]!.$1['price'],
+            'qty': i['qty'],
+            'color': i['color'],
+            'size': i['size'],
+            'photoUrl': null,
+          },
+      ];
+      _counter++;
+      final order = <String, dynamic>{
+        'id': 'o-$_counter',
+        'number': ++_orderNumber,
+        'status': 'new',
+        'buyer': me,
+        'seller': shops.entries.firstWhere((e) => e.value == shop).key,
+        'key': key,
+        'shop': {'id': shop['id'], 'name': shop['name'], 'logoUrl': shop['logoUrl']},
+        'items': lines,
+        'total': lines.fold<num>(0, (s, l) => s + (l['price'] as num) * (l['qty'] as int)),
+        'itemCount': lines.fold<int>(0, (s, l) => s + (l['qty'] as int)),
+        'customer': {
+          'name': body['customerName'],
+          'phone': body['customerPhone'],
+          'address': body['address'],
+          'comment': body['comment'] ?? '',
+        },
+        'cancelledBy': null,
+        'cancelReason': null,
+        'events': <Map<String, dynamic>>[],
+        'createdAt': DateTime.now().toUtc().toIso8601String(),
+      };
+      _event(order, 'new', 'buyer');
+      orders.insert(0, order);
+      if (loseNextOrderAnswer) {
+        loseNextOrderAnswer = false;
+        throw http.ClientException('connection lost after the order was saved');
+      }
+      return _json(201, _orderView(order, forShop: false));
+    }
+    if (path == '/orders' && r.method == 'GET') {
+      final mine = orders.where((o) => o['buyer'] == me).toList();
+      return _json(200, {
+        'items': [for (final o in mine) _orderSummary(o, forShop: false)],
+        'hasMore': false,
+        'total': mine.length,
+      });
+    }
+    final order = parts.length >= 3 ? orders.where((o) => o['id'] == parts[2] && o['buyer'] == me).firstOrNull : null;
+    if (order == null) return _error(404, 'not_found');
+    if (parts.length == 3 && r.method == 'GET') return _json(200, _orderView(order, forShop: false));
+    if (parts.length == 4 && parts[3] == 'cancel' && r.method == 'POST') {
+      if (order['status'] != 'new') return _error(409, 'invalid_status_change');
+      order
+        ..['status'] = 'cancelled'
+        ..['cancelledBy'] = 'buyer'
+        ..['cancelReason'] = body['reason'];
+      _giveBack(order);
+      _event(order, 'cancelled', 'buyer', body['reason'] as String?);
+      return _json(200, _orderView(order, forShop: false));
+    }
+    return _error(404, 'not_found');
+  }
+
+  http.Response _shopOrders(String method, String path, Map<String, String> q, Map<String, dynamic> body, String? me) {
+    if (me == null) return _error(401, 'session_expired');
+    if (_users[me]!['role'] != 'seller' || shops[me] == null) return _error(403, 'forbidden');
+    final mine = orders.where((o) => o['seller'] == me).toList();
+    if (path == '/seller/orders/summary') {
+      int count(String s) => mine.where((o) => o['status'] == s).length;
+      return _json(200, {
+        'new': count('new'),
+        'confirmed': count('confirmed'),
+        'shipping': count('shipping'),
+        'active': count('new') + count('confirmed') + count('shipping'),
+      });
+    }
+    if (path == '/seller/orders') {
+      final status = q['status'];
+      final list = mine.where((o) {
+        if (status == null) return true;
+        if (status == 'active') return const {'new', 'confirmed', 'shipping'}.contains(o['status']);
+        return o['status'] == status;
+      }).toList();
+      return _json(200, {
+        'items': [for (final o in list) _orderSummary(o, forShop: true)],
+        'hasMore': false,
+        'total': list.length,
+      });
+    }
+    final id = path.split('/').last;
+    final order = mine.where((o) => o['id'] == id).firstOrNull;
+    if (order == null) return _error(404, 'not_found');
+    if (method == 'GET') return _json(200, _orderView(order, forShop: true));
+    if (method == 'PATCH') {
+      final to = body['status'] as String;
+      final allowed = _orderView(order, forShop: true)['actions'] as List;
+      if (!allowed.contains(to)) return _error(409, 'invalid_status_change');
+      if (to == 'cancelled') {
+        final reason = (body['reason'] as String? ?? '').trim();
+        if (reason.isEmpty) return _error(400, 'validation_failed');
+        order
+          ..['cancelledBy'] = 'seller'
+          ..['cancelReason'] = reason;
+        _giveBack(order);
+      }
+      order['status'] = to;
+      _event(order, to, 'seller', to == 'cancelled' ? body['reason'] as String? : null);
+      return _json(200, _orderView(order, forShop: true));
+    }
+    return _error(404, 'not_found');
   }
 
   http.Response _favorites(String method, String path, String? me) {

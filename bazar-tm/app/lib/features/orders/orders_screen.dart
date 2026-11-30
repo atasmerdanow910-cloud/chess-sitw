@@ -7,13 +7,15 @@ import '../../data/directory.dart';
 import '../../data/models.dart';
 import '../../ui/common.dart';
 import '../chat/chat_screen.dart';
+import 'remote_orders.dart';
 
-/// Buyer's order history with live statuses.
+/// Buyer's order history with live statuses: from the server, or the demo ones on the phone.
 class OrdersScreen extends StatelessWidget {
   const OrdersScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    if (context.app.catalog.remote) return const RemoteOrdersPage();
     final l = context.l10n;
     final orders = context.app.orders;
     return PageScaffold(
@@ -148,7 +150,7 @@ class _OrderDetails extends StatelessWidget {
                 style: context.text.bodySmall?.copyWith(color: p.textTertiary),
               ),
               const SizedBox(height: AppSpace.lg),
-              _Timeline(status: order.status),
+              OrderTimeline(status: order.status),
               const SizedBox(height: AppSpace.lg),
               if (forSeller) ...[
                 FieldLabel(l.customer),
@@ -242,8 +244,8 @@ class _OrderDetails extends StatelessWidget {
 }
 
 /// Four steps of an order; a cancelled order shows one red step instead.
-class _Timeline extends StatelessWidget {
-  const _Timeline({required this.status});
+class OrderTimeline extends StatelessWidget {
+  const OrderTimeline({super.key, required this.status});
 
   final OrderStatus status;
 

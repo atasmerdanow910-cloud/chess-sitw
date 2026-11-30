@@ -7,11 +7,14 @@ import 'package:http_parser/http_parser.dart' show MediaType;
 /// Error from the server or the network. [code] matches the server's error codes
 /// (invalid_credentials, phone_taken, …) plus `network` and `not_configured` from the app itself.
 class ApiException implements Exception {
-  const ApiException(this.code, {this.status, this.retryAfterSeconds});
+  const ApiException(this.code, {this.status, this.retryAfterSeconds, this.details = const {}});
 
   final String code;
   final int? status;
   final int? retryAfterSeconds;
+
+  /// The rest of the server's answer, e.g. which products are sold out and how many are left.
+  final Map<String, dynamic> details;
 
   bool get isNetwork => code == 'network';
 
@@ -47,6 +50,10 @@ class ApiClient {
 
   Future<Map<String, dynamic>> put(String path, Object body) => _send('PUT', path, body: body);
 
+  /// POST with extra headers, e.g. the Idempotency-Key of an order.
+  Future<Map<String, dynamic>> postWith(String path, Object body, {Map<String, String> headers = const {}}) =>
+      _send('POST', path, body: body, headers: headers);
+
   Future<Map<String, dynamic>> delete(String path) => _send('DELETE', path);
 
   /// Sends one file as multipart/form-data in the field "file" (photos).
@@ -65,6 +72,7 @@ class ApiClient {
     String path, {
     Object? body,
     ({List<int> bytes, String filename, String contentType})? file,
+    Map<String, String> headers = const {},
     bool auth = true,
     bool retried = false,
   }) async {
@@ -86,6 +94,7 @@ class ApiClient {
       }
       request = plain;
     }
+    request.headers.addAll(headers);
     request.headers['Accept'] = 'application/json';
     final token = accessToken;
     if (auth && token != null) request.headers['Authorization'] = 'Bearer $token';
@@ -115,10 +124,10 @@ class ApiClient {
     final retryable = code == 'session_expired' || code == 'unauthorized';
     if (response.statusCode == 401 && auth && retryable && !retried && onUnauthorized != null) {
       final fresh = await onUnauthorized!();
-      if (fresh != null) return _send(method, path, body: body, file: file, auth: auth, retried: true);
+      if (fresh != null) return _send(method, path, body: body, file: file, headers: headers, auth: auth, retried: true);
       throw const ApiException('session_expired', status: 401);
     }
-    throw ApiException(code, status: response.statusCode, retryAfterSeconds: (json['retryAfterSeconds'] as num?)?.toInt());
+    throw ApiException(code, status: response.statusCode, retryAfterSeconds: (json['retryAfterSeconds'] as num?)?.toInt(), details: json);
   }
 
   Map<String, dynamic> _decode(http.Response response) {

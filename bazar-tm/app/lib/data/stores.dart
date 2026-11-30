@@ -1,6 +1,10 @@
+import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/api/api_client.dart';
+import 'directory.dart';
 import 'mock_data.dart';
 import 'models.dart';
 
@@ -64,8 +68,15 @@ class ProductStore extends ChangeNotifier {
   }
 }
 
-/// Cart grouped by shop: the spec allows one order per shop at a time.
+/// Cart grouped by shop: the spec allows one order per shop at a time. It is kept on the phone,
+/// so it survives a restart (Android often closes apps on weak phones).
 class CartStore extends ChangeNotifier {
+  CartStore({this._prefs}) {
+    _restore();
+  }
+
+  static const _storageKey = 'cart_v1';
+  final SharedPreferences? _prefs;
   final List<CartLine> _lines = [];
 
   List<CartLine> get lines => List.unmodifiable(_lines);
@@ -94,7 +105,7 @@ class CartStore extends ChangeNotifier {
     } else {
       _lines.add(CartLine(product: product, color: color, size: size));
     }
-    notifyListeners();
+    _changed();
     return true;
   }
 
@@ -104,15 +115,82 @@ class CartStore extends ChangeNotifier {
     } else {
       line.qty = qty.clamp(1, line.product.stock);
     }
-    notifyListeners();
+    _changed();
   }
 
   /// Removes and returns a shop's lines once its order is placed.
   List<CartLine> takeShop(String shopId) {
     final taken = _lines.where((l) => l.product.shopId == shopId).toList();
     _lines.removeWhere((l) => l.product.shopId == shopId);
-    notifyListeners();
+    _changed();
     return taken;
+  }
+
+  /// The server said these products are no longer sold.
+  void removeProducts(Set<String> productIds) {
+    _lines.removeWhere((l) => productIds.contains(l.product.id));
+    _changed();
+  }
+
+  /// The server said only [available] pieces are left: the product's lines shrink to fit (0 removes them).
+  void limitProduct(String productId, int available) {
+    var left = available;
+    for (final line in _lines.where((l) => l.product.id == productId).toList()) {
+      if (left <= 0) {
+        _lines.remove(line);
+      } else {
+        line.qty = line.qty.clamp(1, left);
+        left -= line.qty;
+      }
+    }
+    _changed();
+  }
+
+  void _changed() {
+    notifyListeners();
+    final prefs = _prefs;
+    if (prefs == null) return;
+    final shopIds = {for (final l in _lines) l.product.shopId};
+    prefs.setString(
+      _storageKey,
+      jsonEncode({
+        'lines': [for (final l in _lines) l.toJson()],
+        // Shop names too, so a restored cart shows them before the catalog is loaded again.
+        'shops': {
+          for (final id in shopIds) id: {'name': Directory.shop(id).name, 'logoUrl': Directory.shop(id).logoUrl},
+        },
+      }),
+    );
+  }
+
+  void _restore() {
+    final raw = _prefs?.getString(_storageKey);
+    if (raw == null) return;
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      for (final e in (j['shops'] as Map<String, dynamic>).entries) {
+        final s = e.value as Map<String, dynamic>;
+        Directory.putShopIfAbsent(
+          Shop(
+            id: e.key,
+            name: s['name'] as String,
+            descriptionRu: '',
+            descriptionTk: '',
+            market: '',
+            hours: '',
+            rating: 0,
+            reviews: 0,
+            verified: false,
+            color: Directory.colorFor(e.key),
+            logoUrl: s['logoUrl'] as String?,
+          ),
+        );
+      }
+      _lines.addAll([for (final l in j['lines'] as List) CartLine.fromJson(l as Map<String, dynamic>)]);
+    } catch (_) {
+      // A saved cart from an older version that can't be read is simply dropped.
+      _prefs?.remove(_storageKey);
+    }
   }
 }
 

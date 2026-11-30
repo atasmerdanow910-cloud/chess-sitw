@@ -4,6 +4,7 @@ import 'core/settings/app_settings.dart';
 import 'core/theme/tokens.dart';
 import 'data/auth_store.dart';
 import 'data/catalog.dart';
+import 'data/orders_remote.dart';
 import 'data/seller_remote.dart';
 import 'data/stores.dart';
 import 'l10n/app_localizations.dart';
@@ -27,6 +28,8 @@ class AppScope extends InheritedWidget {
     required this.auth,
     required this.sellerRemote,
     required this.catalog,
+    required this.ordersApi,
+    required this.sellerOrders,
     required this.products,
     required this.cart,
     required this.favorites,
@@ -46,6 +49,10 @@ class AppScope extends InheritedWidget {
 
   /// The buyer's catalog: from the server, or demo data when the app has no server.
   final CatalogSource catalog;
+
+  /// Orders on the server (buyer's and shop's) and the shop's count of new orders.
+  final OrdersApi ordersApi;
+  final SellerOrdersWatch sellerOrders;
   final ProductStore products;
   final CartStore cart;
   final FavoritesStore favorites;

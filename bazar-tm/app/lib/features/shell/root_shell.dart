@@ -34,7 +34,14 @@ class RootShell extends StatelessWidget {
         badgeSource: app.chats,
         badgeCount: () => app.chats.unread,
       ),
-      NavItem(icon: Icons.person_outline_rounded, activeIcon: Icons.person_rounded, label: l.tabProfile),
+      NavItem(
+        icon: Icons.person_outline_rounded,
+        activeIcon: Icons.person_rounded,
+        label: l.tabProfile,
+        // A shop sees its new orders waiting for an answer from any tab.
+        badgeSource: app.sellerOrders,
+        badgeCount: () => app.sellerOrders.waiting,
+      ),
     ];
     return ValueListenableBuilder<int>(
       valueListenable: app.tab,

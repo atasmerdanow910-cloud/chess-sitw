@@ -3,15 +3,18 @@ import 'package:material_ui/material_ui.dart';
 import '../../app_scope.dart';
 import '../../core/format/money.dart';
 import '../../core/theme/tokens.dart';
+import '../../data/catalog.dart' show Paged;
 import '../../data/mock_data.dart';
 import '../../data/models.dart';
-import '../../data/stores.dart';
+import '../../data/orders_remote.dart';
 import '../../data/seller_remote.dart';
+import '../../data/stores.dart';
 import '../../l10n/app_localizations.dart';
 import '../../ui/api_errors.dart';
 import '../../ui/common.dart';
 import '../../ui/photos.dart';
 import '../orders/orders_screen.dart';
+import '../orders/remote_orders.dart';
 import 'product_edit_screen.dart';
 import 'remote_product_edit_screen.dart';
 
@@ -25,7 +28,10 @@ String planLabel(AppLocalizations l, SubscriptionPlan plan) => switch (plan) {
 /// Seller panel (inside the app): overview, products, orders, shop profile.
 /// A seller signed in through the server works with real data; the demo build shows test data.
 class SellerPanelScreen extends StatefulWidget {
-  const SellerPanelScreen({super.key});
+  const SellerPanelScreen({super.key, this.initialTab = 0});
+
+  /// 0 overview, 1 products, 2 orders, 3 shop.
+  final int initialTab;
 
   @override
   State<SellerPanelScreen> createState() => _SellerPanelScreenState();
@@ -59,6 +65,7 @@ class _SellerPanelScreenState extends State<SellerPanelScreen> {
     final name = remote?.name ?? realShop?.name ?? shop.name;
     return DefaultTabController(
       length: 4,
+      initialIndex: widget.initialTab,
       child: PageScaffold(
         title: l.sellerPanel,
         body: Column(
@@ -92,7 +99,23 @@ class _SellerPanelScreenState extends State<SellerPanelScreen> {
               tabs: [
                 Tab(height: 38, text: l.sellerOverview),
                 Tab(height: 38, text: l.sellerProducts),
-                Tab(height: 38, text: l.sellerOrders),
+                Tab(
+                  height: 38,
+                  child: real
+                      ? ListenableBuilder(
+                          listenable: context.app.sellerOrders,
+                          builder: (context, _) {
+                            final waiting = context.app.sellerOrders.waiting;
+                            return Badge(
+                              isLabelVisible: waiting > 0,
+                              label: Text('$waiting'),
+                              offset: const Offset(14, -6),
+                              child: Text(l.sellerOrders),
+                            );
+                          },
+                        )
+                      : Text(l.sellerOrders),
+                ),
                 Tab(height: 38, text: l.shopProfile),
               ],
             ),
@@ -748,7 +771,37 @@ class _RealOverview extends StatelessWidget {
             else
               for (final x in attention) ...[_RealProductRow(product: x), const SizedBox(height: AppSpace.sm)],
             const SizedBox(height: AppSpace.lg),
-            Text(l.ordersLater, style: context.text.bodySmall?.copyWith(color: p.textTertiary)),
+            // Orders waiting for an answer: one tap to the orders tab.
+            ListenableBuilder(
+              listenable: context.app.sellerOrders,
+              builder: (context, _) {
+                final waiting = context.app.sellerOrders.waiting;
+                if (waiting == 0) return const SizedBox.shrink();
+                return Pressable(
+                  semanticLabel: l.waitingOrders(waiting),
+                  onTap: () => DefaultTabController.of(context).animateTo(2),
+                  child: SurfaceCard(
+                    padding: const EdgeInsets.all(AppSpace.md),
+                    child: Row(
+                      children: [
+                        Icon(Icons.notifications_active_outlined, color: p.warn),
+                        const SizedBox(width: AppSpace.md),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(l.waitingOrders(waiting), style: context.text.titleSmall),
+                              Text(l.answerBuyersHint, style: context.text.bodySmall?.copyWith(color: p.textSecondary)),
+                            ],
+                          ),
+                        ),
+                        Icon(Icons.chevron_right_rounded, color: p.textTertiary),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
           ],
         ),
       );
@@ -920,13 +973,80 @@ class _RealProductRow extends StatelessWidget {
   }
 }
 
-class _RealOrders extends StatelessWidget {
+/// The shop's orders on the server: "in work" first (new, confirmed, on the way), page by page.
+class _RealOrders extends StatefulWidget {
   const _RealOrders();
+
+  @override
+  State<_RealOrders> createState() => _RealOrdersState();
+}
+
+class _RealOrdersState extends State<_RealOrders> {
+  ShopOrdersFilter _filter = ShopOrdersFilter.active;
+  late final _list = OrdersList(load: _load);
+
+  Future<Paged<RemoteOrderSummary>> _load(int offset) => context.app.ordersApi.shopOrders(_filter, offset: offset);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _list.reload();
+    });
+  }
+
+  @override
+  void dispose() {
+    _list.dispose();
+    super.dispose();
+  }
+
+  Future<void> _reloadAll() async {
+    final watch = context.app.sellerOrders;
+    await Future.wait([_list.reload(), watch.refresh()]);
+  }
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return EmptyState(icon: Icons.receipt_long_outlined, title: l.ordersEmpty, hint: l.ordersLater);
+    final p = context.palette;
+    final filters = {
+      ShopOrdersFilter.active: l.filterActive,
+      ShopOrdersFilter.created: l.statusNew,
+      ShopOrdersFilter.delivered: l.statusDelivered,
+      ShopOrdersFilter.cancelled: l.statusCancelled,
+      ShopOrdersFilter.all: l.filterAll,
+    };
+    return ListenableBuilder(
+      listenable: _list,
+      builder: (context, _) => _list.build(
+        context,
+        header: SizedBox(
+          height: 48,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              for (final e in filters.entries)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8, bottom: 8),
+                  child: ChoiceChip(
+                    label: Text(e.value),
+                    selected: _filter == e.key,
+                    showCheckmark: false,
+                    labelStyle: _filter == e.key ? context.text.labelMedium?.copyWith(color: p.accent) : null,
+                    onSelected: (_) {
+                      setState(() => _filter = e.key);
+                      _list.reload();
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+        empty: EmptyState(icon: Icons.receipt_long_outlined, title: l.ordersEmpty),
+        onOpen: (order) => openRemoteOrder(context, order.id, forShop: true, onChanged: _reloadAll),
+      ),
+    );
   }
 }
 

@@ -14,6 +14,9 @@ class AppSettings extends ChangeNotifier {
   static const _kSellerPreview = 'seller_preview';
 
   final SharedPreferences _prefs;
+
+  /// The same storage, for other small things kept on the phone (the cart).
+  SharedPreferences get prefs => _prefs;
   Locale? _locale;
   ThemeMode _themeMode;
   bool _sellerPreview;

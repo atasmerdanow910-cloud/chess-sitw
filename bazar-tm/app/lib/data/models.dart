@@ -115,6 +115,39 @@ class Product {
   /// False for a list tile from the server: description, all photos and variants come with the page.
   final bool detailed;
 
+  /// What the cart keeps on the phone between launches: enough to show the line and to order it.
+  /// The server checks the price and the stock again when the order is placed.
+  Map<String, dynamic> toSnapshot() => {
+    'id': id,
+    'shopId': shopId,
+    'categoryId': categoryId,
+    'title': title,
+    'price': price,
+    'stock': stock,
+    'colors': colors,
+    'sizes': sizes,
+    'photos': [
+      for (final ph in photos.take(1)) {'url': ph.url, 'thumbUrl': ph.thumbUrl},
+    ],
+  };
+
+  factory Product.fromSnapshot(Map<String, dynamic> j) => Product(
+    id: j['id'] as String,
+    shopId: j['shopId'] as String,
+    categoryId: j['categoryId'] as String,
+    title: j['title'] as String,
+    description: '',
+    price: j['price'] as num,
+    stock: (j['stock'] as num).toInt(),
+    colors: (j['colors'] as List).cast<String>(),
+    sizes: (j['sizes'] as List).cast<String>(),
+    photos: [
+      for (final ph in (j['photos'] as List).cast<Map<String, dynamic>>())
+        ProductPhoto(url: ph['url'] as String, thumbUrl: ph['thumbUrl'] as String),
+    ],
+    detailed: false,
+  );
+
   Product copyWith({bool? visible}) => Product(
     id: id,
     shopId: shopId,
@@ -143,6 +176,15 @@ class CartLine {
 
   String get key => '${product.id}|${color ?? ''}|${size ?? ''}';
   num get total => product.price * qty;
+
+  Map<String, dynamic> toJson() => {'product': product.toSnapshot(), 'color': color, 'size': size, 'qty': qty};
+
+  factory CartLine.fromJson(Map<String, dynamic> j) => CartLine(
+    product: Product.fromSnapshot(j['product'] as Map<String, dynamic>),
+    color: j['color'] as String?,
+    size: j['size'] as String?,
+    qty: (j['qty'] as num).toInt(),
+  );
 }
 
 class Order {

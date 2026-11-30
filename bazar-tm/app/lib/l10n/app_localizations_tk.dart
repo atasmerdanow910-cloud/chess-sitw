@@ -879,4 +879,93 @@ class AppLocalizationsTk extends AppLocalizations {
 
   @override
   String get shopLegalName => 'Ýuridik şahs ýa-da hususy telekeçi';
+
+  @override
+  String get signInToOrder => 'Sargyt etmek üçin ulgama giriň';
+
+  @override
+  String get signInForOrders => 'Sargytlaryňyzy görmek üçin ulgama giriň';
+
+  @override
+  String get errProductUnavailable => 'Käbir harytlar indi satylmaýar — olar sebetden aýryldy';
+
+  @override
+  String errOutOfStock(int count) {
+    return 'Şonça ýok: $count sany galdy. Sebet düzedildi';
+  }
+
+  @override
+  String get errOwnShop => 'Öz dükanyňyzdan sargyt edip bolmaýar';
+
+  @override
+  String get errTooManyOpenOrders => 'Köp sargyt söwdagärleriň jogabyna garaşýar. Jogaba garaşyň';
+
+  @override
+  String get errInvalidStatusChange => 'Sargyt eýýäm üýtgedi — maglumatlar täzelendi';
+
+  @override
+  String get errInvalidVariant => 'Reňki we ölçegi täzeden saýlaň';
+
+  @override
+  String priceChangedNote(String total) {
+    return 'Söwdagär bahany üýtgetdi: sargydyň jemi $total';
+  }
+
+  @override
+  String get stockReservedNote => 'Söwdagär jogap berýänçä haryt size goýuldy';
+
+  @override
+  String get cancelOrderQuestion => 'Sargydy ýatyrmalymy?';
+
+  @override
+  String get cancelReasonLabel => 'Ýatyrmagyň sebäbi';
+
+  @override
+  String get cancelReasonOptional => 'Sebäbi (hökman däl)';
+
+  @override
+  String get cancelReasonShopHint => 'Alyjy sebäbini görer';
+
+  @override
+  String get keepOrder => 'Ýatyrma';
+
+  @override
+  String get orderHistory => 'Sargydyň taryhy';
+
+  @override
+  String get cancelledByBuyer => 'Alyjy ýatyrdy';
+
+  @override
+  String get cancelledByShop => 'Dükan ýatyrdy';
+
+  @override
+  String get byBuyer => 'alyjy';
+
+  @override
+  String get byShop => 'dükan';
+
+  @override
+  String newOrdersNotice(int count) {
+    return 'Dükanyňyzda $count täze sargyt';
+  }
+
+  @override
+  String get openAction => 'Aç';
+
+  @override
+  String get filterActive => 'Işde';
+
+  @override
+  String get filterAll => 'Ählisi';
+
+  @override
+  String waitingOrders(int count) {
+    return 'Jogap garaşýar: $count';
+  }
+
+  @override
+  String get answerBuyersHint => 'Sargydy tassyklaň ýa-da alyja çatda ýazyň';
+
+  @override
+  String get deliveryContact => 'Nirä we kime';
 }

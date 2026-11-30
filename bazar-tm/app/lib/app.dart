@@ -8,9 +8,11 @@ import 'core/theme/app_theme.dart';
 import 'core/theme/tokens.dart';
 import 'data/auth_store.dart';
 import 'data/catalog.dart';
+import 'data/orders_remote.dart';
 import 'data/seller_remote.dart';
 import 'data/stores.dart';
 import 'features/onboarding/language_screen.dart';
+import 'features/seller/seller_panel_screen.dart';
 import 'features/shell/root_shell.dart';
 import 'l10n/app_localizations.dart';
 
@@ -32,7 +34,12 @@ class _BazarAppState extends State<BazarApp> {
   late final SellerRemoteStore _sellerRemote = SellerRemoteStore(widget.auth.api);
   late final ProductStore _products = ProductStore();
   late final CatalogSource _catalog = widget.auth.serverConnected ? RemoteCatalog(widget.auth.api) : DemoCatalog(_products);
-  late final CartStore _cart = CartStore();
+  late final CartStore _cart = CartStore(prefs: widget.settings.prefs);
+  late final OrdersApi _ordersApi = OrdersApi(widget.auth.api);
+  late final SellerOrdersWatch _sellerOrders = SellerOrdersWatch(_ordersApi)..onNewOrders = _announceNewOrders;
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
+  final _navigator = GlobalKey<NavigatorState>();
+  late final AppLifecycleListener _lifecycle;
   late final FavoritesStore _favorites = FavoritesStore(api: widget.auth.api, signedIn: () => widget.auth.signedIn);
   late final OrdersStore _orders = OrdersStore();
   late final ChatStore _chats = ChatStore();
@@ -47,6 +54,33 @@ class _BazarAppState extends State<BazarApp> {
     widget.auth.addListener(_onAuthChange);
     // The server keeps the user's language for messages and notifications.
     widget.settings.addListener(_syncLocale);
+    _lifecycle = AppLifecycleListener(
+      // Back on screen: check for new orders at once; in the background: no requests at all.
+      onResume: () {
+        if (_sellerId != null && widget.auth.serverConnected) _sellerOrders.start();
+      },
+      onHide: _sellerOrders.pause,
+    );
+    _onAuthChange();
+  }
+
+  /// A new order arrived while the app is open: say so, with a button to the shop's orders.
+  void _announceNewOrders(int added) {
+    final context = _navigator.currentContext;
+    if (context == null) return;
+    final l = AppLocalizations.of(context);
+    _messenger.currentState
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(l.newOrdersNotice(added)),
+          duration: const Duration(seconds: 8),
+          action: SnackBarAction(
+            label: l.openAction,
+            onPressed: () => _navigator.currentState?.push(MaterialPageRoute<void>(builder: (_) => const SellerPanelScreen(initialTab: 2))),
+          ),
+        ),
+      );
   }
 
   /// Another account (or none) must not see the previous person's data.
@@ -58,6 +92,8 @@ class _BazarAppState extends State<BazarApp> {
     if (sellerId != _sellerId) {
       _sellerId = sellerId;
       _sellerRemote.clear();
+      // A shop on the server learns about new orders; anyone else does not ask.
+      sellerId != null && widget.auth.serverConnected ? _sellerOrders.start() : _sellerOrders.stop();
     }
     if (user?.id != _userId) {
       _userId = user?.id;
@@ -76,7 +112,8 @@ class _BazarAppState extends State<BazarApp> {
   void dispose() {
     widget.settings.removeListener(_syncLocale);
     widget.auth.removeListener(_onAuthChange);
-    for (final n in <ChangeNotifier>[_sellerRemote, _products, _cart, _favorites, _orders, _chats, _tab, _catalogRequest]) {
+    _lifecycle.dispose();
+    for (final n in <ChangeNotifier>[_sellerRemote, _products, _cart, _favorites, _orders, _chats, _tab, _catalogRequest, _sellerOrders]) {
       n.dispose();
     }
     super.dispose();
@@ -90,6 +127,8 @@ class _BazarAppState extends State<BazarApp> {
       auth: widget.auth,
       sellerRemote: _sellerRemote,
       catalog: _catalog,
+      ordersApi: _ordersApi,
+      sellerOrders: _sellerOrders,
       products: _products,
       cart: _cart,
       favorites: _favorites,
@@ -102,6 +141,8 @@ class _BazarAppState extends State<BazarApp> {
         listenable: settings,
         builder: (context, _) => MaterialApp(
           debugShowCheckedModeBanner: false,
+          navigatorKey: _navigator,
+          scaffoldMessengerKey: _messenger,
           onGenerateTitle: (context) => AppLocalizations.of(context).appName,
           theme: _light,
           darkTheme: _dark,

@@ -2,10 +2,14 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app_scope.dart';
+import '../../core/api/api_client.dart';
 import '../../core/format/money.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/util/uuid.dart';
 import '../../data/models.dart';
+import '../../ui/api_errors.dart';
 import '../../ui/common.dart';
+import '../../ui/favorite_button.dart';
 import '../chat/chat_screen.dart';
 import '../orders/orders_screen.dart';
 
@@ -21,18 +25,34 @@ String? normalizeTmPhone(String input) {
 /// The form the server stores: "+99365123456".
 String? canonicalTmPhone(String input) => normalizeTmPhone(input)?.replaceAll(' ', '');
 
+/// What the confirmation shows: the order number and the total the server counted.
+class _Placed {
+  const _Placed({required this.number, required this.total, required this.cartTotal, required this.remote});
+
+  final String number;
+  final num total;
+  final num cartTotal;
+  final bool remote;
+}
+
 /// Checkout of one shop's items: contact, address, note on cash payment, confirmation.
+/// With a server, ordering needs an account (decision of Day 4).
 Future<void> showCheckoutSheet(BuildContext context, Shop shop) async {
-  final order = await showModalBottomSheet<Order>(
+  final app = context.app;
+  if (app.catalog.remote && !app.auth.signedIn) {
+    askToSignIn(context, context.l10n.signInToOrder);
+    return;
+  }
+  final placed = await showModalBottomSheet<_Placed>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     builder: (_) => _CheckoutSheet(shop: shop),
   );
-  if (order == null || !context.mounted) return;
+  if (placed == null || !context.mounted) return;
   await showModalBottomSheet<void>(
     context: context,
-    builder: (_) => _OrderPlaced(order: order, shop: shop),
+    builder: (_) => _OrderPlaced(placed: placed, shop: shop),
   );
 }
 
@@ -51,6 +71,12 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   final _phone = TextEditingController(text: '+993 ');
   final _address = TextEditingController();
   final _comment = TextEditingController();
+
+  /// One key for this checkout: if the connection drops and the person taps again, the server
+  /// recognises the repeat and makes one order, not two.
+  final _key = uuidV4();
+  bool _busy = false;
+  String? _error;
 
   @override
   void initState() {
@@ -71,12 +97,58 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     super.dispose();
   }
 
-  void _submit() {
-    if (!_form.currentState!.validate()) return;
+  Future<void> _submit() async {
+    if (_busy || !_form.currentState!.validate()) return;
     final app = context.app;
-    final lines = app.cart.takeShop(widget.shop.id);
-    final order = app.orders.place(shopId: widget.shop.id, lines: lines, name: _name.text.trim(), phone: normalizeTmPhone(_phone.text)!);
-    Navigator.pop(context, order);
+    final cartTotal = app.cart.totalFor(widget.shop.id);
+    if (!app.catalog.remote) {
+      final lines = app.cart.takeShop(widget.shop.id);
+      final order = app.orders.place(shopId: widget.shop.id, lines: lines, name: _name.text.trim(), phone: normalizeTmPhone(_phone.text)!);
+      Navigator.pop(context, _Placed(number: order.id, total: order.total, cartTotal: cartTotal, remote: false));
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final order = await app.ordersApi.place(
+        lines: app.cart.lines.where((l) => l.product.shopId == widget.shop.id).toList(),
+        name: _name.text.trim(),
+        phone: canonicalTmPhone(_phone.text)!,
+        address: _address.text.trim(),
+        comment: _comment.text.trim(),
+        key: _key,
+      );
+      app.cart.takeShop(widget.shop.id);
+      if (mounted) Navigator.pop(context, _Placed(number: '${order.number}', total: order.total, cartTotal: cartTotal, remote: true));
+    } on ApiException catch (e) {
+      if (mounted) _refused(e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// The server refused: fix the cart where it can, and say why in the form.
+  void _refused(ApiException e) {
+    final app = context.app;
+    final l = context.l10n;
+    var message = errorText(l, e);
+    switch (e.code) {
+      case 'product_unavailable':
+        app.cart.removeProducts({...(e.details['productIds'] as List? ?? const []).cast<String>()});
+      case 'out_of_stock':
+        final available = (e.details['available'] as num?)?.toInt() ?? 0;
+        app.cart.limitProduct(e.details['productId'] as String? ?? '', available);
+        message = l.errOutOfStock(available);
+    }
+    if (app.cart.lines.every((l) => l.product.shopId != widget.shop.id)) {
+      // Nothing of this shop is left to order: back to the cart, with the reason.
+      Navigator.pop(context);
+      context.showMessage(message);
+      return;
+    }
+    setState(() => _error = message);
   }
 
   @override
@@ -133,6 +205,24 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
               ),
               const SizedBox(height: AppSpace.sm),
               InfoNote(l.paymentNote, icon: Icons.payments_outlined),
+              if (_error != null) ...[
+                const SizedBox(height: AppSpace.md),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(AppSpace.md),
+                  decoration: BoxDecoration(color: p.danger.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(AppRadii.sm)),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.error_outline_rounded, size: 18, color: p.danger),
+                      const SizedBox(width: AppSpace.sm),
+                      Expanded(
+                        child: Text(_error!, style: context.text.bodySmall?.copyWith(color: p.text)),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: AppSpace.lg),
               Row(
                 children: [
@@ -144,7 +234,12 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
               const SizedBox(height: AppSpace.lg),
               SizedBox(
                 width: double.infinity,
-                child: FilledButton(onPressed: _submit, child: Text(l.placeOrder)),
+                child: FilledButton(
+                  onPressed: _busy ? null : _submit,
+                  child: _busy
+                      ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
+                      : Text(l.placeOrder),
+                ),
               ),
             ],
           ),
@@ -155,9 +250,9 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
 }
 
 class _OrderPlaced extends StatelessWidget {
-  const _OrderPlaced({required this.order, required this.shop});
+  const _OrderPlaced({required this.placed, required this.shop});
 
-  final Order order;
+  final _Placed placed;
   final Shop shop;
 
   @override
@@ -179,13 +274,19 @@ class _OrderPlaced extends StatelessWidget {
             const SizedBox(height: AppSpace.lg),
             Text(l.orderPlaced, style: context.text.titleLarge, textAlign: TextAlign.center),
             const SizedBox(height: AppSpace.xs),
-            Text(l.orderNumber(order.id), style: context.text.titleMedium?.copyWith(color: p.accent)),
+            Text(l.orderNumber(placed.number), style: context.text.titleMedium?.copyWith(color: p.accent)),
             const SizedBox(height: AppSpace.sm),
             Text(
               l.orderPlacedHint,
               textAlign: TextAlign.center,
               style: context.text.bodyMedium?.copyWith(color: p.textSecondary),
             ),
+            if (placed.remote) ...[const SizedBox(height: AppSpace.md), InfoNote(l.stockReservedNote, icon: Icons.inventory_2_outlined)],
+            // The shop changed a price while the product sat in the cart: the order uses the new one.
+            if (placed.remote && (placed.total - placed.cartTotal).abs() >= 0.01) ...[
+              const SizedBox(height: AppSpace.sm),
+              InfoNote(l.priceChangedNote(formatTmt(placed.total)), icon: Icons.sell_outlined),
+            ],
             const SizedBox(height: AppSpace.xl),
             Row(
               children: [

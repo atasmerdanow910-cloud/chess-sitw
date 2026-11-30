@@ -15,7 +15,7 @@ import 'favorites_screen.dart';
 import 'login_screen.dart';
 
 /// Version shown at the bottom of the profile.
-const appVersion = '0.4.0';
+const appVersion = '0.5.0';
 
 /// Profile tab: sign-in, orders, favorites, language, theme, seller entry.
 class ProfileScreen extends StatelessWidget {
@@ -30,7 +30,7 @@ class ProfileScreen extends StatelessWidget {
     return SafeArea(
       bottom: false,
       child: ListenableBuilder(
-        listenable: Listenable.merge([settings, app.orders, app.favorites, app.auth]),
+        listenable: Listenable.merge([settings, app.orders, app.favorites, app.auth, app.sellerOrders]),
         builder: (context, _) {
           final role = app.auth.user?.role;
           return ListView(
@@ -45,7 +45,8 @@ class ProfileScreen extends StatelessWidget {
                   _Row(
                     icon: Icons.receipt_long_outlined,
                     title: l.ordersTitle,
-                    trailing: app.orders.mine.isEmpty ? null : '${app.orders.mine.length}',
+                    // The demo counts its orders on the phone; real ones are on the server.
+                    trailing: app.catalog.remote || app.orders.mine.isEmpty ? null : '${app.orders.mine.length}',
                     onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const OrdersScreen())),
                   ),
                   _Row(
@@ -104,7 +105,14 @@ class ProfileScreen extends StatelessWidget {
               _Group(
                 children: [
                   if (role == UserRole.seller)
-                    _Row(icon: Icons.space_dashboard_outlined, title: l.sellerPanel, accent: true, onTap: () => _openSellerPanel(context))
+                    _Row(
+                      icon: Icons.space_dashboard_outlined,
+                      title: l.sellerPanel,
+                      accent: true,
+                      // New orders waiting for an answer.
+                      trailing: app.sellerOrders.waiting > 0 ? l.waitingOrders(app.sellerOrders.waiting) : null,
+                      onTap: () => _openSellerPanel(context),
+                    )
                   else if (role == UserRole.owner)
                     _Row(
                       icon: Icons.person_add_alt_1_outlined,

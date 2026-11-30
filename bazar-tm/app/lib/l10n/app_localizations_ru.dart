@@ -919,4 +919,101 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get shopLegalName => 'Юрлицо или ИП';
+
+  @override
+  String get signInToOrder => 'Войдите, чтобы оформить заказ';
+
+  @override
+  String get signInForOrders => 'Войдите, чтобы видеть свои заказы';
+
+  @override
+  String get errProductUnavailable => 'Часть товаров уже не продаётся — они убраны из корзины';
+
+  @override
+  String errOutOfStock(int count) {
+    return 'Столько нет в наличии: осталось $count шт. Корзина исправлена';
+  }
+
+  @override
+  String get errOwnShop => 'Нельзя заказать в своём магазине';
+
+  @override
+  String get errTooManyOpenOrders => 'Много заказов ждут ответа торговцев. Дождитесь ответа';
+
+  @override
+  String get errInvalidStatusChange => 'Заказ уже изменился — данные обновлены';
+
+  @override
+  String get errInvalidVariant => 'Выберите цвет и размер заново';
+
+  @override
+  String priceChangedNote(String total) {
+    return 'Торговец изменил цену: итог заказа $total';
+  }
+
+  @override
+  String get stockReservedNote => 'Товар отложен для вас, пока торговец не ответит';
+
+  @override
+  String get cancelOrderQuestion => 'Отменить заказ?';
+
+  @override
+  String get cancelReasonLabel => 'Причина отмены';
+
+  @override
+  String get cancelReasonOptional => 'Причина (необязательно)';
+
+  @override
+  String get cancelReasonShopHint => 'Покупатель увидит причину';
+
+  @override
+  String get keepOrder => 'Не отменять';
+
+  @override
+  String get orderHistory => 'История заказа';
+
+  @override
+  String get cancelledByBuyer => 'Отменён покупателем';
+
+  @override
+  String get cancelledByShop => 'Отменён магазином';
+
+  @override
+  String get byBuyer => 'покупатель';
+
+  @override
+  String get byShop => 'магазин';
+
+  @override
+  String newOrdersNotice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count новых заказа в вашем магазине',
+      many: '$count новых заказов в вашем магазине',
+      few: '$count новых заказа в вашем магазине',
+      one: 'Новый заказ в вашем магазине',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get openAction => 'Открыть';
+
+  @override
+  String get filterActive => 'В работе';
+
+  @override
+  String get filterAll => 'Все';
+
+  @override
+  String waitingOrders(int count) {
+    return 'Ждут ответа: $count';
+  }
+
+  @override
+  String get answerBuyersHint => 'Подтвердите заказ или напишите покупателю в чате';
+
+  @override
+  String get deliveryContact => 'Куда и кому';
 }
