@@ -2,6 +2,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_scope.dart';
+import '../core/cache/photo_provider.dart';
 import '../core/theme/tokens.dart';
 import '../data/seller_remote.dart';
 
@@ -23,8 +24,8 @@ class NetPhoto extends StatelessWidget {
     );
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
-      child: Image.network(
-        context.app.auth.api.mediaUrl(path),
+      child: Image(
+        image: photoProvider(context.app.auth.api.mediaUrl(path)),
         fit: fit,
         gaplessPlayback: true,
         loadingBuilder: (context, child, progress) => progress == null ? child : placeholder,

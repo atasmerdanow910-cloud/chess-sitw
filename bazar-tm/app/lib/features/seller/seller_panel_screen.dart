@@ -143,7 +143,7 @@ class _Overview extends StatelessWidget {
         final products = seller.products;
         final orders = app.orders.incoming;
         final views = products.fold(0, (sum, x) => sum + x.views);
-        final revenue = orders.where((o) => o.status != OrderStatus.cancelled).fold(0, (sum, o) => sum + o.total);
+        final revenue = orders.where((o) => o.status != OrderStatus.cancelled).fold<num>(0, (sum, o) => sum + o.total);
         final popular = [...products]..sort((a, b) => b.views.compareTo(a.views));
         return ListView(
           padding: _listPadding(context),
@@ -170,7 +170,7 @@ class _Overview extends StatelessWidget {
                     for (final (label, value) in [
                       (l.statViews, formatNumber(views)),
                       (l.statOrders, formatNumber(orders.length)),
-                      (l.statRevenue, formatNumber(revenue)),
+                      (l.statRevenue, formatNumber(revenue.round())),
                       (l.statProducts, formatNumber(products.length)),
                     ])
                       SizedBox(

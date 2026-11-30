@@ -849,4 +849,34 @@ class AppLocalizationsTk extends AppLocalizations {
 
   @override
   String get offline => 'Internet baglanyşygy ýok';
+
+  @override
+  String get noReviewsYet => 'Entek teswir ýok';
+
+  @override
+  String get signInForFavorites => 'Halanlaryňyzy saklamak üçin ulgama giriň';
+
+  @override
+  String get showPhone => 'Telefony görkez';
+
+  @override
+  String get signInForPhone => 'Dükanyň telefonyny görmek üçin ulgama giriň';
+
+  @override
+  String get shopPhone => 'Dükanyň telefony';
+
+  @override
+  String get productUnavailable => 'Haryt satuwdan aýryldy';
+
+  @override
+  String get loadFailed => 'Ýükläp bolmady';
+
+  @override
+  String get priceMinLabel => 'Iň pes baha, TMT';
+
+  @override
+  String get priceMaxLabel => 'Iň ýokary baha, TMT';
+
+  @override
+  String get shopLegalName => 'Ýuridik şahs ýa-da hususy telekeçi';
 }

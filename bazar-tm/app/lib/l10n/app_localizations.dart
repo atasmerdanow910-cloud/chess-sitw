@@ -1729,6 +1729,66 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Нет подключения к интернету'**
   String get offline;
+
+  /// No description provided for @noReviewsYet.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пока без отзывов'**
+  String get noReviewsYet;
+
+  /// No description provided for @signInForFavorites.
+  ///
+  /// In ru, this message translates to:
+  /// **'Войдите, чтобы сохранять избранное'**
+  String get signInForFavorites;
+
+  /// No description provided for @showPhone.
+  ///
+  /// In ru, this message translates to:
+  /// **'Показать телефон'**
+  String get showPhone;
+
+  /// No description provided for @signInForPhone.
+  ///
+  /// In ru, this message translates to:
+  /// **'Войдите, чтобы увидеть телефон магазина'**
+  String get signInForPhone;
+
+  /// No description provided for @shopPhone.
+  ///
+  /// In ru, this message translates to:
+  /// **'Телефон магазина'**
+  String get shopPhone;
+
+  /// No description provided for @productUnavailable.
+  ///
+  /// In ru, this message translates to:
+  /// **'Товар снят с продажи'**
+  String get productUnavailable;
+
+  /// No description provided for @loadFailed.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не удалось загрузить'**
+  String get loadFailed;
+
+  /// No description provided for @priceMinLabel.
+  ///
+  /// In ru, this message translates to:
+  /// **'Цена от, TMT'**
+  String get priceMinLabel;
+
+  /// No description provided for @priceMaxLabel.
+  ///
+  /// In ru, this message translates to:
+  /// **'Цена до, TMT'**
+  String get priceMaxLabel;
+
+  /// No description provided for @shopLegalName.
+  ///
+  /// In ru, this message translates to:
+  /// **'Юрлицо или ИП'**
+  String get shopLegalName;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

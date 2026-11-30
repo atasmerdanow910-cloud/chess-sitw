@@ -3,114 +3,190 @@ import 'package:material_ui/material_ui.dart';
 import '../../app_scope.dart';
 import '../../core/theme/glass.dart';
 import '../../core/theme/tokens.dart';
-import '../../data/mock_data.dart';
+import '../../data/catalog.dart';
+import '../../data/directory.dart';
 import '../../data/models.dart';
+import '../../ui/api_errors.dart';
 import '../../ui/cards.dart';
 import '../../ui/common.dart';
 import '../shell/root_shell.dart';
 
 /// Home: greeting, search pill, banners, categories, popular shops, new products.
-class HomeScreen extends StatelessWidget {
+/// Everything below the banners comes from the catalog in one request (one round trip on a slow network).
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  HomeData? _data;
+  Object? _error;
+  bool _loading = false;
+  Listenable? _changes;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_changes == null && _data == null && !_loading) {
+      _changes = context.app.catalog.changes?..addListener(_load);
+      _load();
+    }
+  }
+
+  @override
+  void dispose() {
+    _changes?.removeListener(_load);
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final catalog = context.app.catalog;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final data = await catalog.home();
+      if (mounted) setState(() => _data = data);
+    } catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final p = context.palette;
-    return CustomScrollView(
-      slivers: [
-        SliverToBoxAdapter(
-          child: SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.md, AppSpace.lg, 0),
-              child: Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(color: p.accentFill, borderRadius: BorderRadius.circular(13)),
-                    child: const Icon(Icons.storefront_rounded, color: Colors.white, size: 22),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(l.greeting, style: context.text.bodySmall?.copyWith(color: p.textSecondary)),
-                        Text(l.appName, style: context.text.titleLarge),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.lg, AppSpace.lg, 0),
-            child: Pressable(
-              semanticLabel: l.searchHint,
-              onTap: () => context.openCatalog(focusSearch: true),
-              child: GlassSurface(
-                radius: 18,
-                shadow: false,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+    final data = _data;
+    final categories = data?.categories ?? Directory.categories;
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverToBoxAdapter(
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.md, AppSpace.lg, 0),
                 child: Row(
                   children: [
-                    Icon(Icons.search_rounded, color: p.textSecondary),
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(color: p.accentFill, borderRadius: BorderRadius.circular(AppRadii.sm)),
+                      child: const Icon(Icons.storefront_rounded, color: Colors.white, size: 22),
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(l.searchHint, style: context.text.bodyLarge?.copyWith(color: p.textTertiary)),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(l.greeting, style: context.text.bodySmall?.copyWith(color: p.textSecondary)),
+                          Text(l.appName, style: context.text.titleLarge),
+                        ],
+                      ),
                     ),
                   ],
                 ),
               ),
             ),
           ),
-        ),
-        const SliverToBoxAdapter(child: _Banners()),
-        SliverToBoxAdapter(child: SectionHeader(l.categories)),
-        SliverToBoxAdapter(
-          child: SizedBox(
-            height: 92,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
-              itemCount: MockData.categories.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 6),
-              itemBuilder: (context, i) => _CategoryTile(category: MockData.categories[i]),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.lg, AppSpace.lg, 0),
+              child: Pressable(
+                semanticLabel: l.searchHint,
+                onTap: () => context.openCatalog(focusSearch: true),
+                child: GlassSurface(
+                  radius: AppRadii.md,
+                  shadow: false,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+                  child: Row(
+                    children: [
+                      Icon(Icons.search_rounded, color: p.textSecondary),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(l.searchHint, style: context.text.bodyLarge?.copyWith(color: p.textTertiary)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
-        SliverToBoxAdapter(
-          child: SectionHeader(l.popularShops, actionLabel: l.seeAll, onAction: () => context.openCatalog(shops: true)),
-        ),
-        SliverToBoxAdapter(
-          child: SizedBox(
-            height: 94,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
-              itemCount: MockData.shops.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (context, i) => ShopCard(shop: MockData.shops[i], width: 280),
+          const SliverToBoxAdapter(child: _Banners()),
+          SliverToBoxAdapter(child: SectionHeader(l.categories)),
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: 92,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+                itemCount: categories.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 6),
+                itemBuilder: (context, i) => _CategoryTile(category: categories[i]),
+              ),
             ),
           ),
-        ),
-        SliverToBoxAdapter(
-          child: SectionHeader(l.newProducts, actionLabel: l.seeAll, onAction: () => context.openCatalog()),
-        ),
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
-          sliver: ListenableBuilder(
-            listenable: context.app.products,
-            builder: (context, _) => productGrid(context.app.products.visible.where((x) => x.isNew).toList()),
-          ),
-        ),
-        SliverToBoxAdapter(child: SizedBox(height: navBarSpace(context))),
-      ],
+          if (data == null && _error != null)
+            SliverToBoxAdapter(
+              child: EmptyState(
+                icon: Icons.cloud_off_rounded,
+                title: l.loadFailed,
+                hint: errorText(l, _error!),
+                actionLabel: l.retry,
+                onAction: _load,
+              ),
+            )
+          else ...[
+            if (data == null || data.popularShops.isNotEmpty) ...[
+              SliverToBoxAdapter(
+                child: SectionHeader(l.popularShops, actionLabel: l.seeAll, onAction: () => context.openCatalog(shops: true)),
+              ),
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 94,
+                  child: data == null
+                      ? ListView(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+                          children: const [
+                            SizedBox(width: 280, child: Skeleton(height: 94, radius: AppRadii.lg)),
+                            SizedBox(width: 10),
+                            SizedBox(width: 280, child: Skeleton(height: 94, radius: AppRadii.lg)),
+                          ],
+                        )
+                      : ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+                          itemCount: data.popularShops.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 10),
+                          itemBuilder: (context, i) => ShopCard(shop: data.popularShops[i], width: 280),
+                        ),
+                ),
+              ),
+            ],
+            SliverToBoxAdapter(
+              child: SectionHeader(l.newProducts, actionLabel: l.seeAll, onAction: () => context.openCatalog()),
+            ),
+            if (data != null && data.newProducts.isEmpty)
+              SliverToBoxAdapter(
+                child: EmptyState(icon: Icons.inventory_2_outlined, title: l.productsEmpty),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+                sliver: data == null ? productGridSkeleton() : productGrid(data.newProducts),
+              ),
+          ],
+          SliverToBoxAdapter(child: SizedBox(height: navBarSpace(context))),
+        ],
+      ),
     );
   }
 }
@@ -135,7 +211,7 @@ class _CategoryTile extends StatelessWidget {
               height: 56,
               decoration: BoxDecoration(
                 color: category.color.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(AppRadii.md),
                 border: Border.all(color: p.line),
               ),
               child: Icon(category.icon, color: category.color),

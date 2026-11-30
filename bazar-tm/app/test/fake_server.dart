@@ -3,12 +3,14 @@ import 'dart:convert';
 import 'package:bazar_tm/core/api/api_client.dart';
 import 'package:bazar_tm/core/auth/session_storage.dart';
 import 'package:bazar_tm/data/auth_store.dart';
+import 'package:bazar_tm/data/catalog.dart' show foldForSearch;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'helpers.dart';
 
-/// A small stand-in for the Bazar TM API: sign-in, the seller panel and the owner's invites.
+/// A small stand-in for the Bazar TM API: sign-in, the seller panel, the owner's invites,
+/// the buyer's catalog and favorites.
 /// It answers with the same JSON and error codes as the real server (see server/test).
 class FakeServer {
   /// Seller's shop profile and products, by the seller's phone.
@@ -16,6 +18,12 @@ class FakeServer {
   final Map<String, List<Map<String, dynamic>>> products = {};
   final List<Map<String, dynamic>> invites = [];
   int uploads = 0;
+
+  /// Saved product ids, by the user's phone.
+  final Map<String, Set<String>> favorites = {};
+
+  /// Every request with its query string, e.g. "GET /catalog/products?search=…&sort=cheap".
+  final List<String> queries = [];
 
   static const categories = [
     {'id': 'clothes', 'parentId': null, 'nameRu': 'Одежда', 'nameTk': 'Eşikler', 'icon': 'checkroom'},
@@ -31,20 +39,25 @@ class FakeServer {
     int stock = 5,
     int photos = 0,
     bool visible = true,
+    String categoryId = 'phones',
+    int views = 0,
+    String description = '',
   }) {
     _counter++;
     final product = <String, dynamic>{
       'id': 'p-$_counter',
       'title': title,
-      'description': '',
-      'categoryId': 'phones',
+      'description': description,
+      'categoryId': categoryId,
       'price': price,
       'stock': stock,
       'visible': visible,
       'colors': <String>[],
       'sizes': <String>[],
       'photos': [for (var i = 0; i < photos; i++) _photo()],
-      'views': 0,
+      'views': views,
+      // Later products are newer, as on the server.
+      'createdAt': DateTime.utc(2026, 11, 1).add(Duration(minutes: _counter)).toIso8601String(),
     };
     products.putIfAbsent(sellerPhone, () => []).insert(0, product);
     return product;
@@ -145,6 +158,7 @@ class FakeServer {
     if (offline) throw http.ClientException('offline');
     final path = r.url.path.replaceFirst('/api/v1', '');
     paths.add('${r.method} $path');
+    queries.add('${r.method} $path${r.url.hasQuery ? '?${r.url.query}' : ''}');
     final multipart = r.headers['content-type']?.startsWith('multipart/') ?? false;
     final body = multipart || r.bodyBytes.isEmpty ? <String, dynamic>{} : jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
     final bearer = r.headers['Authorization']?.replaceFirst('Bearer ', '');
@@ -206,6 +220,161 @@ class FakeServer {
     if (path == '/categories' && r.method == 'GET') return _json(200, {'items': categories});
     if (path.startsWith('/seller/')) return _seller(r.method, path, body, me, multipart);
     if (path.startsWith('/admin/')) return _admin(r.method, path, body, me);
+    if (path.startsWith('/catalog/')) return _catalog(r.method, path, r.url.queryParameters, me);
+    if (path == '/favorites' || path.startsWith('/favorites/')) return _favorites(r.method, path, me);
+    return _error(404, 'not_found');
+  }
+
+  /// Products buyers may see: visible ones of active shops, with their shop.
+  Iterable<(Map<String, dynamic>, Map<String, dynamic>)> get _visible sync* {
+    for (final entry in products.entries) {
+      final shop = shops[entry.key];
+      if (shop == null || shop['status'] != 'active') continue;
+      for (final p in entry.value) {
+        if (p['visible'] == true) yield (p, shop);
+      }
+    }
+  }
+
+  Map<String, dynamic> _card(Map<String, dynamic> p, Map<String, dynamic> shop) => {
+    'id': p['id'],
+    'title': p['title'],
+    'categoryId': p['categoryId'],
+    'price': p['price'],
+    'stock': p['stock'],
+    'views': p['views'],
+    'createdAt': p['createdAt'],
+    'photo': (p['photos'] as List).isEmpty ? null : (p['photos'] as List).first,
+    'shop': {'id': shop['id'], 'name': shop['name'], 'logoUrl': shop['logoUrl']},
+  };
+
+  Map<String, dynamic> _shopCard(Map<String, dynamic> shop) => {
+    'id': shop['id'],
+    'name': shop['name'],
+    'logoUrl': shop['logoUrl'],
+    'address': shop['address'],
+    'productCount': _visible.where((v) => v.$2 == shop).length,
+  };
+
+  http.Response _catalog(String method, String path, Map<String, String> q, String? me) {
+    if (method != 'GET') return _error(404, 'not_found');
+    final parts = path.split('/'); // ['', 'catalog', 'products', id, 'contact']
+    if (path == '/catalog/home') {
+      final items = _visible.toList()..sort((a, b) => (b.$1['createdAt'] as String).compareTo(a.$1['createdAt'] as String));
+      return _json(200, {
+        'categories': categories,
+        'newProducts': [for (final (p, s) in items.take(12)) _card(p, s)],
+        'popularShops': [
+          for (final s in shops.values)
+            if (s['status'] == 'active' && _visible.any((v) => v.$2 == s)) _shopCard(s),
+        ],
+      });
+    }
+    if (path == '/catalog/products') {
+      final text = foldForSearch(q['search'] ?? '');
+      final min = num.tryParse(q['priceMin'] ?? '');
+      final max = num.tryParse(q['priceMax'] ?? '');
+      final list = _visible.where((v) {
+        final p = v.$1;
+        if (q['categoryId'] != null && p['categoryId'] != q['categoryId']) return false;
+        if (q['shopId'] != null && v.$2['id'] != q['shopId']) return false;
+        if (min != null && (p['price'] as num) < min) return false;
+        if (max != null && (p['price'] as num) > max) return false;
+        return text.isEmpty || foldForSearch(p['title'] as String).contains(text);
+      }).toList();
+      int by(Map<String, dynamic> a, Map<String, dynamic> b) => switch (q['sort'] ?? 'popular') {
+        'cheap' => (a['price'] as num).compareTo(b['price'] as num),
+        'expensive' => (b['price'] as num).compareTo(a['price'] as num),
+        'new' => (b['createdAt'] as String).compareTo(a['createdAt'] as String),
+        _ => (b['views'] as int).compareTo(a['views'] as int),
+      };
+      // In-stock goods always come first, as on the server.
+      list.sort((a, b) {
+        final stock = ((a.$1['stock'] as int) == 0 ? 1 : 0).compareTo((b.$1['stock'] as int) == 0 ? 1 : 0);
+        return stock != 0 ? stock : by(a.$1, b.$1);
+      });
+      return _json(200, _page([for (final (p, s) in list) _card(p, s)], q));
+    }
+    if (parts.length == 4 && parts[2] == 'products') {
+      final found = _visible.where((v) => v.$1['id'] == parts[3]).firstOrNull;
+      if (found == null) return _error(404, 'not_found');
+      final (p, shop) = found;
+      final detail = {
+        ..._card(p, shop),
+        'description': p['description'],
+        'colors': p['colors'],
+        'sizes': p['sizes'],
+        'photos': p['photos'],
+        'shop': {'id': shop['id'], 'name': shop['name'], 'logoUrl': shop['logoUrl'], 'address': shop['address'], 'hours': shop['hours']},
+      }..remove('photo');
+      return _json(200, detail);
+    }
+    if (path == '/catalog/shops') {
+      final text = foldForSearch(q['search'] ?? '');
+      final list = [
+        for (final s in shops.values)
+          if (s['status'] == 'active' && (text.isEmpty || foldForSearch(s['name'] as String).contains(text))) _shopCard(s),
+      ];
+      return _json(200, _page(list, q));
+    }
+    final shop = parts.length >= 4 && parts[2] == 'shops'
+        ? shops.values.where((s) => s['id'] == parts[3] && s['status'] == 'active').firstOrNull
+        : null;
+    if (shop == null) return _error(404, 'not_found');
+    if (parts.length == 4) {
+      return _json(200, {
+        ..._shopCard(shop),
+        'description': shop['description'],
+        'hours': shop['hours'],
+        'legalName': shop['legalName'],
+        'returnPolicy': shop['returnPolicy'],
+        'hasPhone': (shop['phone'] as String? ?? '').isNotEmpty,
+        'createdAt': '2026-11-01T00:00:00.000Z',
+      });
+    }
+    if (parts.length == 5 && parts[4] == 'contact') {
+      // Only signed-in users get the phone (decision of Day 4).
+      if (me == null) return _error(401, 'unauthorized');
+      final phone = shop['phone'] as String? ?? '';
+      return _json(200, {'phone': phone.isEmpty ? null : phone});
+    }
+    return _error(404, 'not_found');
+  }
+
+  Map<String, dynamic> _page(List<Map<String, dynamic>> all, Map<String, String> q) {
+    final offset = int.tryParse(q['offset'] ?? '') ?? 0;
+    final limit = int.tryParse(q['limit'] ?? '') ?? 20;
+    final end = offset + limit > all.length ? all.length : offset + limit;
+    return {
+      'items': offset >= all.length ? <Map<String, dynamic>>[] : all.sublist(offset, end),
+      'hasMore': end < all.length,
+      if (offset == 0) 'total': all.length,
+    };
+  }
+
+  http.Response _favorites(String method, String path, String? me) {
+    if (me == null) return _error(401, 'unauthorized');
+    final mine = favorites.putIfAbsent(me, () => <String>{});
+    final visible = {for (final (p, s) in _visible) p['id'] as String: (p, s)};
+    if (path == '/favorites' && method == 'GET') {
+      return _json(200, {
+        'items': [
+          for (final id in mine.toList().reversed)
+            if (visible[id] != null) _card(visible[id]!.$1, visible[id]!.$2),
+        ],
+      });
+    }
+    if (path == '/favorites/ids' && method == 'GET') return _json(200, {'ids': mine.where(visible.containsKey).toList()});
+    final id = path.split('/').last;
+    if (method == 'PUT') {
+      if (!visible.containsKey(id)) return _error(404, 'not_found');
+      mine.add(id);
+      return http.Response('', 204);
+    }
+    if (method == 'DELETE') {
+      mine.remove(id);
+      return http.Response('', 204);
+    }
     return _error(404, 'not_found');
   }
 

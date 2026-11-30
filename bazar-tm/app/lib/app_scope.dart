@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/settings/app_settings.dart';
 import 'core/theme/tokens.dart';
 import 'data/auth_store.dart';
+import 'data/catalog.dart';
 import 'data/seller_remote.dart';
 import 'data/stores.dart';
 import 'l10n/app_localizations.dart';
@@ -25,6 +26,7 @@ class AppScope extends InheritedWidget {
     required this.settings,
     required this.auth,
     required this.sellerRemote,
+    required this.catalog,
     required this.products,
     required this.cart,
     required this.favorites,
@@ -41,6 +43,9 @@ class AppScope extends InheritedWidget {
 
   /// The seller panel's data on the server (only for a signed-in seller).
   final SellerRemoteStore sellerRemote;
+
+  /// The buyer's catalog: from the server, or demo data when the app has no server.
+  final CatalogSource catalog;
   final ProductStore products;
   final CartStore cart;
   final FavoritesStore favorites;

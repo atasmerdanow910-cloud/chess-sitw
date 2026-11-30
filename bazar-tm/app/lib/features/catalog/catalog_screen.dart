@@ -3,18 +3,19 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app_scope.dart';
-import '../../core/format/money.dart';
 import '../../core/theme/glass.dart';
 import '../../core/theme/tokens.dart';
-import '../../data/mock_data.dart';
+import '../../data/catalog.dart';
+import '../../data/directory.dart';
 import '../../data/models.dart';
+import '../../ui/api_errors.dart';
 import '../../ui/cards.dart';
 import '../../ui/common.dart';
+import '../seller/remote_product_edit_screen.dart' show parsePrice, priceText;
 import '../shell/root_shell.dart';
 
-enum CatalogSort { popular, cheap, expensive, newest }
-
-/// Catalog: search over products and shops, category chips, price filter and sorting.
+/// Catalog: search over products and shops, category chips, price from/to and sorting.
+/// Results come page by page (20 at a time) as the list scrolls: little data on a slow network.
 class CatalogScreen extends StatefulWidget {
   const CatalogScreen({super.key});
 
@@ -25,29 +26,52 @@ class CatalogScreen extends StatefulWidget {
 class _CatalogScreenState extends State<CatalogScreen> {
   final _query = TextEditingController();
   final _focus = FocusNode();
+  final _productsScroll = ScrollController();
+  final _shopsScroll = ScrollController();
   Timer? _debounce;
-  bool _loading = false;
-  bool _shops = false;
-  String? _category;
-  RangeValues? _price;
-  CatalogSort _sort = CatalogSort.popular;
   ValueNotifier<CatalogRequest?>? _requests;
+  Listenable? _changes;
+
+  bool _shopsTab = false;
+  String? _category;
+  num? _priceMin;
+  num? _priceMax;
+  CatalogSort _sort = CatalogSort.popular;
+
+  final _products = _PagedList<Product>();
+  final _shops = _PagedList<Shop>();
+
+  CatalogSource get _catalog => context.app.catalog;
+
+  @override
+  void initState() {
+    super.initState();
+    _productsScroll.addListener(() => _nearEnd(_productsScroll, _loadMoreProducts));
+    _shopsScroll.addListener(() => _nearEnd(_shopsScroll, _loadMoreShops));
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_requests == null) {
       _requests = context.app.catalogRequest..addListener(_onRequest);
+      _changes = _catalog.changes?..addListener(_reloadAll);
       _onRequest();
+      if (!_products.started) _reloadProducts();
     }
   }
 
   @override
   void dispose() {
     _requests?.removeListener(_onRequest);
+    _changes?.removeListener(_reloadAll);
     _debounce?.cancel();
     _query.dispose();
     _focus.dispose();
+    _productsScroll.dispose();
+    _shopsScroll.dispose();
+    _products.dispose();
+    _shops.dispose();
     super.dispose();
   }
 
@@ -55,77 +79,74 @@ class _CatalogScreenState extends State<CatalogScreen> {
   void _onRequest() {
     final r = _requests?.value;
     if (r == null) return;
+    _requests!.value = null;
     setState(() {
-      _shops = r.shops;
+      _shopsTab = r.shops;
       if (!r.shops) _category = r.categoryId;
     });
+    r.shops ? _reloadShops() : _reloadProducts();
     if (r.focusSearch) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _focus.requestFocus();
       });
     }
-    _requests!.value = null;
   }
 
-  /// Shows skeletons for a moment while typing — the same pause the server search will have.
+  void _nearEnd(ScrollController c, VoidCallback loadMore) {
+    if (c.hasClients && c.position.extentAfter < 600) loadMore();
+  }
+
+  /// Waits for a pause in typing, so the server gets one search instead of one per letter.
+  /// The progress bar shows at once, so the person sees the search is on its way.
   void _onQueryChanged(String _) {
     _debounce?.cancel();
-    setState(() => _loading = true);
+    (_shopsTab ? _shops : _products).pending();
     _debounce = Timer(const Duration(milliseconds: 350), () {
-      if (mounted) setState(() => _loading = false);
+      if (!mounted) return;
+      _shopsTab ? _reloadShops() : _reloadProducts();
     });
   }
 
-  int get _maxPrice => MockData.products.fold(0, (m, p) => p.price > m ? p.price : m);
-  bool get _filtered => _price != null || _sort != CatalogSort.popular;
-
-  List<Product> _products(List<Product> all, Locale locale) {
-    final q = _query.text.trim().toLowerCase();
-    final list = all.where((p) {
-      if (_category != null && p.categoryId != _category) return false;
-      if (_price != null && (p.price < _price!.start || p.price > _price!.end)) return false;
-      if (q.isEmpty) return true;
-      final shop = MockData.shop(p.shopId);
-      final cat = MockData.category(p.categoryId);
-      return p.title.toLowerCase().contains(q) ||
-          shop.name.toLowerCase().contains(q) ||
-          cat.nameRu.toLowerCase().contains(q) ||
-          cat.nameTk.toLowerCase().contains(q);
-    }).toList();
-    switch (_sort) {
-      case CatalogSort.popular:
-        list.sort((a, b) => b.views.compareTo(a.views));
-      case CatalogSort.cheap:
-        list.sort((a, b) => a.price.compareTo(b.price));
-      case CatalogSort.expensive:
-        list.sort((a, b) => b.price.compareTo(a.price));
-      case CatalogSort.newest:
-        list.sort((a, b) => (b.isNew ? 1 : 0).compareTo(a.isNew ? 1 : 0));
-    }
-    return list;
+  void _reloadAll() {
+    _reloadProducts();
+    if (_shops.started) _reloadShops();
   }
 
-  List<Shop> _shopsFound(Locale locale) {
-    final q = _query.text.trim().toLowerCase();
-    if (q.isEmpty) return MockData.shops;
-    return MockData.shops
-        .where(
-          (s) => s.name.toLowerCase().contains(q) || s.description(locale).toLowerCase().contains(q) || s.market.toLowerCase().contains(q),
-        )
-        .toList();
+  ProductQuery get _productQuery =>
+      ProductQuery(search: _query.text, categoryId: _category, priceMin: _priceMin, priceMax: _priceMax, sort: _sort);
+
+  Future<void> _reloadProducts() => _products.reload((offset) => _catalog.products(_productQuery.page(offset)));
+
+  Future<void> _loadMoreProducts() => _products.loadMore((offset) => _catalog.products(_productQuery.page(offset)));
+
+  Future<void> _reloadShops() => _shops.reload((offset) => _catalog.shops(search: _query.text, offset: offset));
+
+  Future<void> _loadMoreShops() => _shops.loadMore((offset) => _catalog.shops(search: _query.text, offset: offset));
+
+  void _resetFilters() {
+    _query.clear();
+    setState(() {
+      _category = null;
+      _priceMin = null;
+      _priceMax = null;
+      _sort = CatalogSort.popular;
+    });
+    _reloadProducts();
   }
 
   Future<void> _openFilters() async {
-    final result = await showModalBottomSheet<(RangeValues?, CatalogSort)>(
+    final result = await showModalBottomSheet<_Filters>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => _FilterSheet(max: _maxPrice, price: _price, sort: _sort),
+      builder: (_) => _FilterSheet(initial: _Filters(_priceMin, _priceMax, _sort)),
     );
     if (result == null) return;
     setState(() {
-      _price = result.$1;
-      _sort = result.$2;
+      _priceMin = result.min;
+      _priceMax = result.max;
+      _sort = result.sort;
     });
+    _reloadProducts();
   }
 
   @override
@@ -141,15 +162,21 @@ class _CatalogScreenState extends State<CatalogScreen> {
             child: Column(
               children: [
                 GlassSurface(
-                  radius: 18,
+                  radius: AppRadii.md,
                   shadow: false,
                   child: TextField(
                     controller: _query,
                     focusNode: _focus,
                     textInputAction: TextInputAction.search,
+                    maxLength: 60,
                     onChanged: _onQueryChanged,
+                    onSubmitted: (_) {
+                      _debounce?.cancel();
+                      _shopsTab ? _reloadShops() : _reloadProducts();
+                    },
                     decoration: InputDecoration(
                       filled: false,
+                      counterText: '',
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
                       focusedBorder: InputBorder.none,
@@ -164,7 +191,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                 icon: const Icon(Icons.close_rounded),
                                 onPressed: () {
                                   _query.clear();
-                                  _onQueryChanged('');
+                                  _debounce?.cancel();
+                                  _shopsTab ? _reloadShops() : _reloadProducts();
                                 },
                               ),
                       ),
@@ -180,15 +208,24 @@ class _CatalogScreenState extends State<CatalogScreen> {
                       ButtonSegment(value: false, label: Text(l.productsTab), icon: const Icon(Icons.grid_view_rounded, size: 18)),
                       ButtonSegment(value: true, label: Text(l.shopsTab), icon: const Icon(Icons.storefront_rounded, size: 18)),
                     ],
-                    selected: {_shops},
-                    onSelectionChanged: (s) => setState(() => _shops = s.first),
+                    selected: {_shopsTab},
+                    onSelectionChanged: (s) {
+                      setState(() => _shopsTab = s.first);
+                      // The same words search the other list too.
+                      _shopsTab ? _reloadShops() : _reloadProducts();
+                    },
                   ),
                 ),
               ],
             ),
           ),
         ),
-        Expanded(child: _shops ? _buildShops(context) : _buildProducts(context)),
+        Expanded(
+          child: ListenableBuilder(
+            listenable: Listenable.merge([_products, _shops]),
+            builder: (context, _) => _shopsTab ? _buildShops(context) : _buildProducts(context),
+          ),
+        ),
       ],
     );
   }
@@ -196,102 +233,141 @@ class _CatalogScreenState extends State<CatalogScreen> {
   Widget _buildProducts(BuildContext context) {
     final l = context.l10n;
     final p = context.palette;
-    return ListenableBuilder(
-      listenable: context.app.products,
-      builder: (context, _) {
-        final items = _products(context.app.products.visible, context.locale);
-        return CustomScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          slivers: [
-            SliverToBoxAdapter(
-              child: SizedBox(
-                height: 48,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg, vertical: 4),
-                  children: [
-                    _chip(l.allCategories, _category == null, () => setState(() => _category = null)),
-                    for (final c in MockData.categories)
-                      _chip(c.name(context.locale), _category == c.id, () => setState(() => _category = _category == c.id ? null : c.id)),
-                  ],
-                ),
+    final list = _products;
+    final filtered = _priceMin != null || _priceMax != null || _sort != CatalogSort.popular;
+    return RefreshIndicator(
+      onRefresh: _reloadProducts,
+      child: CustomScrollView(
+        controller: _productsScroll,
+        physics: const AlwaysScrollableScrollPhysics(),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        slivers: [
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: 48,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg, vertical: 4),
+                children: [
+                  _chip(l.allCategories, _category == null, () {
+                    setState(() => _category = null);
+                    _reloadProducts();
+                  }),
+                  for (final c in Directory.categories)
+                    _chip(c.name(context.locale), _category == c.id, () {
+                      setState(() => _category = _category == c.id ? null : c.id);
+                      _reloadProducts();
+                    }),
+                ],
               ),
             ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.sm, AppSpace.sm, AppSpace.sm),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _loading ? ' ' : l.foundCount(items.length),
-                        style: context.text.bodyMedium?.copyWith(color: p.textSecondary),
-                      ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.sm, AppSpace.sm, AppSpace.sm),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      list.total == null || list.loading ? ' ' : l.foundCount(list.total!),
+                      style: context.text.bodyMedium?.copyWith(color: p.textSecondary),
                     ),
-                    TextButton.icon(
-                      onPressed: _openFilters,
-                      icon: Badge(isLabelVisible: _filtered, smallSize: 8, child: const Icon(Icons.tune_rounded, size: 20)),
-                      label: Text(l.filters),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            if (_loading)
-              SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
-                sliver: SliverGrid(
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 260,
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 12,
-                    childAspectRatio: 0.62,
                   ),
-                  delegate: SliverChildBuilderDelegate((context, i) => const _ProductSkeleton(), childCount: 4),
-                ),
-              )
-            else if (items.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: EmptyState(
-                  icon: Icons.search_off_rounded,
-                  title: l.nothingFound,
-                  hint: l.nothingFoundHint,
-                  actionLabel: l.reset,
-                  onAction: () {
-                    _query.clear();
-                    setState(() {
-                      _category = null;
-                      _price = null;
-                      _sort = CatalogSort.popular;
-                    });
-                  },
-                ),
-              )
-            else
-              SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
-                sliver: productGrid(items),
+                  TextButton.icon(
+                    onPressed: _openFilters,
+                    icon: Badge(isLabelVisible: filtered, smallSize: 8, child: const Icon(Icons.tune_rounded, size: 20)),
+                    label: Text(l.filters),
+                  ),
+                ],
               ),
-            SliverToBoxAdapter(child: SizedBox(height: navBarSpace(context))),
+            ),
+          ),
+          if (list.loading && list.items.isNotEmpty)
+            const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
+                child: LinearProgressIndicator(minHeight: 2),
+              ),
+            ),
+          if (list.loading && list.items.isEmpty)
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+              sliver: productGridSkeleton(),
+            )
+          else if (list.error != null && list.items.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: EmptyState(
+                icon: Icons.cloud_off_rounded,
+                title: l.loadFailed,
+                hint: errorText(l, list.error!),
+                actionLabel: l.retry,
+                onAction: _reloadProducts,
+              ),
+            )
+          else if (list.items.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: EmptyState(
+                icon: Icons.search_off_rounded,
+                title: l.nothingFound,
+                hint: l.nothingFoundHint,
+                actionLabel: l.reset,
+                onAction: _resetFilters,
+              ),
+            )
+          else ...[
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+              sliver: productGrid(list.items),
+            ),
+            SliverToBoxAdapter(
+              child: LoadMoreFooter(loading: list.loadingMore, failed: list.moreFailed, onRetry: _loadMoreProducts),
+            ),
           ],
-        );
-      },
+          SliverToBoxAdapter(child: SizedBox(height: navBarSpace(context))),
+        ],
+      ),
     );
   }
 
   Widget _buildShops(BuildContext context) {
     final l = context.l10n;
-    final shops = _shopsFound(context.locale);
-    if (shops.isEmpty) {
-      return EmptyState(icon: Icons.search_off_rounded, title: l.nothingFound, hint: l.nothingFoundHint);
+    final list = _shops;
+    if (list.loading && list.items.isEmpty) return const Center(child: CircularProgressIndicator());
+    if (list.error != null && list.items.isEmpty) {
+      return EmptyState(
+        icon: Icons.cloud_off_rounded,
+        title: l.loadFailed,
+        hint: errorText(l, list.error!),
+        actionLabel: l.retry,
+        onAction: _reloadShops,
+      );
     }
-    return ListView.separated(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.sm, AppSpace.lg, navBarSpace(context)),
-      itemCount: shops.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
-      itemBuilder: (context, i) => ShopCard(shop: shops[i]),
+    if (list.items.isEmpty) return EmptyState(icon: Icons.search_off_rounded, title: l.nothingFound, hint: l.nothingFoundHint);
+    final shopsList = RefreshIndicator(
+      onRefresh: _reloadShops,
+      child: ListView.separated(
+        controller: _shopsScroll,
+        physics: const AlwaysScrollableScrollPhysics(),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.sm, AppSpace.lg, navBarSpace(context)),
+        itemCount: list.items.length + 1,
+        separatorBuilder: (_, _) => const SizedBox(height: 10),
+        itemBuilder: (context, i) => i < list.items.length
+            ? ShopCard(shop: list.items[i])
+            : LoadMoreFooter(loading: list.loadingMore, failed: list.moreFailed, onRetry: _loadMoreShops),
+      ),
+    );
+    if (!list.loading) return shopsList;
+    return Column(
+      children: [
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: AppSpace.lg),
+          child: LinearProgressIndicator(minHeight: 2),
+        ),
+        Expanded(child: shopsList),
+      ],
     );
   }
 
@@ -308,122 +384,206 @@ class _CatalogScreenState extends State<CatalogScreen> {
   );
 }
 
-class _ProductSkeleton extends StatelessWidget {
-  const _ProductSkeleton();
+/// A list loaded page by page. A newer request always wins: an answer to an older search that
+/// arrives late (slow network) is thrown away instead of replacing fresher results.
+class _PagedList<T> extends ChangeNotifier {
+  final List<T> items = [];
+  bool started = false;
+  bool loading = false;
+  bool loadingMore = false;
+  bool moreFailed = false;
+  bool hasMore = false;
+  int? total;
+  Object? error;
+  int _generation = 0;
+  bool _disposed = false;
+
+  /// A search is about to start (the person is typing): show progress right away.
+  void pending() {
+    if (loading) return;
+    loading = true;
+    _notify();
+  }
+
+  Future<void> reload(Future<Paged<T>> Function(int offset) fetch) async {
+    final generation = ++_generation;
+    started = true;
+    loading = true;
+    loadingMore = false;
+    moreFailed = false;
+    error = null;
+    _notify();
+    try {
+      final page = await fetch(0);
+      if (generation != _generation) return;
+      items
+        ..clear()
+        ..addAll(page.items);
+      hasMore = page.hasMore;
+      total = page.total;
+    } catch (e) {
+      if (generation != _generation) return;
+      items.clear();
+      error = e;
+      total = null;
+    } finally {
+      if (generation == _generation) {
+        loading = false;
+        _notify();
+      }
+    }
+  }
+
+  Future<void> loadMore(Future<Paged<T>> Function(int offset) fetch) async {
+    if (!hasMore || loading || loadingMore) return;
+    final generation = _generation;
+    loadingMore = true;
+    moreFailed = false;
+    _notify();
+    try {
+      final page = await fetch(items.length);
+      if (generation != _generation) return;
+      items.addAll(page.items);
+      hasMore = page.hasMore;
+    } catch (_) {
+      if (generation == _generation) moreFailed = true;
+    } finally {
+      if (generation == _generation) {
+        loadingMore = false;
+        _notify();
+      }
+    }
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
 
   @override
-  Widget build(BuildContext context) => SurfaceCard(
-    padding: const EdgeInsets.all(4),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: const [
-        AspectRatio(aspectRatio: 1, child: Skeleton(radius: AppRadii.md)),
-        Padding(
-          padding: EdgeInsets.fromLTRB(8, 12, 8, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Skeleton(width: 80, height: 16),
-              SizedBox(height: 8),
-              Skeleton(height: 12),
-              SizedBox(height: 6),
-              Skeleton(width: 100, height: 12),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 }
 
-/// Price range and sorting. Returns the new values on "Apply".
-class _FilterSheet extends StatefulWidget {
-  const _FilterSheet({required this.max, required this.price, required this.sort});
+class _Filters {
+  const _Filters(this.min, this.max, this.sort);
 
-  final int max;
-  final RangeValues? price;
+  final num? min;
+  final num? max;
   final CatalogSort sort;
+}
+
+/// Price from/to in manat and sorting. Returns the new values on "Apply".
+class _FilterSheet extends StatefulWidget {
+  const _FilterSheet({required this.initial});
+
+  final _Filters initial;
 
   @override
   State<_FilterSheet> createState() => _FilterSheetState();
 }
 
 class _FilterSheetState extends State<_FilterSheet> {
-  late RangeValues _range = widget.price ?? RangeValues(0, widget.max.toDouble());
-  late CatalogSort _sort = widget.sort;
+  final _form = GlobalKey<FormState>();
+  late final _min = TextEditingController(text: widget.initial.min == null ? '' : priceText(widget.initial.min!.toDouble()));
+  late final _max = TextEditingController(text: widget.initial.max == null ? '' : priceText(widget.initial.max!.toDouble()));
+  late CatalogSort _sort = widget.initial.sort;
+
+  @override
+  void dispose() {
+    _min.dispose();
+    _max.dispose();
+    super.dispose();
+  }
+
+  String? _validate(String? v) => (v == null || v.trim().isEmpty || parsePrice(v) != null) ? null : context.l10n.invalidPrice;
+
+  void _apply() {
+    if (!_form.currentState!.validate()) return;
+    num? min = _min.text.trim().isEmpty ? null : parsePrice(_min.text);
+    num? max = _max.text.trim().isEmpty ? null : parsePrice(_max.text);
+    // "From 500 to 100" surely means 100 to 500.
+    if (min != null && max != null && min > max) (min, max) = (max, min);
+    Navigator.pop(context, _Filters(min, max, _sort));
+  }
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final p = context.palette;
-    final max = widget.max.toDouble();
     final sorts = {
       CatalogSort.popular: l.sortPopular,
+      CatalogSort.newest: l.sortNew,
       CatalogSort.cheap: l.sortCheap,
       CatalogSort.expensive: l.sortExpensive,
-      CatalogSort.newest: l.sortNew,
     };
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(AppSpace.xl, 0, AppSpace.xl, AppSpace.lg),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(l.filters, style: context.text.titleLarge),
-            const SizedBox(height: AppSpace.xl),
-            FieldLabel(l.price),
-            Row(
-              children: [
-                Text('${l.priceFrom} ${formatTmt(_range.start.round())}', style: context.text.bodyMedium),
-                const Spacer(),
-                Text('${l.priceTo} ${formatTmt(_range.end.round())}', style: context.text.bodyMedium),
-              ],
-            ),
-            RangeSlider(
-              values: _range,
-              min: 0,
-              max: max,
-              divisions: (max / 50).ceil(),
-              activeColor: p.accentFill,
-              labels: RangeLabels(formatTmt(_range.start.round()), formatTmt(_range.end.round())),
-              onChanged: (v) => setState(() => _range = v),
-            ),
-            const SizedBox(height: AppSpace.md),
-            FieldLabel(l.sort),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final e in sorts.entries)
-                  ChoiceChip(
-                    label: Text(e.value),
-                    selected: _sort == e.key,
-                    showCheckmark: false,
-                    labelStyle: _sort == e.key ? context.text.labelMedium?.copyWith(color: p.accent) : null,
-                    onSelected: (_) => setState(() => _sort = e.key),
+        padding: EdgeInsets.fromLTRB(AppSpace.xl, 0, AppSpace.xl, AppSpace.lg + MediaQuery.viewInsetsOf(context).bottom),
+        child: Form(
+          key: _form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(l.filters, style: context.text.titleLarge),
+              const SizedBox(height: AppSpace.xl),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _min,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(labelText: l.priceMinLabel),
+                      validator: _validate,
+                    ),
                   ),
-              ],
-            ),
-            const SizedBox(height: AppSpace.xl),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(onPressed: () => Navigator.pop(context, (null, CatalogSort.popular)), child: Text(l.reset)),
-                ),
-                const SizedBox(width: AppSpace.md),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: () {
-                      final full = _range.start <= 0 && _range.end >= max;
-                      Navigator.pop(context, (full ? null : _range, _sort));
-                    },
-                    child: Text(l.apply),
+                  const SizedBox(width: AppSpace.md),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _max,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(labelText: l.priceMaxLabel),
+                      validator: _validate,
+                    ),
                   ),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+              const SizedBox(height: AppSpace.lg),
+              FieldLabel(l.sort),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final e in sorts.entries)
+                    ChoiceChip(
+                      label: Text(e.value),
+                      selected: _sort == e.key,
+                      showCheckmark: false,
+                      labelStyle: _sort == e.key ? context.text.labelMedium?.copyWith(color: p.accent) : null,
+                      onSelected: (_) => setState(() => _sort = e.key),
+                    ),
+                ],
+              ),
+              const SizedBox(height: AppSpace.xl),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(context, const _Filters(null, null, CatalogSort.popular)),
+                      child: Text(l.reset),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.md),
+                  Expanded(
+                    child: FilledButton(onPressed: _apply, child: Text(l.apply)),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

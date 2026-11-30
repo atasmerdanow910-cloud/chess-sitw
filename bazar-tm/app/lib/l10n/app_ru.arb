@@ -298,5 +298,15 @@
 
   "retry": "Повторить",
   "loadError": "Не удалось загрузить",
-  "offline": "Нет подключения к интернету"
+  "offline": "Нет подключения к интернету",
+  "noReviewsYet": "Пока без отзывов",
+  "signInForFavorites": "Войдите, чтобы сохранять избранное",
+  "showPhone": "Показать телефон",
+  "signInForPhone": "Войдите, чтобы увидеть телефон магазина",
+  "shopPhone": "Телефон магазина",
+  "productUnavailable": "Товар снят с продажи",
+  "loadFailed": "Не удалось загрузить",
+  "priceMinLabel": "Цена от, TMT",
+  "priceMaxLabel": "Цена до, TMT",
+  "shopLegalName": "Юрлицо или ИП"
 }

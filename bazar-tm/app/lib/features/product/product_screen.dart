@@ -1,16 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app_scope.dart';
+import '../../core/api/api_client.dart';
 import '../../core/theme/tokens.dart';
-import '../../data/mock_data.dart';
+import '../../data/catalog.dart';
+import '../../data/directory.dart';
 import '../../data/models.dart';
+import '../../ui/api_errors.dart';
 import '../../ui/cards.dart';
 import '../../ui/common.dart';
+import '../../ui/favorite_button.dart';
 import '../../ui/report_sheet.dart';
 import '../chat/chat_screen.dart';
 import '../shop/shop_screen.dart';
 
 /// Product card: photo gallery, price, stock, variants, description, shop, chat and cart.
+/// Opens at once with what the list tile knew, then fills in the full product from the catalog.
 class ProductScreen extends StatefulWidget {
   const ProductScreen({super.key, required this.product});
 
@@ -21,12 +26,55 @@ class ProductScreen extends StatefulWidget {
 }
 
 class _ProductScreenState extends State<ProductScreen> {
-  static const _photos = 3;
-  late String? _color = widget.product.colors.firstOrNull;
-  late String? _size = widget.product.sizes.firstOrNull;
+  late Product _product = widget.product;
+  late String? _color = _product.colors.firstOrNull;
+  late String? _size = _product.sizes.firstOrNull;
   int _page = 0;
+  bool _loading = false;
+  Object? _error;
+  List<Product> _more = const [];
 
-  Product get product => widget.product;
+  Product get product => _product;
+
+  /// The shop hid it, deleted it, or the shop is closed: it can't be bought any more.
+  bool get _gone => _error is ApiException && (_error! as ApiException).code == 'not_found';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _load();
+    });
+  }
+
+  Future<void> _load() async {
+    final catalog = context.app.catalog;
+    if (!_product.detailed || catalog.remote) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+      try {
+        final full = await catalog.product(widget.product.id);
+        if (!mounted) return;
+        setState(() {
+          _product = full;
+          _color ??= full.colors.firstOrNull;
+          _size ??= full.sizes.firstOrNull;
+        });
+      } catch (e) {
+        if (mounted) setState(() => _error = e);
+      } finally {
+        if (mounted) setState(() => _loading = false);
+      }
+    }
+    try {
+      final page = await catalog.products(ProductQuery(shopId: _product.shopId, limit: 11));
+      if (mounted) setState(() => _more = page.items.where((x) => x.id != _product.id).take(10).toList());
+    } catch (_) {
+      // "More from this shop" is a bonus; the product page works without it.
+    }
+  }
 
   void _addToCart() {
     final l = context.l10n;
@@ -42,10 +90,12 @@ class _ProductScreenState extends State<ProductScreen> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final p = context.palette;
-    final shop = MockData.shop(product.shopId);
+    final shop = Directory.shop(product.shopId);
     final favorites = context.app.favorites;
-    final more = context.app.products.ofShop(product.shopId).where((x) => x.id != product.id).toList();
-    final available = product.stock > 0;
+    final more = _more;
+    final available = product.stock > 0 && !_gone;
+    // Real products show their photos; one with none gets one drawing. The demo draws three.
+    final pages = product.photos.isNotEmpty ? product.photos.length : (context.app.catalog.remote ? 1 : 3);
 
     return PageScaffold(
       extendBehindAppBar: true,
@@ -63,7 +113,7 @@ class _ProductScreenState extends State<ProductScreen> {
               icon: on ? Icons.favorite_rounded : Icons.favorite_border_rounded,
               color: on ? p.danger : null,
               tooltip: on ? l.removeFromFavorites : l.addToFavorites,
-              onPressed: () => favorites.toggle(product.id),
+              onPressed: () => toggleFavorite(context, product.id),
             );
           },
         ),
@@ -99,7 +149,7 @@ class _ProductScreenState extends State<ProductScreen> {
       body: ListView(
         padding: EdgeInsets.zero,
         children: [
-          // Gallery: placeholders until real photos arrive on Day 3.
+          // Gallery: the product photos from the server; a drawing in the demo.
           ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 460),
             child: AspectRatio(
@@ -107,9 +157,9 @@ class _ProductScreenState extends State<ProductScreen> {
               child: Stack(
                 children: [
                   PageView.builder(
-                    itemCount: _photos,
+                    itemCount: pages,
                     onPageChanged: (i) => setState(() => _page = i),
-                    itemBuilder: (context, i) => ProductImage(product: product, radius: 0, variant: i, iconSize: 96),
+                    itemBuilder: (context, i) => ProductImage(product: product, radius: 0, variant: i, iconSize: 96, full: true),
                   ),
                   Positioned(
                     bottom: 14,
@@ -118,18 +168,19 @@ class _ProductScreenState extends State<ProductScreen> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        for (var i = 0; i < _photos; i++)
-                          AnimatedContainer(
-                            duration: AppMotion.of(context, AppMotion.normal),
-                            curve: AppMotion.easeOut,
-                            margin: const EdgeInsets.symmetric(horizontal: 3),
-                            width: i == _page ? 18 : 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: i == _page ? p.text : p.text.withValues(alpha: 0.3),
-                              borderRadius: BorderRadius.circular(3),
+                        if (pages > 1)
+                          for (var i = 0; i < pages; i++)
+                            AnimatedContainer(
+                              duration: AppMotion.of(context, AppMotion.normal),
+                              curve: AppMotion.easeOut,
+                              margin: const EdgeInsets.symmetric(horizontal: 3),
+                              width: i == _page ? 18 : 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: i == _page ? p.text : p.text.withValues(alpha: 0.3),
+                                borderRadius: BorderRadius.circular(3),
+                              ),
                             ),
-                          ),
                       ],
                     ),
                   ),
@@ -142,7 +193,15 @@ class _ProductScreenState extends State<ProductScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                PriceText(product.price, style: context.text.headlineSmall),
+                if (_gone || (_error != null && !product.detailed)) ...[
+                  InfoNote(
+                    _gone ? l.productUnavailable : '${l.loadFailed}: ${errorText(l, _error!)}',
+                    icon: _gone ? Icons.remove_shopping_cart_outlined : Icons.cloud_off_rounded,
+                  ),
+                  if (!_gone) TextButton.icon(onPressed: _load, icon: const Icon(Icons.refresh_rounded), label: Text(l.retry)),
+                  const SizedBox(height: AppSpace.md),
+                ],
+                PriceText(product.price, style: context.text.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
                 const SizedBox(height: AppSpace.xs),
                 Text(product.title, style: context.text.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
                 const SizedBox(height: AppSpace.sm),
@@ -207,9 +266,23 @@ class _ProductScreenState extends State<ProductScreen> {
                   FieldLabel(l.size),
                   _Options(values: product.sizes, selected: _size, onSelected: (v) => setState(() => _size = v)),
                 ],
-                const SizedBox(height: AppSpace.xl),
-                FieldLabel(l.description),
-                Text(product.description, style: context.text.bodyLarge),
+                if (product.description.isNotEmpty || (_loading && !product.detailed)) ...[
+                  const SizedBox(height: AppSpace.xl),
+                  FieldLabel(l.description),
+                  if (product.description.isNotEmpty)
+                    Text(product.description, style: context.text.bodyLarge)
+                  else
+                    const Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Skeleton(height: 14),
+                        SizedBox(height: 8),
+                        Skeleton(height: 14),
+                        SizedBox(height: 8),
+                        Skeleton(width: 160, height: 14),
+                      ],
+                    ),
+                ],
               ],
             ),
           ),

@@ -6,6 +6,7 @@ import '../../app_scope.dart';
 import '../../core/format/money.dart';
 import '../../core/theme/glass.dart';
 import '../../core/theme/tokens.dart';
+import '../../data/directory.dart';
 import '../../data/mock_data.dart';
 import '../../data/models.dart';
 import '../../ui/common.dart';
@@ -102,7 +103,7 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final p = context.palette;
-    final shop = MockData.shop(c.shopId);
+    final shop = Directory.shop(c.shopId);
     final product = c.productId == null ? null : MockData.products.where((x) => x.id == c.productId).firstOrNull;
     return PageScaffold(
       titleWidget: Row(

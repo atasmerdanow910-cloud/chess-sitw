@@ -889,4 +889,34 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get offline => 'Нет подключения к интернету';
+
+  @override
+  String get noReviewsYet => 'Пока без отзывов';
+
+  @override
+  String get signInForFavorites => 'Войдите, чтобы сохранять избранное';
+
+  @override
+  String get showPhone => 'Показать телефон';
+
+  @override
+  String get signInForPhone => 'Войдите, чтобы увидеть телефон магазина';
+
+  @override
+  String get shopPhone => 'Телефон магазина';
+
+  @override
+  String get productUnavailable => 'Товар снят с продажи';
+
+  @override
+  String get loadFailed => 'Не удалось загрузить';
+
+  @override
+  String get priceMinLabel => 'Цена от, TMT';
+
+  @override
+  String get priceMaxLabel => 'Цена до, TMT';
+
+  @override
+  String get shopLegalName => 'Юрлицо или ИП';
 }

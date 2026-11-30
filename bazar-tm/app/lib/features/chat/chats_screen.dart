@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app_scope.dart';
 import '../../core/theme/tokens.dart';
-import '../../data/mock_data.dart';
+import '../../data/directory.dart';
 import '../../data/models.dart';
 import '../../ui/common.dart';
 import '../shell/root_shell.dart';
@@ -68,7 +68,7 @@ class _ConversationTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final p = context.palette;
-    final shop = MockData.shop(conversation.shopId);
+    final shop = Directory.shop(conversation.shopId);
     final last = conversation.messages.last;
     final unread = conversation.unread;
     final preview = switch (last.kind) {

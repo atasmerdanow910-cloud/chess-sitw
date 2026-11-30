@@ -287,5 +287,15 @@
 
   "retry": "Gaýtadan synanyş",
   "loadError": "Ýükläp bolmady",
-  "offline": "Internet baglanyşygy ýok"
+  "offline": "Internet baglanyşygy ýok",
+  "noReviewsYet": "Entek teswir ýok",
+  "signInForFavorites": "Halanlaryňyzy saklamak üçin ulgama giriň",
+  "showPhone": "Telefony görkez",
+  "signInForPhone": "Dükanyň telefonyny görmek üçin ulgama giriň",
+  "shopPhone": "Dükanyň telefony",
+  "productUnavailable": "Haryt satuwdan aýryldy",
+  "loadFailed": "Ýükläp bolmady",
+  "priceMinLabel": "Iň pes baha, TMT",
+  "priceMaxLabel": "Iň ýokary baha, TMT",
+  "shopLegalName": "Ýuridik şahs ýa-da hususy telekeçi"
 }

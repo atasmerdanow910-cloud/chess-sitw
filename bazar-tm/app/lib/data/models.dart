@@ -27,21 +27,53 @@ class Shop {
     required this.reviews,
     required this.verified,
     required this.color,
+    this.logoUrl,
+    this.hasPhone = false,
+    this.legalName = '',
+    this.returnPolicy = '',
+    this.productCount,
   });
 
   final String id;
   final String name;
   final String descriptionRu;
   final String descriptionTk;
+
+  /// Market and address, e.g. "Aşgabat, «Altyn Asyr», 3-nji hatar".
   final String market;
   final String hours;
   final double rating;
+
+  /// Number of reviews; 0 until the first one (reviews come with orders).
   final int reviews;
   final bool verified;
+
+  /// Avatar color, used when the shop has no logo.
   final Color color;
+
+  /// Logo on the server (/bazar-media/…), null in the demo and for shops without one.
+  final String? logoUrl;
+
+  /// The phone itself is given only to signed-in users, on request.
+  final bool hasPhone;
+  final String legalName;
+  final String returnPolicy;
+
+  /// Products in the catalog, when the server told us.
+  final int? productCount;
 
   String description(Locale locale) => locale.languageCode == 'tk' ? descriptionTk : descriptionRu;
   String get initials => name.split(' ').take(2).map((w) => w.characters.first).join().toUpperCase();
+}
+
+/// A product photo on the server: [url] up to 1280 px for the product page, [thumbUrl] 400 px for lists.
+class ProductPhoto {
+  const ProductPhoto({required this.url, required this.thumbUrl, this.width = 0, this.height = 0});
+
+  final String url;
+  final String thumbUrl;
+  final int width;
+  final int height;
 }
 
 class Product {
@@ -58,6 +90,8 @@ class Product {
     this.isNew = false,
     this.views = 0,
     this.visible = true,
+    this.photos = const [],
+    this.detailed = true,
   });
 
   final String id;
@@ -65,13 +99,21 @@ class Product {
   final String categoryId;
   final String title;
   final String description;
-  final int price;
+
+  /// Manat; real prices may have tenge (99.50).
+  final num price;
   final int stock;
   final List<String> colors;
   final List<String> sizes;
   final bool isNew;
   final int views;
   final bool visible;
+
+  /// Photos from the server; empty in the demo (a category picture is drawn instead).
+  final List<ProductPhoto> photos;
+
+  /// False for a list tile from the server: description, all photos and variants come with the page.
+  final bool detailed;
 
   Product copyWith({bool? visible}) => Product(
     id: id,
@@ -86,6 +128,8 @@ class Product {
     isNew: isNew,
     views: views,
     visible: visible ?? this.visible,
+    photos: photos,
+    detailed: detailed,
   );
 }
 
@@ -98,7 +142,7 @@ class CartLine {
   int qty;
 
   String get key => '${product.id}|${color ?? ''}|${size ?? ''}';
-  int get total => product.price * qty;
+  num get total => product.price * qty;
 }
 
 class Order {
@@ -120,7 +164,7 @@ class Order {
   final String customerPhone;
   OrderStatus status;
 
-  int get total => lines.fold(0, (sum, l) => sum + l.total);
+  num get total => lines.fold<num>(0, (sum, l) => sum + l.total);
   int get itemCount => lines.fold(0, (sum, l) => sum + l.qty);
 }
 

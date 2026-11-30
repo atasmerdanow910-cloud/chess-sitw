@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app_scope.dart';
 import '../../core/format/money.dart';
 import '../../core/theme/tokens.dart';
-import '../../data/mock_data.dart';
+import '../../data/directory.dart';
 import '../../data/models.dart';
 import '../../ui/common.dart';
 import '../shell/root_shell.dart';
@@ -46,7 +46,7 @@ class CartScreen extends StatelessWidget {
                   children: [
                     if (groups.length > 1) ...[InfoNote(l.oneShopNote), const SizedBox(height: AppSpace.md)],
                     for (final entry in groups.entries) ...[
-                      _ShopGroup(shop: MockData.shop(entry.key), lines: entry.value),
+                      _ShopGroup(shop: Directory.shop(entry.key), lines: entry.value),
                       const SizedBox(height: AppSpace.md),
                     ],
                   ],

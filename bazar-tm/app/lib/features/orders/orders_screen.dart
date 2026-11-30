@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app_scope.dart';
 import '../../core/format/money.dart';
 import '../../core/theme/tokens.dart';
-import '../../data/mock_data.dart';
+import '../../data/directory.dart';
 import '../../data/models.dart';
 import '../../ui/common.dart';
 import '../chat/chat_screen.dart';
@@ -54,7 +54,7 @@ class OrderCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final p = context.palette;
-    final shop = MockData.shop(order.shopId);
+    final shop = Directory.shop(order.shopId);
     return Pressable(
       semanticLabel: l.orderNumber(order.id),
       onTap: onTap,
@@ -120,7 +120,7 @@ class _OrderDetails extends StatelessWidget {
     final l = context.l10n;
     final p = context.palette;
     final orders = context.app.orders;
-    final shop = MockData.shop(order.shopId);
+    final shop = Directory.shop(order.shopId);
     return ListenableBuilder(
       listenable: orders,
       builder: (context, _) {

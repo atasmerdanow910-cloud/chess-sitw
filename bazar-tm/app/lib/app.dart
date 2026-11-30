@@ -7,6 +7,7 @@ import 'core/settings/app_settings.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/tokens.dart';
 import 'data/auth_store.dart';
+import 'data/catalog.dart';
 import 'data/seller_remote.dart';
 import 'data/stores.dart';
 import 'features/onboarding/language_screen.dart';
@@ -30,8 +31,9 @@ class _BazarAppState extends State<BazarApp> {
 
   late final SellerRemoteStore _sellerRemote = SellerRemoteStore(widget.auth.api);
   late final ProductStore _products = ProductStore();
+  late final CatalogSource _catalog = widget.auth.serverConnected ? RemoteCatalog(widget.auth.api) : DemoCatalog(_products);
   late final CartStore _cart = CartStore();
-  late final FavoritesStore _favorites = FavoritesStore();
+  late final FavoritesStore _favorites = FavoritesStore(api: widget.auth.api, signedIn: () => widget.auth.signedIn);
   late final OrdersStore _orders = OrdersStore();
   late final ChatStore _chats = ChatStore();
   late final SellerStore _seller = SellerStore(_products);
@@ -47,14 +49,21 @@ class _BazarAppState extends State<BazarApp> {
     widget.settings.addListener(_syncLocale);
   }
 
-  /// Another account (or none) must not see the previous seller's data.
+  /// Another account (or none) must not see the previous person's data.
   String? _sellerId;
+  String? _userId;
   void _onAuthChange() {
     final user = widget.auth.user;
     final sellerId = user?.role == UserRole.seller ? user!.id : null;
     if (sellerId != _sellerId) {
       _sellerId = sellerId;
       _sellerRemote.clear();
+    }
+    if (user?.id != _userId) {
+      _userId = user?.id;
+      _favorites.clear();
+      // Saved products follow the account: fill in the hearts after signing in.
+      if (user != null) _favorites.sync().catchError((Object _) {});
     }
   }
 
@@ -80,6 +89,7 @@ class _BazarAppState extends State<BazarApp> {
       settings: settings,
       auth: widget.auth,
       sellerRemote: _sellerRemote,
+      catalog: _catalog,
       products: _products,
       cart: _cart,
       favorites: _favorites,

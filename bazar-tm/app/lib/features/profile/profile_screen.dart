@@ -15,7 +15,7 @@ import 'favorites_screen.dart';
 import 'login_screen.dart';
 
 /// Version shown at the bottom of the profile.
-const appVersion = '0.3.0';
+const appVersion = '0.4.0';
 
 /// Profile tab: sign-in, orders, favorites, language, theme, seller entry.
 class ProfileScreen extends StatelessWidget {

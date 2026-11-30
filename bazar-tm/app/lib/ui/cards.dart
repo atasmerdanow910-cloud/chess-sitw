@@ -2,13 +2,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_scope.dart';
 import '../core/theme/tokens.dart';
-import '../data/mock_data.dart';
+import '../data/directory.dart';
 import '../data/models.dart';
 import '../features/product/product_screen.dart';
 import '../features/shop/shop_screen.dart';
 import 'common.dart';
+import 'favorite_button.dart';
 
-/// Product tile used in grids: photo, favorite toggle, "new" badge, price, title, shop.
+/// Product tile used in grids: photo, favorite toggle, "new" or "sold out" badge, price, title, shop.
 class ProductCard extends StatelessWidget {
   const ProductCard({super.key, required this.product});
 
@@ -17,8 +18,10 @@ class ProductCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final shop = MockData.shop(product.shopId);
+    final l = context.l10n;
+    final shop = Directory.shop(product.shopId);
     final favorites = context.app.favorites;
+    final soldOut = product.stock <= 0;
     return Pressable(
       semanticLabel: product.title,
       onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProductScreen(product: product))),
@@ -37,17 +40,21 @@ class ProductCard extends StatelessWidget {
                   Positioned.fill(
                     child: Padding(
                       padding: const EdgeInsets.all(4),
-                      child: ProductImage(product: product),
+                      // Sold-out goods stay visible but quieter, at the end of every list.
+                      child: Opacity(
+                        opacity: soldOut ? 0.55 : 1,
+                        child: ProductImage(product: product),
+                      ),
                     ),
                   ),
-                  if (product.isNew)
+                  if (soldOut || product.isNew)
                     Positioned(
                       left: 12,
                       top: 12,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(color: p.accentFill, borderRadius: BorderRadius.circular(99)),
-                        child: Text(context.l10n.newBadge, style: context.text.labelSmall?.copyWith(color: p.onAccent, letterSpacing: 0.2)),
+                      child: _Badge(
+                        text: soldOut ? l.outOfStock : l.newBadge,
+                        background: soldOut ? p.solid : p.accentFill,
+                        foreground: soldOut ? p.textSecondary : p.onAccent,
                       ),
                     ),
                   Positioned(
@@ -58,9 +65,9 @@ class ProductCard extends StatelessWidget {
                       builder: (context, _) {
                         final on = favorites.contains(product.id);
                         return IconButton(
-                          tooltip: on ? context.l10n.removeFromFavorites : context.l10n.addToFavorites,
+                          tooltip: on ? l.removeFromFavorites : l.addToFavorites,
                           style: IconButton.styleFrom(backgroundColor: p.glass, minimumSize: const Size(36, 36)),
-                          onPressed: () => favorites.toggle(product.id),
+                          onPressed: () => toggleFavorite(context, product.id),
                           icon: Icon(on ? Icons.favorite_rounded : Icons.favorite_border_rounded, size: 18, color: on ? p.danger : p.text),
                         );
                       },
@@ -74,7 +81,10 @@ class ProductCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  PriceText(product.price),
+                  PriceText(
+                    product.price,
+                    style: soldOut ? context.text.titleLarge?.copyWith(color: p.textTertiary, fontWeight: FontWeight.w800) : null,
+                  ),
                   const SizedBox(height: 2),
                   Text(
                     product.title,
@@ -106,6 +116,21 @@ class ProductCard extends StatelessWidget {
   }
 }
 
+class _Badge extends StatelessWidget {
+  const _Badge({required this.text, required this.background, required this.foreground});
+
+  final String text;
+  final Color background;
+  final Color foreground;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(AppRadii.xs)),
+    child: Text(text, style: context.text.labelSmall?.copyWith(color: foreground, letterSpacing: 0.2)),
+  );
+}
+
 /// Shop tile: logo, name, verified badge, rating and number of products.
 class ShopCard extends StatelessWidget {
   const ShopCard({super.key, required this.shop, this.width});
@@ -116,7 +141,8 @@ class ShopCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final count = context.app.products.ofShop(shop.id).length;
+    final count = shop.productCount ?? context.app.products.ofShop(shop.id).length;
+    final place = shop.market.split(',').first.trim();
     return Pressable(
       semanticLabel: shop.name,
       onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ShopScreen(shop: shop))),
@@ -144,7 +170,7 @@ class ShopCard extends StatelessWidget {
                     RatingRow(rating: shop.rating, reviews: shop.reviews),
                     const SizedBox(height: 2),
                     Text(
-                      '${context.l10n.productsCount(count)} · ${shop.market.split(',').first}',
+                      [context.l10n.productsCount(count), if (place.isNotEmpty) place].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: context.text.bodySmall?.copyWith(color: p.textTertiary),
@@ -170,3 +196,67 @@ SliverGrid productGrid(List<Product> products) => SliverGrid(
   ),
   delegate: SliverChildBuilderDelegate((context, i) => ProductCard(product: products[i]), childCount: products.length),
 );
+
+/// The same grid as placeholders while the first page loads.
+SliverGrid productGridSkeleton({int count = 4}) => SliverGrid(
+  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+    maxCrossAxisExtent: 260,
+    mainAxisSpacing: 12,
+    crossAxisSpacing: 12,
+    childAspectRatio: 0.62,
+  ),
+  delegate: SliverChildBuilderDelegate((context, i) => const ProductSkeleton(), childCount: count),
+);
+
+class ProductSkeleton extends StatelessWidget {
+  const ProductSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) => SurfaceCard(
+    padding: const EdgeInsets.all(4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: const [
+        AspectRatio(aspectRatio: 1, child: Skeleton(radius: AppRadii.md)),
+        Padding(
+          padding: EdgeInsets.fromLTRB(8, 12, 8, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Skeleton(width: 80, height: 16),
+              SizedBox(height: 8),
+              Skeleton(height: 12),
+              SizedBox(height: 6),
+              Skeleton(width: 100, height: 12),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// The end of a long list: a spinner while the next page loads, or "try again" after an error.
+class LoadMoreFooter extends StatelessWidget {
+  const LoadMoreFooter({super.key, required this.loading, required this.failed, required this.onRetry});
+
+  final bool loading;
+  final bool failed;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) {
+      return const Padding(
+        padding: EdgeInsets.all(AppSpace.lg),
+        child: Center(child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.5))),
+      );
+    }
+    if (failed) {
+      return Center(
+        child: TextButton.icon(onPressed: onRetry, icon: const Icon(Icons.refresh_rounded), label: Text(context.l10n.retry)),
+      );
+    }
+    return const SizedBox.shrink();
+  }
+}

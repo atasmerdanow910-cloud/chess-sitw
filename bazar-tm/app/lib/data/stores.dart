@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/api/api_client.dart';
 import 'mock_data.dart';
 import 'models.dart';
 
@@ -21,7 +22,7 @@ class ProductStore extends ChangeNotifier {
     required String title,
     required String description,
     required String categoryId,
-    required int price,
+    required num price,
     required int stock,
     List<String> colors = const [],
     List<String> sizes = const [],
@@ -80,7 +81,7 @@ class CartStore extends ChangeNotifier {
     return map;
   }
 
-  int totalFor(String shopId) => _lines.where((l) => l.product.shopId == shopId).fold(0, (sum, l) => sum + l.total);
+  num totalFor(String shopId) => _lines.where((l) => l.product.shopId == shopId).fold<num>(0, (sum, l) => sum + l.total);
 
   /// Adds one item. Returns false when the product is out of stock or the stock limit is reached.
   bool add(Product product, {String? color, String? size}) {
@@ -115,15 +116,57 @@ class CartStore extends ChangeNotifier {
   }
 }
 
+/// Saved products. With a server they are kept on it, so they follow the account to another
+/// phone, and saving needs an account (decision of Day 4). In the demo they live on the phone.
 class FavoritesStore extends ChangeNotifier {
+  FavoritesStore({this._api, this._signedIn});
+
+  final ApiClient? _api;
+  final bool Function()? _signedIn;
   final Set<String> _ids = {};
+
+  bool get remote => _api?.configured ?? false;
+
+  /// True for a guest of the real app: the heart asks to sign in first.
+  bool get needsSignIn => remote && !(_signedIn?.call() ?? false);
 
   Set<String> get ids => Set.unmodifiable(_ids);
   bool contains(String productId) => _ids.contains(productId);
 
-  void toggle(String productId) {
-    _ids.contains(productId) ? _ids.remove(productId) : _ids.add(productId);
+  /// Loads the saved ids after sign-in, so hearts are filled on every tile.
+  Future<void> sync() async {
+    if (!remote || needsSignIn) return;
+    final res = await _api!.get('/favorites/ids');
+    _ids
+      ..clear()
+      ..addAll((res['ids'] as List).cast<String>());
     notifyListeners();
+  }
+
+  /// Another account (or none) must not see the previous person's hearts.
+  void clear() {
+    if (_ids.isEmpty) return;
+    _ids.clear();
+    notifyListeners();
+  }
+
+  /// Saves or removes. Returns false when the user has to sign in first. The heart changes at once
+  /// and changes back if the server refuses (no network, product removed).
+  Future<bool> toggle(String productId) async {
+    if (needsSignIn) return false;
+    final adding = !_ids.contains(productId);
+    adding ? _ids.add(productId) : _ids.remove(productId);
+    notifyListeners();
+    if (!remote) return true;
+    final path = '/favorites/${Uri.encodeComponent(productId)}';
+    try {
+      adding ? await _api!.put(path, const <String, dynamic>{}) : await _api!.delete(path);
+    } catch (_) {
+      adding ? _ids.remove(productId) : _ids.add(productId);
+      notifyListeners();
+      rethrow;
+    }
+    return true;
   }
 }
 

@@ -5,8 +5,9 @@ import '../app_scope.dart';
 import '../core/format/money.dart';
 import '../core/theme/glass.dart';
 import '../core/theme/tokens.dart';
-import '../data/mock_data.dart';
+import '../data/directory.dart';
 import '../data/models.dart';
+import 'photos.dart';
 
 /// Scales down slightly while pressed — the tactile response used by cards and tiles.
 class Pressable extends StatefulWidget {
@@ -250,6 +251,15 @@ class RatingRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    // A new shop has no reviews yet: "★ 0.0" would look like a bad rating.
+    if (reviews == 0) {
+      return Text(
+        context.l10n.noReviewsYet,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: context.text.bodySmall?.copyWith(color: p.textTertiary),
+      );
+    }
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -270,18 +280,33 @@ class RatingRow extends StatelessWidget {
   }
 }
 
-/// Product photo placeholder until real photos arrive (Day 3): category color + icon.
+/// A product photo: the real one from the server (small for lists, [full] size on the product page),
+/// or, in the demo, a drawing in the category's color.
 class ProductImage extends StatelessWidget {
-  const ProductImage({super.key, required this.product, this.radius = AppRadii.md, this.variant = 0, this.iconSize = 40});
+  const ProductImage({
+    super.key,
+    required this.product,
+    this.radius = AppRadii.md,
+    this.variant = 0,
+    this.iconSize = 40,
+    this.full = false,
+  });
 
   final Product product;
   final double radius;
+
+  /// Which photo (gallery page); also tilts the demo drawing.
   final int variant;
   final double iconSize;
+  final bool full;
 
   @override
   Widget build(BuildContext context) {
-    final cat = MockData.category(product.categoryId);
+    if (product.photos.isNotEmpty) {
+      final photo = product.photos[variant.clamp(0, product.photos.length - 1)];
+      return NetPhoto(full ? photo.url : photo.thumbUrl, radius: radius, fit: full ? BoxFit.contain : BoxFit.cover);
+    }
+    final cat = Directory.category(product.categoryId);
     final dark = Theme.of(context).brightness == Brightness.dark;
     final a = cat.color.withValues(alpha: dark ? 0.34 : 0.22);
     final b = cat.color.withValues(alpha: dark ? 0.12 : 0.08);
@@ -315,6 +340,13 @@ class ShopAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (shop.logoUrl != null) {
+      return SizedBox(
+        width: size,
+        height: size,
+        child: NetPhoto(shop.logoUrl!, radius: size * 0.32),
+      );
+    }
     return Container(
       width: size,
       height: size,
