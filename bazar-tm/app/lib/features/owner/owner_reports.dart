@@ -9,6 +9,7 @@ import '../../l10n/app_localizations.dart';
 import '../../ui/common.dart';
 import '../../ui/photos.dart';
 import '../chat/chat_media.dart';
+import '../reviews/reviews_ui.dart' show StarsRow;
 import 'owner_common.dart';
 
 /// The words for a complaint reason code (the same list as in the complaint form).
@@ -53,7 +54,7 @@ String _targetTitle(AppLocalizations l, ReportInfo r) => switch (r.targetType) {
   'product' => r.productTitle ?? l.reportGone,
   'shop' => r.shopName ?? l.reportGone,
   'message' || 'conversation' => r.exists ? '${r.shopName ?? ''} — ${r.buyerName ?? ''}' : l.reportGone,
-  'review' => r.exists ? '${'★' * (r.reviewRating ?? 0)} ${r.shopName ?? ''}' : l.reportGone,
+  'review' => r.exists ? '${l.starsLabel(r.reviewRating ?? 0)} · ${r.shopName ?? ''}' : l.reportGone,
   _ => r.userName ?? l.reportGone,
 };
 
@@ -369,7 +370,7 @@ class _TargetCard extends StatelessWidget {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('★' * r.reviewRating!, style: context.text.titleMedium?.copyWith(color: p.warn)),
+            StarsRow(r.reviewRating!, size: 20),
             if ((r.reviewText ?? '').isNotEmpty) Text('«${r.reviewText}»', style: context.text.bodyMedium),
             if (r.reviewHidden) Text(l.resolutionReviewHidden, style: context.text.labelSmall?.copyWith(color: p.danger)),
           ],

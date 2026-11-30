@@ -471,10 +471,13 @@ class _PlansSheet extends StatelessWidget {
 
 /// Stat tile: label, then the value in semibold with proportional figures.
 class _StatTile extends StatelessWidget {
-  const _StatTile({required this.label, required this.value});
+  const _StatTile({required this.label, required this.value, this.icon});
 
   final String label;
   final String value;
+
+  /// Drawn before the value (a star for the rating: fonts may lack the "★" sign).
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -494,7 +497,19 @@ class _StatTile extends StatelessWidget {
               style: context.text.bodySmall?.copyWith(color: p.textSecondary),
             ),
             const SizedBox(height: 6),
-            Text(value, style: context.text.headlineSmall?.copyWith(fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+            Row(
+              children: [
+                if (icon != null) ...[Icon(icon, size: 22, color: p.warn), const SizedBox(width: 4)],
+                Flexible(
+                  child: Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.text.headlineSmall?.copyWith(fontWeight: FontWeight.w600, letterSpacing: -0.3),
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),
@@ -1537,15 +1552,19 @@ class _SellerFiguresState extends State<_SellerFigures> {
               spacing: AppSpace.md,
               runSpacing: AppSpace.md,
               children: [
-                for (final (label, value) in [
-                  (l.statViews, formatNumber(s.views)),
-                  (l.statOrdersTotal, formatNumber(s.ordersTotal)),
-                  (l.sellerRevenueMonth, formatTmt(s.revenueMonth)),
-                  (l.statRating, s.rating == null ? '—' : '★ ${s.rating!.toStringAsFixed(1)} (${s.ratingCount})'),
+                for (final (label, value, icon) in [
+                  (l.statViews, formatNumber(s.views), null),
+                  (l.statOrdersTotal, formatNumber(s.ordersTotal), null),
+                  (l.sellerRevenueMonth, formatTmt(s.revenueMonth), null),
+                  (
+                    l.statRating,
+                    s.rating == null ? '—' : '${s.rating!.toStringAsFixed(1)} (${s.ratingCount})',
+                    s.rating == null ? null : Icons.star_rounded,
+                  ),
                 ])
                   SizedBox(
                     width: width,
-                    child: _StatTile(label: label, value: value),
+                    child: _StatTile(label: label, value: value, icon: icon),
                   ),
               ],
             );

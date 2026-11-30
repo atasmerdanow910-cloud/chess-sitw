@@ -3317,7 +3317,7 @@ abstract class AppLocalizations {
   /// No description provided for @sellerRevenueMonth.
   ///
   /// In ru, this message translates to:
-  /// **'Выдано в этом месяце'**
+  /// **'Выдано за месяц'**
   String get sellerRevenueMonth;
 
   /// No description provided for @statRating.

@@ -293,7 +293,7 @@ void main() {
       expect(find.text('160'), findsOneWidget);
       expect(find.text('Заказов всего'), findsOneWidget);
       expect(find.text(formatTmt(2 * 4850 + 99.5)), findsOneWidget);
-      expect(find.text('★ 5.0 (1)'), findsOneWidget);
+      expect(find.text('5.0 (1)'), findsOneWidget);
       await scrollTo(tester, find.text('Новых 0 · в работе 0 · выдано 2 · отменено 0'));
       await scrollTo(tester, find.text('Чаще смотрят'));
       await scrollTo(tester, find.text('Просмотров: 120'));
@@ -555,7 +555,7 @@ void main() {
       await signIn(tester, server, ownerPhone);
       await openProfileItem(tester, 'Панель владельца');
       await openPanelTab(tester, 'Жалобы');
-      await tester.tap(find.textContaining('★ Ak Ýol'));
+      await tester.tap(find.text('Оценка: 1 из 5 · Ak Ýol'));
       await tester.pumpAndSettle();
 
       expect(find.text('«Продавец — обманщик!!!»'), findsOneWidget);

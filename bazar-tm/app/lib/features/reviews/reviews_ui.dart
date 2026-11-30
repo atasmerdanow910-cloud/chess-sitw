@@ -14,27 +14,35 @@ extension ReviewsContext on BuildContext {
   ReviewsApi get reviewsApi => ReviewsApi(app.auth.api);
 }
 
-/// Five stars, [value] of them filled. Read as "Оценка: 4 из 5".
+/// Five stars, [value] of them filled; an average like 4.7 shows four and a half. A whole number
+/// is read as "Оценка: 4 из 5"; an average is printed next to the stars, so they stay silent.
 class StarsRow extends StatelessWidget {
   const StarsRow(this.value, {super.key, this.size = 16});
 
-  final int value;
+  final num value;
   final double size;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Semantics(
-      label: context.l10n.starsLabel(value),
-      excludeSemantics: true,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (var i = 1; i <= 5; i++)
-            Icon(i <= value ? Icons.star_rounded : Icons.star_outline_rounded, size: size, color: i <= value ? p.warn : p.textTertiary),
-        ],
-      ),
+    final row = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 1; i <= 5; i++)
+          Icon(
+            value >= i - 0.25
+                ? Icons.star_rounded
+                : value >= i - 0.75
+                ? Icons.star_half_rounded
+                : Icons.star_outline_rounded,
+            size: size,
+            color: value >= i - 0.75 ? p.warn : p.textTertiary,
+          ),
+      ],
     );
+    final v = value;
+    if (v is int) return Semantics(label: context.l10n.starsLabel(v), excludeSemantics: true, child: row);
+    return ExcludeSemantics(child: row);
   }
 }
 
@@ -141,7 +149,7 @@ class RatingSummaryView extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(s.average?.toStringAsFixed(1) ?? '—', style: context.text.displaySmall?.copyWith(fontWeight: FontWeight.w700)),
-            StarsRow(s.average?.round() ?? 0),
+            StarsRow(s.average ?? 0),
             const SizedBox(height: 4),
             Text(l.reviewsCount(s.count), style: context.text.bodySmall?.copyWith(color: p.textSecondary)),
           ],

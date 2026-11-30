@@ -1763,7 +1763,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get statOrdersTotal => 'Заказов всего';
 
   @override
-  String get sellerRevenueMonth => 'Выдано в этом месяце';
+  String get sellerRevenueMonth => 'Выдано за месяц';
 
   @override
   String get statRating => 'Рейтинг';
