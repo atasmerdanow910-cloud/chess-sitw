@@ -1,12 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'core/platform/device_files.dart';
 import 'core/settings/app_settings.dart';
 import 'core/theme/tokens.dart';
 import 'data/auth_store.dart';
 import 'data/catalog.dart';
+import 'data/chat_hub.dart';
 import 'data/orders_remote.dart';
 import 'data/seller_remote.dart';
 import 'data/stores.dart';
+import 'features/chat/chat_media.dart';
 import 'l10n/app_localizations.dart';
 
 /// A request from another screen to open the catalog in a certain state
@@ -35,6 +38,9 @@ class AppScope extends InheritedWidget {
     required this.favorites,
     required this.orders,
     required this.chats,
+    required this.chatHub,
+    required this.files,
+    required this.voice,
     required this.seller,
     required this.tab,
     required this.catalogRequest,
@@ -57,7 +63,18 @@ class AppScope extends InheritedWidget {
   final CartStore cart;
   final FavoritesStore favorites;
   final OrdersStore orders;
+
+  /// Demo chats (the build without a server).
   final ChatStore chats;
+
+  /// Chats on the server: list, unread counters, real time, messages waiting to be sent.
+  final ChatHub chatHub;
+
+  /// Files of messages waiting to be sent (kept on the phone).
+  final DeviceFiles files;
+
+  /// One voice message plays at a time.
+  final VoicePlayback voice;
   final SellerStore seller;
 
   /// Selected bottom tab (0 home, 1 catalog, 2 cart, 3 chats, 4 profile).

@@ -125,7 +125,7 @@ class _ProductScreenState extends State<ProductScreen> {
           SizedBox(
             height: 50,
             child: OutlinedButton.icon(
-              onPressed: () => openChatWith(context, product.shopId, productId: product.id),
+              onPressed: () => openChatWith(context, product.shopId, product: product),
               icon: const Icon(Icons.chat_bubble_outline_rounded, size: 20),
               label: Text(l.chatWithSeller),
             ),
@@ -205,22 +205,22 @@ class _ProductScreenState extends State<ProductScreen> {
                 const SizedBox(height: AppSpace.xs),
                 Text(product.title, style: context.text.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
                 const SizedBox(height: AppSpace.sm),
-                Row(
+                // Wraps instead of overflowing on a narrow phone with a long Turkmen text.
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  runSpacing: 2,
                   children: [
                     Icon(
                       available ? Icons.inventory_2_outlined : Icons.remove_shopping_cart_outlined,
                       size: 18,
                       color: available ? p.ok : p.danger,
                     ),
-                    const SizedBox(width: 6),
                     Text(
                       available ? l.inStock(product.stock) : l.outOfStock,
                       style: context.text.bodyMedium?.copyWith(color: available ? p.ok : p.danger),
                     ),
-                    if (available && product.stock <= 5) ...[
-                      const SizedBox(width: 8),
-                      Text('· ${l.lowStock}', style: context.text.bodyMedium?.copyWith(color: p.warn)),
-                    ],
+                    if (available && product.stock <= 5) Text('· ${l.lowStock}', style: context.text.bodyMedium?.copyWith(color: p.warn)),
                   ],
                 ),
                 const SizedBox(height: AppSpace.lg),

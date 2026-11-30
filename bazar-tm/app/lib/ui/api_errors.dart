@@ -28,6 +28,8 @@ String errorText(AppLocalizations l, Object error) {
     'too_many_open_orders' => l.errTooManyOpenOrders,
     'invalid_status_change' => l.errInvalidStatusChange,
     'invalid_variant' => l.errInvalidVariant,
+    'chat_blocked' => l.errChatBlocked,
+    'invalid_media' => l.errInvalidMedia,
     'server_unavailable' => l.errServerUnavailable,
     'network' => l.errNetwork,
     'not_configured' => l.serverNotConnected,

@@ -968,4 +968,140 @@ class AppLocalizationsTk extends AppLocalizations {
 
   @override
   String get deliveryContact => 'Nirä we kime';
+
+  @override
+  String get typingNow => 'ýazýar…';
+
+  @override
+  String get connecting => 'Birikdirilýär…';
+
+  @override
+  String get waitingForNetwork => 'Aragatnaşyk ýok — peýda bolanda ibereris';
+
+  @override
+  String get messageFailed => 'Iberilmedi';
+
+  @override
+  String get sending => 'Iberilýär…';
+
+  @override
+  String uploadingPercent(int percent) {
+    return 'Ýüklenýär $percent%';
+  }
+
+  @override
+  String get fileDeleted => 'Faýl pozuldy: söhbet faýllary bir ýyl saklanýar';
+
+  @override
+  String get aboutProduct => 'Haryt barada';
+
+  @override
+  String get aboutOrder => 'Sargyt barada';
+
+  @override
+  String get notForSale => 'Satuwda ýok';
+
+  @override
+  String get blockedByMe => 'Siz bu söhbeti petiklediňiz';
+
+  @override
+  String get blockedByPeer => 'Gürrüňdeşiňiz hat alyşmagy çäklendirdi';
+
+  @override
+  String get shopBlockedChat => 'Dükan meýdança tarapyndan petiklendi: hat alyşmak elýeterli däl';
+
+  @override
+  String get blockChat => 'Petikle';
+
+  @override
+  String get unblockChat => 'Petigi aç';
+
+  @override
+  String get blockChatQuestion => 'Söhbeti petiklemelimi?';
+
+  @override
+  String get blockChatHint => 'Petigi açýançaňyz hiç biriňiz ýazyp bilmersiňiz.';
+
+  @override
+  String get reasonSpam => 'Spam ýa-da mahabat';
+
+  @override
+  String get reasonRude => 'Kemsitme';
+
+  @override
+  String get takePhoto => 'Surata al';
+
+  @override
+  String get pickPhoto => 'Galereýadan surat';
+
+  @override
+  String get recordVideo => 'Wideo düşür';
+
+  @override
+  String get pickVideo => 'Galereýadan wideo';
+
+  @override
+  String get compressingVideo => 'Wideo gysylýar…';
+
+  @override
+  String get videoTooBig => 'Wideo 30 MB-dan uly — gysgarak düşüriň';
+
+  @override
+  String get recordingVoice => 'Ýazgy';
+
+  @override
+  String get micPermission => 'Telefonyň sazlamalarynda programma mikrofona rugsat beriň';
+
+  @override
+  String get voiceOnPhoneOnly => 'Sesli hatlar telefondaky programmada ýazylýar';
+
+  @override
+  String get writeToBuyer => 'Alyja ýaz';
+
+  @override
+  String get signInToChat => 'Söwdagäre ýazmak üçin giriň';
+
+  @override
+  String get errChatBlocked => 'Bu söhbetde hat alyşmak petiklendi';
+
+  @override
+  String get errInvalidMedia => 'Bu faýl gabat gelmeýär: surat, MP4 wideo ýa-da sesli hat gerek';
+
+  @override
+  String get errFileMissing => 'Faýl indi telefonda ýok';
+
+  @override
+  String get fileTooBig => 'Faýl gaty uly';
+
+  @override
+  String get chatsAsShop => 'Alyjylar';
+
+  @override
+  String get chatsAsBuyer => 'Satyn almalar';
+
+  @override
+  String get pushOffHint => 'Hatlary we sargytlary sypdyrmazlyk üçin bildirişleri açyň';
+
+  @override
+  String get enableAction => 'Aç';
+
+  @override
+  String get chatFileSecurity => 'Suratlar, wideolar we sesli hatlar diňe gürrüňdeşlere açylýar we bir ýyl saklanýar';
+
+  @override
+  String get playVoice => 'Sesli haty diňle';
+
+  @override
+  String get pauseVoice => 'Säginme';
+
+  @override
+  String get playVideo => 'Wideony gör';
+
+  @override
+  String get removeCard => 'Aýyr';
+
+  @override
+  String newChatMessages(int count) {
+    return '$count täze hat';
+  }
 }

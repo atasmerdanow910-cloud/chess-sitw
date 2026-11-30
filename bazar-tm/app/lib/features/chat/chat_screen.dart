@@ -12,10 +12,28 @@ import '../../data/models.dart';
 import '../../ui/common.dart';
 import '../../ui/report_sheet.dart';
 import '../product/product_screen.dart';
+import 'remote_chat_screen.dart';
 
-/// Opens (or creates) the conversation with a shop, optionally about a product.
-void openChatWith(BuildContext context, String shopId, {String? productId}) {
-  final conversation = context.app.chats.openFor(shopId, productId: productId);
+export 'remote_chat_screen.dart' show ChatDraftCard, openChatForOrder;
+
+/// Opens (or creates) the conversation with a shop, optionally about a product or an order.
+/// With a server the conversation lives there (sign-in needed); the demo build keeps it on the phone.
+void openChatWith(BuildContext context, String shopId, {Product? product, ChatDraftCard? card}) {
+  if (context.app.auth.serverConnected) {
+    final draft =
+        card ??
+        (product == null
+            ? null
+            : ChatDraftCard.product(
+                id: product.id,
+                title: product.title,
+                price: product.price,
+                photoUrl: product.photos.firstOrNull?.thumbUrl,
+              ));
+    openRemoteChat(context, shopId: shopId, card: draft);
+    return;
+  }
+  final conversation = context.app.chats.openFor(shopId, productId: product?.id);
   Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ChatScreen(conversation: conversation)));
 }
 

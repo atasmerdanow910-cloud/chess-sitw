@@ -1,11 +1,17 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:bazar_tm/core/api/api_client.dart';
 import 'package:bazar_tm/core/auth/session_storage.dart';
 import 'package:bazar_tm/data/auth_store.dart';
 import 'package:bazar_tm/data/catalog.dart' show foldForSearch;
+import 'package:bazar_tm/data/chat_socket.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:web_socket/testing.dart';
+import 'package:web_socket/web_socket.dart';
+import 'package:web_socket_channel/adapter_web_socket_channel.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'helpers.dart';
 
@@ -34,6 +40,24 @@ class FakeServer {
 
   /// The next order is made, but its answer is lost on the way (a dropped mobile connection).
   bool loseNextOrderAnswer = false;
+
+  /// Conversations by id: buyer and seller phones, messages, read/delivered marks, blocks.
+  final Map<String, Map<String, dynamic>> chats = {};
+  final List<Map<String, dynamic>> reports = [];
+  int chatUploads = 0;
+
+  /// The next chat message is saved, but its answer is lost (the app must not send it twice).
+  bool loseNextMessageAnswer = false;
+
+  /// Server side of the apps' WebSocket connections, by phone, and every frame the apps sent.
+  final Map<String, List<WebSocket>> sockets = {};
+  final List<Map<String, dynamic>> socketFrames = [];
+
+  /// The app's Firebase settings the server gives out (null: push is not set up).
+  Map<String, dynamic>? firebase;
+
+  /// Registered phones (PUT /devices/current) by the user's phone number.
+  final Map<String, Map<String, dynamic>> devices = {};
 
   static const categories = [
     {'id': 'clothes', 'parentId': null, 'nameRu': 'Одежда', 'nameTk': 'Eşikler', 'icon': 'checkroom'},
@@ -117,11 +141,15 @@ class FakeServer {
 
   late final http.Client client = MockClient(_handle);
 
-  AuthStore auth({SessionStorage? storage}) => AuthStore(
-    api: ApiClient(baseUrl: baseUrl, httpClient: client),
-    storage: storage ?? MemorySessionStorage(),
-    google: NoGoogle(),
-  );
+  AuthStore auth({SessionStorage? storage}) {
+    // The app's chat connection goes to this fake server too.
+    ChatSocket.debugConnector = connectSocket;
+    return AuthStore(
+      api: ApiClient(baseUrl: baseUrl, httpClient: client),
+      storage: storage ?? MemorySessionStorage(),
+      google: NoGoogle(),
+    );
+  }
 
   void addUser(String phone, String password, {String name = 'Aýna', String role = 'buyer', bool mustChangePassword = false}) {
     _users[phone] = {
@@ -230,6 +258,22 @@ class FakeServer {
     if (path == '/categories' && r.method == 'GET') return _json(200, {'items': categories});
     if (path == '/orders' || path.startsWith('/orders/')) return _buyerOrders(r, path, body, me);
     if (path.startsWith('/seller/orders')) return _shopOrders(r.method, path, r.url.queryParameters, body, me);
+    if (path == '/chats' || path.startsWith('/chats/') || path == '/seller/chats') return _chats(r, path, body, me);
+    if (path == '/reports' && r.method == 'POST') {
+      if (me == null) return _error(401, 'unauthorized');
+      reports.add({...body, 'reporter': me});
+      return http.Response('', 204);
+    }
+    if (path == '/config/push' && r.method == 'GET') return _json(200, {'firebase': firebase});
+    if (path == '/devices/current') {
+      if (me == null) return _error(401, 'unauthorized');
+      if (r.method == 'DELETE') {
+        devices.remove(me);
+        return http.Response('', 204);
+      }
+      devices[me] = body;
+      return _json(200, {'id': 'dev-$me', 'pollToken': 'dev-$me.${'k' * 43}'});
+    }
     if (path.startsWith('/seller/')) return _seller(r.method, path, body, me, multipart);
     if (path.startsWith('/admin/')) return _admin(r.method, path, body, me);
     if (path.startsWith('/catalog/')) return _catalog(r.method, path, r.url.queryParameters, me);
@@ -664,4 +708,310 @@ class FakeServer {
     }
     return _error(404, 'not_found');
   }
+
+  // ---- chat -------------------------------------------------------------------------------------
+
+  /// A fake WebSocket: signs in with the first frame, answers "ready", forwards typing and acks.
+  WebSocketChannel connectSocket(Uri uri) {
+    final (client, server) = fakes();
+    String? phone;
+    server.events.listen((event) {
+      if (event is CloseReceived) {
+        sockets[phone]?.remove(server);
+        return;
+      }
+      if (event is! TextDataReceived) return;
+      final frame = jsonDecode(event.text) as Map<String, dynamic>;
+      if (phone == null) {
+        phone = frame['t'] == 'auth' ? _access[frame['token']] : null;
+        if (phone == null) {
+          unawaited(server.close(4401, 'unauthorized'));
+          return;
+        }
+        sockets.putIfAbsent(phone!, () => []).add(server);
+        server.sendText(jsonEncode({'t': 'ready'}));
+        return;
+      }
+      socketFrames.add(frame);
+      final chat = chats[frame['conversationId']];
+      if (chat == null || !_inChat(chat, phone!)) return;
+      if (frame['t'] == 'typing') push(_peerOf(chat, phone!), {'t': 'typing', 'conversationId': chat['id']});
+      if (frame['t'] == 'delivered') _mark(chat, phone!, delivered: frame['seq'] as int);
+    });
+    return AdapterWebSocketChannel(client);
+  }
+
+  /// Sends an event to every open connection of [phone].
+  void push(String phone, Map<String, dynamic> event) {
+    for (final socket in List.of(sockets[phone] ?? const <WebSocket>[])) {
+      try {
+        socket.sendText(jsonEncode(event));
+      } catch (_) {
+        sockets[phone]?.remove(socket);
+      }
+    }
+  }
+
+  /// Closes the server side of [phone]'s connections (a dropped network).
+  Future<void> dropSockets(String phone, {int code = 1006}) async {
+    for (final socket in List.of(sockets[phone] ?? const <WebSocket>[])) {
+      await socket.close(code == 1006 ? 4000 : code, 'dropped');
+    }
+    sockets.remove(phone);
+  }
+
+  bool _inChat(Map<String, dynamic> c, String phone) => c['buyer'] == phone || c['seller'] == phone;
+  String _peerOf(Map<String, dynamic> c, String phone) => c['buyer'] == phone ? c['seller'] as String : c['buyer'] as String;
+  String _sideOf(Map<String, dynamic> c, String phone) => c['buyer'] == phone ? 'buyer' : 'shop';
+
+  Map<String, dynamic> _openChat(String buyer, String seller) {
+    final existing = chats.values.where((c) => c['buyer'] == buyer && c['seller'] == seller).firstOrNull;
+    if (existing != null) return existing;
+    _counter++;
+    final chat = <String, dynamic>{
+      'id': 'c-$_counter',
+      'buyer': buyer,
+      'seller': seller,
+      'messages': <Map<String, dynamic>>[],
+      'buyerRead': 0,
+      'buyerDelivered': 0,
+      'shopRead': 0,
+      'shopDelivered': 0,
+      'blockedByBuyer': false,
+      'blockedByShop': false,
+    };
+    chats[chat['id'] as String] = chat;
+    return chat;
+  }
+
+  /// A message as one side sees it.
+  Map<String, dynamic> _messageView(Map<String, dynamic> chat, Map<String, dynamic> m, String viewer) {
+    final mine = m['side'] == _sideOf(chat, viewer);
+    return {...m, 'fromMe': mine, 'clientId': mine ? m['clientId'] : null};
+  }
+
+  Map<String, dynamic> threadView(Map<String, dynamic> c, String viewer) {
+    final buyer = c['buyer'] == viewer;
+    final messages = c['messages'] as List<Map<String, dynamic>>;
+    final last = messages.lastOrNull;
+    final shop = shops[c['seller']]!;
+    final myRead = (buyer ? c['buyerRead'] : c['shopRead']) as int;
+    return {
+      'id': c['id'],
+      'side': buyer ? 'buyer' : 'shop',
+      'peer': buyer
+          ? {'name': shop['name'], 'logoUrl': shop['logoUrl'], 'shopId': shop['id']}
+          : {'name': _users[c['buyer']]!['name'], 'logoUrl': null, 'shopId': null},
+      'last': last == null
+          ? null
+          : {
+              'seq': last['seq'],
+              'kind': last['kind'],
+              'text': last['text'],
+              'card': last['product'] != null ? 'product' : (last['order'] != null ? 'order' : null),
+              'fromMe': last['side'] == (buyer ? 'buyer' : 'shop'),
+              'at': last['createdAt'],
+            },
+      'unread': messages.length - myRead,
+      'lastSeq': messages.length,
+      'myReadSeq': myRead,
+      'peerDeliveredSeq': buyer ? c['shopDelivered'] : c['buyerDelivered'],
+      'peerReadSeq': buyer ? c['shopRead'] : c['buyerRead'],
+      'blockedByMe': buyer ? c['blockedByBuyer'] : c['blockedByShop'],
+      'blockedByPeer': buyer ? c['blockedByShop'] : c['blockedByBuyer'],
+      'shopActive': shop['status'] != 'blocked',
+      'updatedAt': last?['createdAt'],
+    };
+  }
+
+  /// Moves [phone]'s marks forward and tells the other side (like the real server).
+  void _mark(Map<String, dynamic> c, String phone, {int? delivered, int? read}) {
+    final side = _sideOf(c, phone) == 'buyer' ? 'buyer' : 'shop';
+    final last = (c['messages'] as List).length;
+    var changed = false;
+    if (read != null && read.clamp(0, last) > (c['${side}Read'] as int)) {
+      c['${side}Read'] = read.clamp(0, last);
+      changed = true;
+    }
+    final d = delivered ?? read;
+    if (d != null && d.clamp(0, last) > (c['${side}Delivered'] as int)) {
+      c['${side}Delivered'] = d.clamp(0, last);
+      changed = true;
+    }
+    if ((c['${side}Read'] as int) > (c['${side}Delivered'] as int)) c['${side}Delivered'] = c['${side}Read'];
+    if (!changed) return;
+    push(_peerOf(c, phone), {
+      't': 'receipt',
+      'conversationId': c['id'],
+      'deliveredSeq': c['${side}Delivered'],
+      'readSeq': c['${side}Read'],
+    });
+    if (read != null) push(phone, {'t': 'read', 'conversationId': c['id'], 'seq': c['${side}Read']});
+  }
+
+  /// Opens the conversation of [buyer] with [seller]'s shop and returns its id (tests).
+  String openChat(String buyer, String seller) => _openChat(buyer, seller)['id'] as String;
+
+  /// [phone] has read (and so received) everything up to [seq] (the other person in a test).
+  void readAs(String chatId, String phone, int seq) => _mark(chats[chatId]!, phone, read: seq);
+
+  /// A message written by the fake server itself on behalf of [phone] (the other person in a test).
+  Map<String, dynamic> postMessage(String chatId, String phone, {String text = '', Map<String, dynamic>? media}) =>
+      _addMessage(chats[chatId]!, phone, {'clientId': 'srv-${_counter + 1}', 'text': text}, media: media);
+
+  Map<String, dynamic> _addMessage(Map<String, dynamic> c, String phone, Map<String, dynamic> body, {Map<String, dynamic>? media}) {
+    final messages = c['messages'] as List<Map<String, dynamic>>;
+    final side = _sideOf(c, phone);
+    Map<String, dynamic>? product;
+    if (body['productId'] != null) {
+      final found = _visible.where((v) => v.$1['id'] == body['productId']).firstOrNull;
+      if (found != null) {
+        product = {'id': found.$1['id'], 'title': found.$1['title'], 'price': found.$1['price'], 'photoUrl': null, 'available': true};
+      }
+    }
+    Map<String, dynamic>? order;
+    if (body['orderId'] != null) {
+      final o = orders.where((o) => o['id'] == body['orderId']).firstOrNull;
+      if (o != null) order = {'id': o['id'], 'number': o['number'], 'status': o['status'], 'total': o['total']};
+    }
+    _counter++;
+    final m = <String, dynamic>{
+      'id': 'm-$_counter',
+      'conversationId': c['id'],
+      'seq': messages.length + 1,
+      'side': side,
+      'kind': media?['kind'] ?? 'text',
+      'text': (body['text'] as String? ?? '').trim(),
+      'media': media,
+      'product': product,
+      'order': order,
+      'clientId': body['clientId'],
+      'createdAt': DateTime.now().toUtc().toIso8601String(),
+    };
+    messages.add(m);
+    c['${side}Read'] = m['seq'];
+    c['${side}Delivered'] = m['seq'];
+    for (final who in [c['buyer'] as String, c['seller'] as String]) {
+      push(who, {'t': 'message', 'conversationId': c['id'], 'message': _messageView(c, m, who)});
+    }
+    return m;
+  }
+
+  http.Response _chats(http.Request r, String path, Map<String, dynamic> body, String? me) {
+    if (me == null) return _error(401, 'unauthorized');
+    final method = r.method;
+    if (path == '/seller/chats' && method == 'POST') {
+      final order = orders.where((o) => o['id'] == body['orderId'] && o['seller'] == me).firstOrNull;
+      if (order == null) return _error(404, 'not_found');
+      return _json(200, threadView(_openChat(order['buyer'] as String, me), me));
+    }
+    if (path == '/chats' && method == 'GET') {
+      final mine = chats.values.where((c) => _inChat(c, me) && (c['messages'] as List).isNotEmpty).toList()
+        ..sort(
+          (a, b) => ((b['messages'] as List).last['createdAt'] as String).compareTo((a['messages'] as List).last['createdAt'] as String),
+        );
+      for (final c in mine) {
+        _mark(c, me, delivered: (c['messages'] as List).length);
+      }
+      return _json(200, {
+        'items': [for (final c in mine) threadView(c, me)],
+        'hasMore': false,
+      });
+    }
+    if (path == '/chats/unread') {
+      final n = chats.values.where((c) => _inChat(c, me) && threadView(c, me)['unread'] as int > 0).length;
+      return _json(200, {'conversations': n});
+    }
+    if (path == '/chats' && method == 'POST') {
+      final entry = shops.entries.where((e) => e.value['id'] == body['shopId']).firstOrNull;
+      if (entry == null) return _error(404, 'not_found');
+      if (entry.key == me) return _error(400, 'own_shop');
+      return _json(200, threadView(_openChat(me, entry.key), me));
+    }
+    final parts = path.split('/'); // ['', 'chats', id, …]
+    final chat = chats[parts[2]];
+    if (chat == null || !_inChat(chat, me)) return _error(404, 'not_found');
+    final rest = parts.length > 3 ? parts[3] : '';
+    final messages = chat['messages'] as List<Map<String, dynamic>>;
+    switch ((method, rest)) {
+      case ('GET', ''):
+        return _json(200, threadView(chat, me));
+      case ('GET', 'messages'):
+        final q = r.url.queryParameters;
+        final limit = int.tryParse(q['limit'] ?? '') ?? 50;
+        List<Map<String, dynamic>> page;
+        bool hasMore;
+        if (q['after'] != null) {
+          final after = int.parse(q['after']!);
+          final newer = messages.where((m) => (m['seq'] as int) > after).toList();
+          page = newer.take(limit).toList();
+          hasMore = newer.length > limit;
+        } else {
+          final before = int.tryParse(q['before'] ?? '') ?? messages.length + 1;
+          final older = messages.where((m) => (m['seq'] as int) < before).toList();
+          page = older.length > limit ? older.sublist(older.length - limit) : older;
+          hasMore = older.length > limit;
+        }
+        if (page.isNotEmpty) _mark(chat, me, delivered: page.last['seq'] as int);
+        final view = threadView(chat, me);
+        return _json(200, {
+          'items': [for (final m in page) _messageView(chat, m, me)],
+          'hasMore': hasMore,
+          'lastSeq': messages.length,
+          'peerDeliveredSeq': view['peerDeliveredSeq'],
+          'peerReadSeq': view['peerReadSeq'],
+        });
+      case ('POST', 'messages'):
+        final repeat = messages.where((m) => m['clientId'] == body['clientId'] && m['side'] == _sideOf(chat, me)).firstOrNull;
+        if (repeat != null) return _json(200, _messageView(chat, repeat, me));
+        if (chat['blockedByBuyer'] == true || chat['blockedByShop'] == true) return _error(403, 'chat_blocked');
+        Map<String, dynamic>? media;
+        if (body['mediaId'] != null) {
+          media = uploadedMedia[body['mediaId']];
+          if (media == null) return _error(400, 'invalid_media');
+        }
+        if ((body['text'] as String? ?? '').trim().isEmpty && media == null && body['productId'] == null && body['orderId'] == null) {
+          return _error(400, 'validation_failed');
+        }
+        final m = _addMessage(chat, me, body, media: media);
+        if (loseNextMessageAnswer) {
+          loseNextMessageAnswer = false;
+          throw http.ClientException('connection lost');
+        }
+        return _json(201, _messageView(chat, m, me));
+      case ('POST', 'read'):
+        _mark(chat, me, read: body['seq'] as int);
+        return _json(200, {'readSeq': chat['${_sideOf(chat, me)}Read']});
+      case ('POST', 'block') || ('DELETE', 'block'):
+        chat[_sideOf(chat, me) == 'buyer' ? 'blockedByBuyer' : 'blockedByShop'] = method == 'POST';
+        push(chat['buyer'] as String, {'t': 'conversation', 'conversationId': chat['id']});
+        push(chat['seller'] as String, {'t': 'conversation', 'conversationId': chat['id']});
+        return _json(200, threadView(chat, me));
+      case ('POST', 'media'):
+        chatUploads++;
+        final text = latin1.decode(r.bodyBytes, allowInvalid: true);
+        final kind = RegExp(r'name="kind"\r\n\r\n(\w+)').firstMatch(text)?[1] ?? 'photo';
+        final duration = int.tryParse(RegExp(r'name="durationMs"\r\n\r\n(\d+)').firstMatch(text)?[1] ?? '');
+        _counter++;
+        final id = 'md-$_counter';
+        final media = <String, dynamic>{
+          'id': id,
+          'kind': kind,
+          'url': '/api/v1/chat-media/$id/file?e=1&s=x',
+          'thumbUrl': kind == 'voice' ? null : '/api/v1/chat-media/$id/thumb?e=1&s=x',
+          'mime': kind == 'voice' ? 'audio/mp4' : (kind == 'video' ? 'video/mp4' : 'image/webp'),
+          'bytes': r.bodyBytes.length,
+          'width': kind == 'voice' ? null : 1280,
+          'height': kind == 'voice' ? null : 960,
+          'durationMs': duration,
+          'deleted': false,
+        };
+        uploadedMedia[id] = media;
+        return _json(201, media);
+    }
+    return _error(404, 'not_found');
+  }
+
+  /// Files uploaded to chats, by id.
+  final Map<String, Map<String, dynamic>> uploadedMedia = {};
 }

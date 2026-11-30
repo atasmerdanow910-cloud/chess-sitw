@@ -3,14 +3,20 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_scope.dart';
 import 'core/l10n/turkmen_fallback.dart';
+import 'core/platform/device_files.dart';
 import 'core/settings/app_settings.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/tokens.dart';
 import 'data/auth_store.dart';
 import 'data/catalog.dart';
+import 'data/chat_hub.dart';
+import 'data/chat_outbox.dart';
+import 'data/chat_remote.dart';
+import 'data/chat_socket.dart';
 import 'data/orders_remote.dart';
 import 'data/seller_remote.dart';
 import 'data/stores.dart';
+import 'features/chat/chat_media.dart';
 import 'features/onboarding/language_screen.dart';
 import 'features/seller/seller_panel_screen.dart';
 import 'features/shell/root_shell.dart';
@@ -43,6 +49,14 @@ class _BazarAppState extends State<BazarApp> {
   late final FavoritesStore _favorites = FavoritesStore(api: widget.auth.api, signedIn: () => widget.auth.signedIn);
   late final OrdersStore _orders = OrdersStore();
   late final ChatStore _chats = ChatStore();
+  late final DeviceFiles _files = DeviceFiles();
+  late final VoicePlayback _voice = VoicePlayback();
+  late final ChatApi _chatApi = ChatApi(widget.auth.api);
+  late final ChatHub _chatHub = ChatHub(
+    api: _chatApi,
+    socket: ChatSocket(uri: widget.auth.api.socketUri, token: () => widget.auth.api.accessToken, refresh: widget.auth.refreshAccess),
+    outbox: ChatOutbox(api: _chatApi, files: _files, prefs: widget.settings.prefs),
+  )..onOrderEvent = _onOrderEvent;
   late final SellerStore _seller = SellerStore(_products);
   final ValueNotifier<int> _tab = ValueNotifier(0);
   final ValueNotifier<CatalogRequest?> _catalogRequest = ValueNotifier(null);
@@ -58,8 +72,12 @@ class _BazarAppState extends State<BazarApp> {
       // Back on screen: check for new orders at once; in the background: no requests at all.
       onResume: () {
         if (_sellerId != null && widget.auth.serverConnected) _sellerOrders.start();
+        _chatHub.resume();
       },
-      onHide: _sellerOrders.pause,
+      onHide: () {
+        _sellerOrders.pause();
+        _chatHub.pause();
+      },
     );
     _onAuthChange();
   }
@@ -83,6 +101,11 @@ class _BazarAppState extends State<BazarApp> {
       );
   }
 
+  /// The server tells about orders over the chat connection: the shop's badge updates at once.
+  void _onOrderEvent(Map<String, dynamic> event) {
+    if (event['t'] == 'orders' && _sellerId != null) _sellerOrders.refresh();
+  }
+
   /// Another account (or none) must not see the previous person's data.
   String? _sellerId;
   String? _userId;
@@ -97,6 +120,14 @@ class _BazarAppState extends State<BazarApp> {
     }
     if (user?.id != _userId) {
       _userId = user?.id;
+      // Chats follow the account: a new person starts with their own list and an empty outbox.
+      if (widget.auth.serverConnected) {
+        if (user == null) {
+          _chatHub.stop();
+        } else {
+          _chatHub.start(user.id);
+        }
+      }
       _favorites.clear();
       // Saved products follow the account: fill in the hearts after signing in.
       if (user != null) _favorites.sync().catchError((Object _) {});
@@ -113,7 +144,21 @@ class _BazarAppState extends State<BazarApp> {
     widget.settings.removeListener(_syncLocale);
     widget.auth.removeListener(_onAuthChange);
     _lifecycle.dispose();
-    for (final n in <ChangeNotifier>[_sellerRemote, _products, _cart, _favorites, _orders, _chats, _tab, _catalogRequest, _sellerOrders]) {
+    _chatHub.socket.dispose();
+    _chatHub.outbox.dispose();
+    for (final n in <ChangeNotifier>[
+      _sellerRemote,
+      _products,
+      _cart,
+      _favorites,
+      _orders,
+      _chats,
+      _chatHub,
+      _voice,
+      _tab,
+      _catalogRequest,
+      _sellerOrders,
+    ]) {
       n.dispose();
     }
     super.dispose();
@@ -134,6 +179,9 @@ class _BazarAppState extends State<BazarApp> {
       favorites: _favorites,
       orders: _orders,
       chats: _chats,
+      chatHub: _chatHub,
+      files: _files,
+      voice: _voice,
       seller: _seller,
       tab: _tab,
       catalogRequest: _catalogRequest,

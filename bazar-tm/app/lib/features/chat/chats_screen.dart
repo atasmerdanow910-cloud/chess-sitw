@@ -7,6 +7,7 @@ import '../../data/models.dart';
 import '../../ui/common.dart';
 import '../shell/root_shell.dart';
 import 'chat_screen.dart';
+import 'remote_chats.dart';
 
 /// Chats tab: all conversations with shops, newest first, with unread counters.
 class ChatsScreen extends StatelessWidget {
@@ -26,32 +27,34 @@ class ChatsScreen extends StatelessWidget {
             child: Text(l.chatsTitle, style: context.text.headlineSmall),
           ),
           Expanded(
-            child: ListenableBuilder(
-              listenable: chats,
-              builder: (context, _) {
-                final items = chats.items.where((c) => c.messages.isNotEmpty).toList();
-                if (items.isEmpty) {
-                  return EmptyState(
-                    icon: Icons.chat_bubble_outline_rounded,
-                    title: l.chatsEmpty,
-                    hint: l.chatsEmptyHint,
-                    actionLabel: l.goToCatalog,
-                    onAction: () => context.openCatalog(),
-                  );
-                }
-                return ListView.separated(
-                  padding: EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.sm, AppSpace.lg, navBarSpace(context)),
-                  itemCount: items.length + 1,
-                  separatorBuilder: (_, _) => const SizedBox(height: 8),
-                  itemBuilder: (context, i) => i == items.length
-                      ? Padding(
-                          padding: const EdgeInsets.only(top: AppSpace.md),
-                          child: InfoNote(l.chatProtected, icon: Icons.lock_outline_rounded),
-                        )
-                      : _ConversationTile(conversation: items[i]),
-                );
-              },
-            ),
+            child: context.app.auth.serverConnected
+                ? const RemoteChatsList()
+                : ListenableBuilder(
+                    listenable: chats,
+                    builder: (context, _) {
+                      final items = chats.items.where((c) => c.messages.isNotEmpty).toList();
+                      if (items.isEmpty) {
+                        return EmptyState(
+                          icon: Icons.chat_bubble_outline_rounded,
+                          title: l.chatsEmpty,
+                          hint: l.chatsEmptyHint,
+                          actionLabel: l.goToCatalog,
+                          onAction: () => context.openCatalog(),
+                        );
+                      }
+                      return ListView.separated(
+                        padding: EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.sm, AppSpace.lg, navBarSpace(context)),
+                        itemCount: items.length + 1,
+                        separatorBuilder: (_, _) => const SizedBox(height: 8),
+                        itemBuilder: (context, i) => i == items.length
+                            ? Padding(
+                                padding: const EdgeInsets.only(top: AppSpace.md),
+                                child: InfoNote(l.chatProtected, icon: Icons.lock_outline_rounded),
+                              )
+                            : _ConversationTile(conversation: items[i]),
+                      );
+                    },
+                  ),
           ),
         ],
       ),

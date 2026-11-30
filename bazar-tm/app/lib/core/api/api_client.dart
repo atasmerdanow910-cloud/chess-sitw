@@ -22,6 +22,43 @@ class ApiException implements Exception {
   String toString() => 'ApiException($code, $status)';
 }
 
+/// One file of a multipart upload.
+typedef UploadFile = ({String field, List<int> bytes, String filename, String contentType});
+
+/// Sends a multipart request in 64 KB pieces and reports how much of it went out.
+class _ProgressRequest extends http.BaseRequest {
+  _ProgressRequest(this._inner, this._onProgress) : super(_inner.method, _inner.url) {
+    headers.addAll(_inner.headers);
+  }
+
+  final http.MultipartRequest _inner;
+  final void Function(double sent) _onProgress;
+
+  @override
+  http.ByteStream finalize() {
+    final body = _inner.finalize();
+    headers.addAll(_inner.headers);
+    contentLength = _inner.contentLength;
+    super.finalize();
+    final total = _inner.contentLength;
+    var sent = 0;
+    return http.ByteStream(
+      body.transform(
+        StreamTransformer.fromHandlers(
+          handleData: (List<int> chunk, EventSink<List<int>> sink) {
+            for (var i = 0; i < chunk.length; i += 65536) {
+              final piece = chunk.sublist(i, i + 65536 > chunk.length ? chunk.length : i + 65536);
+              sink.add(piece);
+              sent += piece.length;
+              if (total > 0) _onProgress(sent / total);
+            }
+          },
+        ),
+      ),
+    );
+  }
+}
+
 /// Thin JSON client for the Bazar TM API.
 /// Slow mobile internet: one timeout for every request, no silent retries of POSTs.
 /// An expired access token is refreshed once through [onUnauthorized] and the request is repeated.
@@ -57,8 +94,29 @@ class ApiClient {
   Future<Map<String, dynamic>> delete(String path) => _send('DELETE', path);
 
   /// Sends one file as multipart/form-data in the field "file" (photos).
-  Future<Map<String, dynamic>> upload(String path, List<int> bytes, {required String filename, String contentType = 'image/jpeg'}) =>
-      _send('POST', path, file: (bytes: bytes, filename: filename, contentType: contentType));
+  Future<Map<String, dynamic>> upload(String path, List<int> bytes, {required String filename, String contentType = 'image/jpeg'}) => _send(
+    'POST',
+    path,
+    multipart: (fields: const {}, files: [(field: 'file', bytes: bytes, filename: filename, contentType: contentType)], onProgress: null),
+  );
+
+  /// Multipart upload with several files and text fields (chat files), reporting progress 0…1.
+  /// The waiting time grows with the size: a slow mobile network sends ~100 KB a second.
+  Future<Map<String, dynamic>> uploadParts(
+    String path, {
+    Map<String, String> fields = const {},
+    required List<UploadFile> files,
+    void Function(double sent)? onProgress,
+  }) => _send('POST', path, multipart: (fields: fields, files: files, onProgress: onProgress));
+
+  /// A link from the server (/api/v1/…?e=…&s=…) as a full address on the API host.
+  String resolve(String link) => Uri.parse(baseUrl).resolve(link).toString();
+
+  /// The real-time channel: wss://host/api/v1/ws (ws:// for a plain http server in development).
+  Uri get socketUri {
+    final api = Uri.parse(baseUrl);
+    return api.replace(scheme: api.scheme == 'https' ? 'wss' : 'ws', path: '${api.path}/ws');
+  }
 
   /// Photos come as paths like /bazar-media/…; they live on the same host as the API.
   String mediaUrl(String path) {
@@ -71,7 +129,7 @@ class ApiClient {
     String method,
     String path, {
     Object? body,
-    ({List<int> bytes, String filename, String contentType})? file,
+    ({Map<String, String> fields, List<UploadFile> files, void Function(double sent)? onProgress})? multipart,
     Map<String, String> headers = const {},
     bool auth = true,
     bool retried = false,
@@ -80,12 +138,15 @@ class ApiClient {
     final uri = Uri.parse('$baseUrl$path');
     // A request can be sent only once, so it is built again for the repeat after a token refresh.
     final http.BaseRequest request;
-    if (file != null) {
-      final parts = file.contentType.split('/');
-      request = http.MultipartRequest(method, uri)
-        ..files.add(
-          http.MultipartFile.fromBytes('file', file.bytes, filename: file.filename, contentType: MediaType(parts.first, parts.last)),
-        );
+    var size = 0;
+    if (multipart != null) {
+      final form = http.MultipartRequest(method, uri)..fields.addAll(multipart.fields);
+      for (final f in multipart.files) {
+        final type = f.contentType.split('/');
+        form.files.add(http.MultipartFile.fromBytes(f.field, f.bytes, filename: f.filename, contentType: MediaType(type.first, type.last)));
+        size += f.bytes.length;
+      }
+      request = multipart.onProgress == null ? form : _ProgressRequest(form, multipart.onProgress!);
     } else {
       final plain = http.Request(method, uri);
       if (body != null) {
@@ -101,8 +162,8 @@ class ApiClient {
 
     http.Response response;
     try {
-      // Photos get more time: a phone on a slow network uploads ~1 MB.
-      final limit = file != null ? timeout * 3 : timeout;
+      // Files get more time: about ten seconds per megabyte on a slow mobile network.
+      final limit = multipart != null ? timeout * 3 + Duration(seconds: size ~/ 100000) : timeout;
       response = await http.Response.fromStream(await _http.send(request).timeout(limit)).timeout(limit);
     } on TimeoutException {
       throw const ApiException('network');
@@ -124,7 +185,7 @@ class ApiClient {
     final retryable = code == 'session_expired' || code == 'unauthorized';
     if (response.statusCode == 401 && auth && retryable && !retried && onUnauthorized != null) {
       final fresh = await onUnauthorized!();
-      if (fresh != null) return _send(method, path, body: body, file: file, headers: headers, auth: auth, retried: true);
+      if (fresh != null) return _send(method, path, body: body, multipart: multipart, headers: headers, auth: auth, retried: true);
       throw const ApiException('session_expired', status: 401);
     }
     throw ApiException(code, status: response.statusCode, retryAfterSeconds: (json['retryAfterSeconds'] as num?)?.toInt(), details: json);

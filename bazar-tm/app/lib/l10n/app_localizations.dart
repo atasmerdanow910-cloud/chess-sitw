@@ -1951,6 +1951,270 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Куда и кому'**
   String get deliveryContact;
+
+  /// No description provided for @typingNow.
+  ///
+  /// In ru, this message translates to:
+  /// **'печатает…'**
+  String get typingNow;
+
+  /// No description provided for @connecting.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подключение…'**
+  String get connecting;
+
+  /// No description provided for @waitingForNetwork.
+  ///
+  /// In ru, this message translates to:
+  /// **'Нет связи — отправим, когда появится'**
+  String get waitingForNetwork;
+
+  /// No description provided for @messageFailed.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не отправлено'**
+  String get messageFailed;
+
+  /// No description provided for @sending.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отправляется…'**
+  String get sending;
+
+  /// No description provided for @uploadingPercent.
+  ///
+  /// In ru, this message translates to:
+  /// **'Загрузка {percent}%'**
+  String uploadingPercent(int percent);
+
+  /// No description provided for @fileDeleted.
+  ///
+  /// In ru, this message translates to:
+  /// **'Файл удалён: файлы чатов хранятся год'**
+  String get fileDeleted;
+
+  /// No description provided for @aboutProduct.
+  ///
+  /// In ru, this message translates to:
+  /// **'О товаре'**
+  String get aboutProduct;
+
+  /// No description provided for @aboutOrder.
+  ///
+  /// In ru, this message translates to:
+  /// **'О заказе'**
+  String get aboutOrder;
+
+  /// No description provided for @notForSale.
+  ///
+  /// In ru, this message translates to:
+  /// **'Нет в продаже'**
+  String get notForSale;
+
+  /// No description provided for @blockedByMe.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вы заблокировали этот диалог'**
+  String get blockedByMe;
+
+  /// No description provided for @blockedByPeer.
+  ///
+  /// In ru, this message translates to:
+  /// **'Собеседник ограничил переписку'**
+  String get blockedByPeer;
+
+  /// No description provided for @shopBlockedChat.
+  ///
+  /// In ru, this message translates to:
+  /// **'Магазин заблокирован площадкой: переписка недоступна'**
+  String get shopBlockedChat;
+
+  /// No description provided for @blockChat.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заблокировать'**
+  String get blockChat;
+
+  /// No description provided for @unblockChat.
+  ///
+  /// In ru, this message translates to:
+  /// **'Разблокировать'**
+  String get unblockChat;
+
+  /// No description provided for @blockChatQuestion.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заблокировать диалог?'**
+  String get blockChatQuestion;
+
+  /// No description provided for @blockChatHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Никто из вас не сможет писать, пока вы не разблокируете.'**
+  String get blockChatHint;
+
+  /// No description provided for @reasonSpam.
+  ///
+  /// In ru, this message translates to:
+  /// **'Спам или реклама'**
+  String get reasonSpam;
+
+  /// No description provided for @reasonRude.
+  ///
+  /// In ru, this message translates to:
+  /// **'Оскорбления'**
+  String get reasonRude;
+
+  /// No description provided for @takePhoto.
+  ///
+  /// In ru, this message translates to:
+  /// **'Снять фото'**
+  String get takePhoto;
+
+  /// No description provided for @pickPhoto.
+  ///
+  /// In ru, this message translates to:
+  /// **'Фото из галереи'**
+  String get pickPhoto;
+
+  /// No description provided for @recordVideo.
+  ///
+  /// In ru, this message translates to:
+  /// **'Снять видео'**
+  String get recordVideo;
+
+  /// No description provided for @pickVideo.
+  ///
+  /// In ru, this message translates to:
+  /// **'Видео из галереи'**
+  String get pickVideo;
+
+  /// No description provided for @compressingVideo.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сжимаем видео…'**
+  String get compressingVideo;
+
+  /// No description provided for @videoTooBig.
+  ///
+  /// In ru, this message translates to:
+  /// **'Видео больше 30 МБ — снимите покороче'**
+  String get videoTooBig;
+
+  /// No description provided for @recordingVoice.
+  ///
+  /// In ru, this message translates to:
+  /// **'Запись'**
+  String get recordingVoice;
+
+  /// No description provided for @micPermission.
+  ///
+  /// In ru, this message translates to:
+  /// **'Разрешите приложению микрофон в настройках телефона'**
+  String get micPermission;
+
+  /// No description provided for @voiceOnPhoneOnly.
+  ///
+  /// In ru, this message translates to:
+  /// **'Голосовые записываются в приложении на телефоне'**
+  String get voiceOnPhoneOnly;
+
+  /// No description provided for @writeToBuyer.
+  ///
+  /// In ru, this message translates to:
+  /// **'Написать покупателю'**
+  String get writeToBuyer;
+
+  /// No description provided for @signInToChat.
+  ///
+  /// In ru, this message translates to:
+  /// **'Войдите, чтобы написать торговцу'**
+  String get signInToChat;
+
+  /// No description provided for @errChatBlocked.
+  ///
+  /// In ru, this message translates to:
+  /// **'Переписка в этом диалоге заблокирована'**
+  String get errChatBlocked;
+
+  /// No description provided for @errInvalidMedia.
+  ///
+  /// In ru, this message translates to:
+  /// **'Этот файл не подходит: нужны фото, видео MP4 или голосовое'**
+  String get errInvalidMedia;
+
+  /// No description provided for @errFileMissing.
+  ///
+  /// In ru, this message translates to:
+  /// **'Файла больше нет на телефоне'**
+  String get errFileMissing;
+
+  /// No description provided for @fileTooBig.
+  ///
+  /// In ru, this message translates to:
+  /// **'Файл слишком большой'**
+  String get fileTooBig;
+
+  /// No description provided for @chatsAsShop.
+  ///
+  /// In ru, this message translates to:
+  /// **'Покупатели'**
+  String get chatsAsShop;
+
+  /// No description provided for @chatsAsBuyer.
+  ///
+  /// In ru, this message translates to:
+  /// **'Покупки'**
+  String get chatsAsBuyer;
+
+  /// No description provided for @pushOffHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Включите уведомления, чтобы не пропускать сообщения и заказы'**
+  String get pushOffHint;
+
+  /// No description provided for @enableAction.
+  ///
+  /// In ru, this message translates to:
+  /// **'Включить'**
+  String get enableAction;
+
+  /// No description provided for @chatFileSecurity.
+  ///
+  /// In ru, this message translates to:
+  /// **'Фото, видео и голосовые открываются только участникам переписки и хранятся год'**
+  String get chatFileSecurity;
+
+  /// No description provided for @playVoice.
+  ///
+  /// In ru, this message translates to:
+  /// **'Прослушать голосовое'**
+  String get playVoice;
+
+  /// No description provided for @pauseVoice.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пауза'**
+  String get pauseVoice;
+
+  /// No description provided for @playVideo.
+  ///
+  /// In ru, this message translates to:
+  /// **'Смотреть видео'**
+  String get playVideo;
+
+  /// No description provided for @removeCard.
+  ///
+  /// In ru, this message translates to:
+  /// **'Убрать'**
+  String get removeCard;
+
+  /// No description provided for @newChatMessages.
+  ///
+  /// In ru, this message translates to:
+  /// **'{count, plural, =1{1 новое сообщение} few{{count} новых сообщения} many{{count} новых сообщений} other{{count} новых сообщений}}'**
+  String newChatMessages(int count);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

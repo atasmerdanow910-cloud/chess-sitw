@@ -31,8 +31,9 @@ class RootShell extends StatelessWidget {
         icon: Icons.chat_bubble_outline_rounded,
         activeIcon: Icons.chat_bubble_rounded,
         label: l.tabChats,
-        badgeSource: app.chats,
-        badgeCount: () => app.chats.unread,
+        // With a server: conversations with unread messages; the demo build counts its local chats.
+        badgeSource: app.auth.serverConnected ? app.chatHub : app.chats,
+        badgeCount: () => app.auth.serverConnected ? app.chatHub.unreadConversations : app.chats.unread,
       ),
       NavItem(
         icon: Icons.person_outline_rounded,

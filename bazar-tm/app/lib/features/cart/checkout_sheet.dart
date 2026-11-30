@@ -27,9 +27,12 @@ String? canonicalTmPhone(String input) => normalizeTmPhone(input)?.replaceAll(' 
 
 /// What the confirmation shows: the order number and the total the server counted.
 class _Placed {
-  const _Placed({required this.number, required this.total, required this.cartTotal, required this.remote});
+  const _Placed({required this.number, required this.total, required this.cartTotal, required this.remote, this.orderId});
 
   final String number;
+
+  /// The order on the server (for the "about this order" card in the chat).
+  final String? orderId;
   final num total;
   final num cartTotal;
   final bool remote;
@@ -121,7 +124,12 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
         key: _key,
       );
       app.cart.takeShop(widget.shop.id);
-      if (mounted) Navigator.pop(context, _Placed(number: '${order.number}', total: order.total, cartTotal: cartTotal, remote: true));
+      if (mounted) {
+        Navigator.pop(
+          context,
+          _Placed(number: '${order.number}', total: order.total, cartTotal: cartTotal, remote: true, orderId: order.id),
+        );
+      }
     } on ApiException catch (e) {
       if (mounted) _refused(e);
     } finally {
@@ -304,7 +312,12 @@ class _OrderPlaced extends StatelessWidget {
                   child: FilledButton(
                     onPressed: () {
                       Navigator.pop(context);
-                      openChatWith(context, shop.id);
+                      final id = placed.orderId;
+                      openChatWith(
+                        context,
+                        shop.id,
+                        card: id == null ? null : ChatDraftCard.order(id: id, number: int.parse(placed.number), price: placed.total),
+                      );
                     },
                     child: Text(l.openChat),
                   ),

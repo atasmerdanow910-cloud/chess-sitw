@@ -1016,4 +1016,148 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get deliveryContact => 'Куда и кому';
+
+  @override
+  String get typingNow => 'печатает…';
+
+  @override
+  String get connecting => 'Подключение…';
+
+  @override
+  String get waitingForNetwork => 'Нет связи — отправим, когда появится';
+
+  @override
+  String get messageFailed => 'Не отправлено';
+
+  @override
+  String get sending => 'Отправляется…';
+
+  @override
+  String uploadingPercent(int percent) {
+    return 'Загрузка $percent%';
+  }
+
+  @override
+  String get fileDeleted => 'Файл удалён: файлы чатов хранятся год';
+
+  @override
+  String get aboutProduct => 'О товаре';
+
+  @override
+  String get aboutOrder => 'О заказе';
+
+  @override
+  String get notForSale => 'Нет в продаже';
+
+  @override
+  String get blockedByMe => 'Вы заблокировали этот диалог';
+
+  @override
+  String get blockedByPeer => 'Собеседник ограничил переписку';
+
+  @override
+  String get shopBlockedChat => 'Магазин заблокирован площадкой: переписка недоступна';
+
+  @override
+  String get blockChat => 'Заблокировать';
+
+  @override
+  String get unblockChat => 'Разблокировать';
+
+  @override
+  String get blockChatQuestion => 'Заблокировать диалог?';
+
+  @override
+  String get blockChatHint => 'Никто из вас не сможет писать, пока вы не разблокируете.';
+
+  @override
+  String get reasonSpam => 'Спам или реклама';
+
+  @override
+  String get reasonRude => 'Оскорбления';
+
+  @override
+  String get takePhoto => 'Снять фото';
+
+  @override
+  String get pickPhoto => 'Фото из галереи';
+
+  @override
+  String get recordVideo => 'Снять видео';
+
+  @override
+  String get pickVideo => 'Видео из галереи';
+
+  @override
+  String get compressingVideo => 'Сжимаем видео…';
+
+  @override
+  String get videoTooBig => 'Видео больше 30 МБ — снимите покороче';
+
+  @override
+  String get recordingVoice => 'Запись';
+
+  @override
+  String get micPermission => 'Разрешите приложению микрофон в настройках телефона';
+
+  @override
+  String get voiceOnPhoneOnly => 'Голосовые записываются в приложении на телефоне';
+
+  @override
+  String get writeToBuyer => 'Написать покупателю';
+
+  @override
+  String get signInToChat => 'Войдите, чтобы написать торговцу';
+
+  @override
+  String get errChatBlocked => 'Переписка в этом диалоге заблокирована';
+
+  @override
+  String get errInvalidMedia => 'Этот файл не подходит: нужны фото, видео MP4 или голосовое';
+
+  @override
+  String get errFileMissing => 'Файла больше нет на телефоне';
+
+  @override
+  String get fileTooBig => 'Файл слишком большой';
+
+  @override
+  String get chatsAsShop => 'Покупатели';
+
+  @override
+  String get chatsAsBuyer => 'Покупки';
+
+  @override
+  String get pushOffHint => 'Включите уведомления, чтобы не пропускать сообщения и заказы';
+
+  @override
+  String get enableAction => 'Включить';
+
+  @override
+  String get chatFileSecurity => 'Фото, видео и голосовые открываются только участникам переписки и хранятся год';
+
+  @override
+  String get playVoice => 'Прослушать голосовое';
+
+  @override
+  String get pauseVoice => 'Пауза';
+
+  @override
+  String get playVideo => 'Смотреть видео';
+
+  @override
+  String get removeCard => 'Убрать';
+
+  @override
+  String newChatMessages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count новых сообщений',
+      many: '$count новых сообщений',
+      few: '$count новых сообщения',
+      one: '1 новое сообщение',
+    );
+    return '$_temp0';
+  }
 }

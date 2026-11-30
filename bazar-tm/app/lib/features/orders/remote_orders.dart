@@ -479,15 +479,20 @@ class _RemoteOrderScreenState extends State<RemoteOrderScreen> {
           ),
           const SizedBox(height: AppSpace.sm),
         ],
-        if (!widget.forShop)
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: () => openChatWith(context, order.shopId),
-              icon: const Icon(Icons.chat_bubble_outline_rounded, size: 20),
-              label: Text(l.chatWithSeller),
-            ),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: () => widget.forShop
+                ? openChatForOrder(context, orderId: order.id, number: order.number, total: order.total)
+                : openChatWith(
+                    context,
+                    order.shopId,
+                    card: ChatDraftCard.order(id: order.id, number: order.number, price: order.total),
+                  ),
+            icon: const Icon(Icons.chat_bubble_outline_rounded, size: 20),
+            label: Text(widget.forShop ? l.writeToBuyer : l.chatWithSeller),
           ),
+        ),
         if (canCancel)
           SizedBox(
             width: double.infinity,

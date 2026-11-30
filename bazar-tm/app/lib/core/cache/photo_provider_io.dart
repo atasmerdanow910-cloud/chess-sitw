@@ -7,15 +7,20 @@ import 'package:flutter/painting.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
-ImageProvider photoProvider(String url) => CachedPhoto(url);
+/// [cacheKey] names the saved copy when the address changes over time (chat photos come by
+/// temporary links): the photo is downloaded once and found again under the same key.
+ImageProvider photoProvider(String url, {String? cacheKey}) => CachedPhoto(url, cacheKey: cacheKey);
 
 /// A photo from the server, kept on the phone after the first download. Photo names on the
 /// server are random and never reused, so a saved copy never goes stale and opens without internet.
 @immutable
 class CachedPhoto extends ImageProvider<CachedPhoto> {
-  const CachedPhoto(this.url);
+  const CachedPhoto(this.url, {this.cacheKey});
 
   final String url;
+  final String? cacheKey;
+
+  String get _key => cacheKey ?? url;
 
   @override
   Future<CachedPhoto> obtainKey(ImageConfiguration configuration) => SynchronousFuture(this);
@@ -25,15 +30,15 @@ class CachedPhoto extends ImageProvider<CachedPhoto> {
       MultiFrameImageStreamCompleter(codec: _load(decode), scale: 1, debugLabel: url);
 
   Future<ui.Codec> _load(ImageDecoderCallback decode) async {
-    final bytes = await PhotoDiskCache.instance.bytes(url);
+    final bytes = await PhotoDiskCache.instance.bytes(url, key: cacheKey);
     return decode(await ui.ImmutableBuffer.fromUint8List(bytes));
   }
 
   @override
-  bool operator ==(Object other) => other is CachedPhoto && other.url == url;
+  bool operator ==(Object other) => other is CachedPhoto && other._key == _key;
 
   @override
-  int get hashCode => url.hashCode;
+  int get hashCode => _key.hashCode;
 }
 
 /// Photos in the app's cache folder. Android may clear it when space runs out; we also keep it
@@ -60,9 +65,9 @@ class PhotoDiskCache {
     }
   }();
 
-  Future<Uint8List> bytes(String url) async {
+  Future<Uint8List> bytes(String url, {String? key}) async {
     final dir = await _folder();
-    final file = dir == null ? null : File('${dir.path}/${fileName(url)}');
+    final file = dir == null ? null : File('${dir.path}/${fileName(key ?? url)}');
     if (file != null && file.existsSync()) {
       try {
         final bytes = await file.readAsBytes();
