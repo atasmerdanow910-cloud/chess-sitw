@@ -9,6 +9,7 @@ import { UuidPipe } from '../common/uuid.pipe';
 import { MULTILINE, Trim } from '../common/validation';
 import { DB, Db } from '../db/db.module';
 import { PaymentRow, plans, products, ShopRow, shops, subscriptionPayments, users } from '../db/schema';
+import { ratingOf, RatingView } from '../catalog/catalog.service';
 import { MediaService } from '../media/media.service';
 import { addMonths, graceDaysSql, PlanView, planView, PlatformService, subscriptionOf, SubscriptionState, SubscriptionView } from './platform.service';
 
@@ -81,6 +82,11 @@ export class UpdateShopByOwnerDto {
   @IsOptional()
   @IsBoolean()
   founder?: boolean;
+
+  /** "Verified trader" (decision 4a of day 8: the owner sets it by hand). */
+  @IsOptional()
+  @IsBoolean()
+  verified?: boolean;
 }
 
 export interface AdminShopView {
@@ -91,8 +97,12 @@ export interface AdminShopView {
   status: ShopRow['status'];
   plan: PlanView;
   founder: boolean;
+  verified: boolean;
   subscription: SubscriptionView;
   productCount: number;
+  rating: RatingView;
+  /** The shop's link and QR code: /s/<code>. */
+  code: string;
   createdAt: string;
 }
 
@@ -301,6 +311,7 @@ export class AdminShopsService {
           ...(status !== undefined && { status }),
           ...(dto.planId !== undefined && { planId: dto.planId }),
           ...(dto.founder !== undefined && { founder: dto.founder }),
+          ...(dto.verified !== undefined && { verified: dto.verified }),
           updatedAt: new Date(),
         })
         .where(eq(shops.id, shopId));
@@ -309,6 +320,7 @@ export class AdminShopsService {
     if (dto.status === 'active') await this.audit.log(owner.id, 'shop.unblock', 'shop', shopId);
     if (dto.planId !== undefined) await this.audit.log(owner.id, 'shop.plan', 'shop', shopId, { planId: dto.planId });
     if (dto.founder !== undefined) await this.audit.log(owner.id, 'shop.founder', 'shop', shopId, { founder: dto.founder });
+    if (dto.verified !== undefined) await this.audit.log(owner.id, 'shop.verified', 'shop', shopId, { verified: dto.verified });
     return this.detail(shopId);
   }
 
@@ -334,8 +346,11 @@ export class AdminShopsService {
       status: shop.status,
       plan: planView(plan),
       founder: shop.founder,
+      verified: shop.verified,
       subscription: subscriptionOf(shop, settings),
       productCount,
+      rating: ratingOf(shop.ratingSum, shop.ratingCount),
+      code: shop.publicCode,
       createdAt: shop.createdAt.toISOString(),
     };
   }

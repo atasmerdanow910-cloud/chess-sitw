@@ -28,7 +28,9 @@ export type ServerEvent =
   /** A shop's count of orders waiting for an answer changed. */
   | { t: 'orders'; waiting: number }
   /** One of the user's orders changed its status. */
-  | { t: 'order'; id: string; number: number; status: string };
+  | { t: 'order'; id: string; number: number; status: string }
+  /** The platform owner sent a message to all sellers or all buyers: the app counts it as new. */
+  | { t: 'announcement'; audience: 'sellers' | 'buyers' };
 
 /** What an app may send. Anything else closes the connection. */
 export type ClientEventType = 'typing' | 'delivered';
@@ -111,6 +113,12 @@ export class RealtimeService implements OnApplicationBootstrap, OnApplicationShu
     if (!set) return;
     const data = JSON.stringify(event);
     for (const c of set) this.write(c, data);
+  }
+
+  /** Sends an event to every open connection (each app decides whether it is for it). */
+  sendAll(event: ServerEvent): void {
+    const data = JSON.stringify(event);
+    for (const set of this.byUser.values()) for (const c of set) this.write(c, data);
   }
 
   /** True while the app is open on at least one of the user's phones: no push needed then. */

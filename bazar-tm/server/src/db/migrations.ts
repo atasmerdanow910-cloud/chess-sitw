@@ -461,4 +461,65 @@ CREATE TABLE banners (
 );
 `,
   },
+  {
+    id: '0007_reviews_broadcasts_links',
+    sql: `
+-- Reviews (spec, section 4): after a delivered order the buyer gives 1 to 5 stars and a text; the
+-- shop answers once (owner's decisions of day 8). Shown at once; the owner hides one after a complaint.
+CREATE TABLE reviews (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id uuid NOT NULL UNIQUE REFERENCES orders(id) ON DELETE CASCADE,
+  shop_id uuid NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  buyer_id uuid REFERENCES users(id) ON DELETE SET NULL,
+  rating smallint NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  text text NOT NULL DEFAULT '' CHECK (char_length(text) <= 1000),
+  reply text CHECK (char_length(reply) BETWEEN 1 AND 1000),
+  replied_at timestamptz,
+  hidden_at timestamptz,
+  hidden_reason text CHECK (char_length(hidden_reason) <= 300),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX reviews_by_shop ON reviews (shop_id, created_at DESC);
+
+-- Ratings kept with the shop and the product (recounted from the reviews on every change), so
+-- catalog lists show them without counting reviews for every tile.
+ALTER TABLE shops ADD COLUMN rating_sum integer NOT NULL DEFAULT 0;
+ALTER TABLE shops ADD COLUMN rating_count integer NOT NULL DEFAULT 0;
+ALTER TABLE products ADD COLUMN rating_sum integer NOT NULL DEFAULT 0;
+ALTER TABLE products ADD COLUMN rating_count integer NOT NULL DEFAULT 0;
+
+-- "Verified trader", set by the owner (decision 4a of day 8).
+ALTER TABLE shops ADD COLUMN verified boolean NOT NULL DEFAULT false;
+
+-- A short code for the shop's link and QR code (spec, section 11): https://<site>/s/<code>.
+ALTER TABLE shops ADD COLUMN public_code text NOT NULL DEFAULT lower(substr(md5(gen_random_uuid()::text), 1, 8));
+CREATE UNIQUE INDEX shops_public_code ON shops (public_code);
+
+-- Complaints about reviews, and hiding a review as a decision.
+ALTER TABLE reports DROP CONSTRAINT reports_target_type_check;
+ALTER TABLE reports ADD CONSTRAINT reports_target_type_check
+  CHECK (target_type IN ('conversation', 'message', 'shop', 'product', 'user', 'review'));
+ALTER TABLE reports DROP CONSTRAINT reports_resolution_check;
+ALTER TABLE reports ADD CONSTRAINT reports_resolution_check
+  CHECK (resolution IN ('dismissed', 'product_hidden', 'shop_blocked', 'user_blocked', 'review_hidden'));
+
+-- The owner's messages to all sellers or all buyers (decision 3a of day 8): push and in the app,
+-- once a day at most for each group.
+CREATE TABLE broadcasts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  audience text NOT NULL CHECK (audience IN ('sellers', 'buyers')),
+  title text NOT NULL CHECK (char_length(title) BETWEEN 1 AND 80),
+  body text NOT NULL CHECK (char_length(body) BETWEEN 1 AND 1000),
+  created_by uuid REFERENCES users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  -- Accounts it was meant for, and phones a push reached.
+  recipients integer NOT NULL DEFAULT 0,
+  pushed integer NOT NULL DEFAULT 0
+);
+CREATE INDEX broadcasts_by_audience ON broadcasts (audience, created_at DESC);
+-- Messages newer than this are "new" for the user.
+ALTER TABLE users ADD COLUMN broadcasts_seen_at timestamptz;
+`,
+  },
 ];

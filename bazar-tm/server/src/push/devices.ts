@@ -13,6 +13,7 @@ import { DB, Db } from '../db/db.module';
 import { devices, orders, sessions, users } from '../db/schema';
 import { UsersService } from '../users/users.service';
 import { PlatformService, subscriptionOf, SubscriptionState } from '../admin/platform.service';
+import { BroadcastsService } from '../broadcasts/broadcasts';
 import { PUSH_SENDER, PushSender } from './push.service';
 
 export class RegisterDeviceDto {
@@ -45,6 +46,8 @@ export interface PollResult {
   orders: number;
   /** Sellers only, when paying needs attention (ending soon, grace days, hidden). */
   subscription: { state: SubscriptionState; daysLeft: number | null; paidUntil: string | null } | null;
+  /** The platform owner's messages the user has not opened yet. */
+  announcements: number;
 }
 
 /**
@@ -63,6 +66,7 @@ export class DevicesService implements OnModuleInit, OnModuleDestroy {
     private readonly usersService: UsersService,
     @Inject(RATE_LIMIT_STORE) private readonly limits: RateLimitStore,
     private readonly platform: PlatformService,
+    private readonly broadcasts: BroadcastsService,
   ) {}
 
   onModuleInit(): void {
@@ -142,7 +146,7 @@ export class DevicesService implements OnModuleInit, OnModuleDestroy {
         waiting = r.n;
       }
     }
-    return { chats, orders: waiting, subscription };
+    return { chats, orders: waiting, subscription, announcements: await this.broadcasts.unread(row.userId, row.role) };
   }
 
   /** Phones of sessions that ended no longer get anything. */

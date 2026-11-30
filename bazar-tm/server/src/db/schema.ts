@@ -1,4 +1,5 @@
-import { bigint, boolean, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { bigint, boolean, integer, jsonb, pgEnum, pgTable, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 /**
  * Database tables as TypeScript, used for type-safe, parameterized queries.
@@ -23,6 +24,8 @@ export const users = pgTable('users', {
   googleId: text('google_id').unique(),
   passwordHash: text('password_hash'),
   mustChangePassword: boolean('must_change_password').notNull().default(false),
+  /** The owner's messages newer than this are new for the user. */
+  broadcastsSeenAt: timestamp('broadcasts_seen_at', { withTimezone: true }),
   locale: text('locale').notNull().default('ru'),
   isBlocked: boolean('is_blocked').notNull().default(false),
   createdAt: createdAt(),
@@ -52,6 +55,15 @@ export const shops = pgTable('shops', {
   /** One of the first traders: the owner may charge the "founder" price for the first months. */
   founder: boolean('founder').notNull().default(false),
   remindedAt: timestamp('reminded_at', { withTimezone: true }),
+  /** Sum and number of the visible reviews' stars. */
+  ratingSum: integer('rating_sum').notNull().default(0),
+  ratingCount: integer('rating_count').notNull().default(0),
+  /** "Verified trader", set by the owner. */
+  verified: boolean('verified').notNull().default(false),
+  /** Short code of the shop's link and QR code: /s/<code>. */
+  publicCode: text('public_code')
+    .notNull()
+    .default(sql`lower(substr(md5(gen_random_uuid()::text), 1, 8))`),
 });
 
 export const invites = pgTable('invites', {
@@ -133,6 +145,9 @@ export const products = pgTable('products', {
   /** Hidden by the owner after a complaint; the seller can't show it again. */
   moderationHiddenAt: timestamp('moderation_hidden_at', { withTimezone: true }),
   moderationReason: text('moderation_reason'),
+  /** Stars of the visible reviews of orders with this product. */
+  ratingSum: integer('rating_sum').notNull().default(0),
+  ratingCount: integer('rating_count').notNull().default(0),
 });
 
 export const productVariants = pgTable('product_variants', {
@@ -320,6 +335,39 @@ export const devices = pgTable('devices', {
   lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** A buyer's review of a delivered order, and the shop's one answer. */
+export const reviews = pgTable('reviews', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orderId: uuid('order_id')
+    .notNull()
+    .unique()
+    .references(() => orders.id, { onDelete: 'cascade' }),
+  shopId: uuid('shop_id')
+    .notNull()
+    .references(() => shops.id, { onDelete: 'cascade' }),
+  buyerId: uuid('buyer_id').references(() => users.id, { onDelete: 'set null' }),
+  rating: smallint('rating').notNull(),
+  text: text('text').notNull().default(''),
+  reply: text('reply'),
+  repliedAt: timestamp('replied_at', { withTimezone: true }),
+  hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+  hiddenReason: text('hidden_reason'),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** The owner's message to all sellers or all buyers. */
+export const broadcasts = pgTable('broadcasts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  audience: text('audience').$type<'sellers' | 'buyers'>().notNull(),
+  title: text('title').notNull(),
+  body: text('body').notNull(),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+  recipients: integer('recipients').notNull().default(0),
+  pushed: integer('pushed').notNull().default(0),
+});
+
 /** Tariffs (spec, section 9); the owner edits prices and limits. */
 export const plans = pgTable('plans', {
   id: text('id').primaryKey(),
@@ -412,6 +460,8 @@ export const schema = {
   platformSettings,
   subscriptionPayments,
   banners,
+  reviews,
+  broadcasts,
 };
 
 export type UserRow = typeof users.$inferSelect;
@@ -434,3 +484,5 @@ export type PlanRow = typeof plans.$inferSelect;
 export type SettingsRow = typeof platformSettings.$inferSelect;
 export type PaymentRow = typeof subscriptionPayments.$inferSelect;
 export type BannerRow = typeof banners.$inferSelect;
+export type ReviewRow = typeof reviews.$inferSelect;
+export type BroadcastRow = typeof broadcasts.$inferSelect;

@@ -2,6 +2,7 @@ import { Controller, Get, Param, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { Public } from '../common/auth-user';
 import { RateLimit } from '../common/rate-limit';
+import { errors } from '../common/api-error';
 import { UuidPipe } from '../common/uuid.pipe';
 import { CatalogProductsQuery, CatalogShopsQuery } from './catalog.dto';
 import { CatalogService, HomeView, Page, ProductCard, ProductDetail, ShopCard, ShopDetail } from './catalog.service';
@@ -40,6 +41,14 @@ export class CatalogController {
   @Get('shops')
   shops(@Query() query: CatalogShopsQuery): Promise<Page<ShopCard>> {
     return this.catalog.shops(query);
+  }
+
+  /** The shop of a link or QR code (/s/<code>): 8 letters and digits. */
+  @Public()
+  @Get('shops/by-code/:code')
+  byCode(@Param('code') code: string): Promise<ShopDetail> {
+    if (!/^[0-9a-z]{8}$/i.test(code)) throw errors.notFound('Shop');
+    return this.catalog.shopByCode(code);
   }
 
   @Public()

@@ -10,6 +10,7 @@ import { PlatformService } from './admin/platform.service';
 import { RemindersService } from './admin/reminders.service';
 import { StatsController, StatsService } from './admin/stats';
 import { AuditModule } from './audit/audit.service';
+import { AdminBroadcastsController, AnnouncementsController, BroadcastsService } from './broadcasts/broadcasts';
 import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
 import { GOOGLE_VERIFIER, GoogleVerifier, JoseGoogleVerifier } from './auth/google-verifier';
@@ -28,17 +29,20 @@ import { DbModule } from './db/db.module';
 import { FavoritesController } from './favorites/favorites.controller';
 import { FavoritesService } from './favorites/favorites.service';
 import { HealthController } from './health/health.controller';
+import { ShopLinkController } from './links/shop-link';
 import { AdminInvitesController, InvitesController } from './invites/invites.controller';
 import { InvitesService } from './invites/invites.service';
 import { OrdersController, SellerOrdersController } from './orders/orders.controller';
 import { OrdersService } from './orders/orders.service';
 import { SellerController } from './seller/seller.controller';
+import { SellerStatsService } from './seller/seller-stats';
 import { MediaService } from './media/media.service';
 import { CategoriesController } from './products/categories.controller';
 import { AppConfigController, DevicesController, DevicesService } from './push/devices';
 import { createPushSender, PUSH_SENDER, PushSender, PushService } from './push/push.service';
 import { RealtimeService } from './realtime/realtime.service';
 import { ProductsService } from './products/products.service';
+import { CatalogReviewsController, OrderReviewController, ReviewsService, SellerReviewsController } from './reviews/reviews';
 import { MeController } from './users/me.controller';
 import { UsersService } from './users/users.service';
 
@@ -100,6 +104,12 @@ export class AppModule {
         AdminCatalogController,
         ModerationController,
         StatsController,
+        OrderReviewController,
+        CatalogReviewsController,
+        SellerReviewsController,
+        AnnouncementsController,
+        AdminBroadcastsController,
+        ShopLinkController,
         SellerController,
         CategoriesController,
         CatalogController,
@@ -138,6 +148,9 @@ export class AppModule {
         ModerationService,
         StatsService,
         RemindersService,
+        ReviewsService,
+        SellerStatsService,
+        BroadcastsService,
         // Order matters: who is it → may this role do it → not too often.
         { provide: APP_GUARD, useClass: AuthGuard },
         { provide: APP_GUARD, useClass: RolesGuard },

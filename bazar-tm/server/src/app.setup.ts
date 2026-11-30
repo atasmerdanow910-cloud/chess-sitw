@@ -5,6 +5,7 @@ import {
   HttpStatus,
   INestApplication,
   PayloadTooLargeException,
+  RequestMethod,
   ValidationError,
   ValidationPipe,
 } from '@nestjs/common';
@@ -39,7 +40,8 @@ class TooLargeFilter implements ExceptionFilter {
  * so the tests check exactly what runs in production.
  */
 export function configureApp(app: INestApplication, config: AppConfig): void {
-  app.setGlobalPrefix('api/v1');
+  // The shop's link page (/s/<code>, its QR code) lives at the site root, not under the API.
+  app.setGlobalPrefix('api/v1', { exclude: [{ path: 's/:code', method: RequestMethod.GET }] });
 
   // Behind nginx: trust the proxy on the same machine only, so client IPs (rate limits, audit) are real.
   (app.getHttpAdapter().getInstance() as Express).set('trust proxy', 'loopback');

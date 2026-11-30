@@ -29,6 +29,8 @@ import { MAX_UPLOAD_BYTES, MediaService } from '../media/media.service';
 import { CreateProductDto, ListProductsQuery, PhotoOrderDto, UpdateProductDto, UpdateShopDto } from '../products/products.dto';
 import { ProductsService, ProductView } from '../products/products.service';
 import { PlanView, planView, PlatformService, subscriptionOf, SubscriptionView } from '../admin/platform.service';
+import { ratingOf, RatingView } from '../catalog/catalog.service';
+import { SellerStatsService, SellerStatsView } from './seller-stats';
 
 export interface ShopProfileView {
   id: string;
@@ -47,6 +49,10 @@ export interface ShopProfileView {
   plan: PlanView;
   /** Paid, ending soon, in the grace days, hidden: the seller panel shows it on top. */
   subscription: SubscriptionView;
+  /** The shop's link and QR code: https://<site>/s/<code>. */
+  code: string;
+  verified: boolean;
+  rating: RatingView;
 }
 
 /** One photo per request, at most 8 MB; the phone already shrinks it to about 1280 px. */
@@ -70,7 +76,14 @@ export class SellerController {
     private readonly productsService: ProductsService,
     private readonly media: MediaService,
     private readonly platform: PlatformService,
+    private readonly statsService: SellerStatsService,
   ) {}
+
+  /** Views, orders by day and status, money of handed-over orders, popular products, rating. */
+  @Get('stats')
+  async stats(@CurrentUser() user: AuthUser): Promise<SellerStatsView> {
+    return this.statsService.forShop(await this.productsService.shopFor(user.id));
+  }
 
   /** Tariffs and their prices, for the seller to see what to pay for. */
   @Get('plans')
@@ -206,6 +219,9 @@ export class SellerController {
       productCount: await this.productsService.countInShop(shop.id),
       plan: planView(await this.platform.plan(shop.planId)),
       subscription: subscriptionOf(shop, await this.platform.settingsRow()),
+      code: shop.publicCode,
+      verified: shop.verified,
+      rating: ratingOf(shop.ratingSum, shop.ratingCount),
     };
   }
 }

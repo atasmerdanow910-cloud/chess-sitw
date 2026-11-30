@@ -21,6 +21,7 @@ import {
   productMedia,
   products,
   reports,
+  reviews,
   shops,
   users,
 } from '../db/schema';
@@ -442,6 +443,16 @@ export class ChatService implements OnModuleInit {
           .where(and(eq(products.id, dto.targetId), ne(products.status, 'deleted')))
           .limit(1);
         if (!p) throw errors.notFound('Product');
+        break;
+      }
+      case 'review': {
+        // Only a review people can see now (a hidden one is already dealt with).
+        const [r] = await this.db
+          .select({ id: reviews.id })
+          .from(reviews)
+          .where(and(eq(reviews.id, dto.targetId), isNull(reviews.hiddenAt)))
+          .limit(1);
+        if (!r) throw errors.notFound('Review');
         break;
       }
     }

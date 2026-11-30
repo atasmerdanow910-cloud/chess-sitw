@@ -201,8 +201,9 @@ describe('Buyer catalog (e2e)', () => {
     it('gives tiles the small photo, the shop and nothing private', async () => {
       const res = await catalog('/products?sort=expensive&limit=2').expect(200);
       const [redmi] = res.body.items;
-      expect(Object.keys(redmi).sort()).toEqual(['categoryId', 'createdAt', 'id', 'photo', 'price', 'shop', 'stock', 'title', 'views']);
-      expect(redmi.shop).toEqual({ id: sellerA.shopId, name: 'Ak Ýol Trade', logoUrl: null });
+      expect(Object.keys(redmi).sort()).toEqual(['categoryId', 'createdAt', 'id', 'photo', 'price', 'rating', 'shop', 'stock', 'title', 'views']);
+      expect(redmi.rating).toEqual({ average: null, count: 0 });
+      expect(redmi.shop).toEqual({ id: sellerA.shopId, name: 'Ak Ýol Trade', logoUrl: null, verified: false });
       expect(redmi.photo.thumbUrl).toMatch(new RegExp(`^/bazar-media/products/${sellerA.shopId}/[0-9a-f-]{36}_t\\.webp$`));
       expect(redmi.photo).toMatchObject({ width: 1280, height: 960 });
       const [caseTile] = (await catalog('/products?categoryId=phones&sort=cheap').expect(200)).body.items;

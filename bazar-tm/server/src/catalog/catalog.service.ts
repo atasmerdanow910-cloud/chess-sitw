@@ -23,7 +23,17 @@ export interface ShopRef {
   id: string;
   name: string;
   logoUrl: string | null;
+  /** "Verified trader", set by the platform owner. */
+  verified: boolean;
 }
+
+/** Stars of the visible reviews: average with one decimal (null without reviews) and how many. */
+export interface RatingView {
+  average: number | null;
+  count: number;
+}
+
+export const ratingOf = (sum: number, n: number): RatingView => ({ average: n ? Math.round((sum / n) * 10) / 10 : null, count: n });
 
 /** A product tile in a list: one small photo, no description (lists stay light on slow internet). */
 export interface ProductCard {
@@ -35,6 +45,7 @@ export interface ProductCard {
   stock: number;
   views: number;
   createdAt: string;
+  rating: RatingView;
   photo: PhotoRef | null;
   shop: ShopRef;
 }
@@ -54,6 +65,8 @@ export interface ShopCard {
   logoUrl: string | null;
   address: string | null;
   productCount: number;
+  rating: RatingView;
+  verified: boolean;
 }
 
 /** The shop page. The phone is not here: only signed-in users get it, from /contact. */
@@ -64,6 +77,8 @@ export interface ShopDetail extends ShopCard {
   returnPolicy: string | null;
   hasPhone: boolean;
   createdAt: string;
+  /** For the shop's link: /s/<code>. */
+  code: string;
 }
 
 export interface CategoryView {
@@ -147,9 +162,12 @@ export const cardColumns = {
   stock: products.stock,
   views: products.views,
   createdAt: products.createdAt,
+  ratingSum: products.ratingSum,
+  ratingCount: products.ratingCount,
   shopId: shops.id,
   shopName: shops.name,
   shopLogo: shops.logo,
+  shopVerified: shops.verified,
 };
 
 type CardRow = {
@@ -160,9 +178,12 @@ type CardRow = {
   stock: number;
   views: number;
   createdAt: Date;
+  ratingSum: number;
+  ratingCount: number;
   shopId: string;
   shopName: string;
   shopLogo: string | null;
+  shopVerified: boolean;
 };
 
 @Injectable()
@@ -296,7 +317,16 @@ export class CatalogService {
     const views = sql<number>`coalesce(sum(${products.views}) FILTER (WHERE ${shown}), 0)`.mapWith(Number);
 
     let query = this.db
-      .select({ id: shops.id, name: shops.name, logo: shops.logo, address: shops.address, productCount })
+      .select({
+        id: shops.id,
+        name: shops.name,
+        logo: shops.logo,
+        address: shops.address,
+        productCount,
+        ratingSum: shops.ratingSum,
+        ratingCount: shops.ratingCount,
+        verified: shops.verified,
+      })
       .from(shops)
       .leftJoin(products, eq(products.shopId, shops.id))
       .where(condition)
@@ -315,6 +345,8 @@ export class CatalogService {
       logoUrl: this.media.url(r.logo),
       address: r.address,
       productCount: r.productCount,
+      rating: ratingOf(r.ratingSum, r.ratingCount),
+      verified: r.verified,
     }));
     if (q.offset > 0 || withProductsOnly) return { items, hasMore };
     const total = hasMore ? (await this.db.select({ n: count() }).from(shops).where(condition))[0].n : items.length;
@@ -340,7 +372,21 @@ export class CatalogService {
       returnPolicy: row.returnPolicy,
       hasPhone: Boolean(row.phone),
       createdAt: row.createdAt.toISOString(),
+      rating: ratingOf(row.ratingSum, row.ratingCount),
+      verified: row.verified,
+      code: row.publicCode,
     };
+  }
+
+  /** The shop of a link or QR code (/s/<code>), while it is in the catalog. */
+  async shopByCode(code: string): Promise<ShopDetail> {
+    const [row] = await this.db
+      .select({ id: shops.id })
+      .from(shops)
+      .where(and(eq(shops.publicCode, code.toLowerCase()), shopVisible))
+      .limit(1);
+    if (!row) throw errors.notFound('Shop');
+    return this.shop(row.id);
   }
 
   /** The shop's phone, for signed-in users only (collecting numbers needs an account and is limited). */
@@ -397,11 +443,12 @@ export class CatalogService {
       stock: r.stock,
       views: r.views,
       createdAt: r.createdAt.toISOString(),
+      rating: ratingOf(r.ratingSum, r.ratingCount),
     };
   }
 
   private shopRef(r: CardRow): ShopRef {
-    return { id: r.shopId, name: r.shopName, logoUrl: this.media.url(r.shopLogo) };
+    return { id: r.shopId, name: r.shopName, logoUrl: this.media.url(r.shopLogo), verified: r.shopVerified };
   }
 
   private photo(m: { path: string; thumbPath: string; width: number; height: number }): PhotoRef {

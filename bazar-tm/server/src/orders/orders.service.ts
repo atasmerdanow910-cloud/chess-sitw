@@ -9,6 +9,7 @@ import { MediaService } from '../media/media.service';
 import { ProductsService } from '../products/products.service';
 import { pushTexts, PushService } from '../push/push.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { OwnReviewView, ReviewsService } from '../reviews/reviews';
 import { ChangeOrderStatusDto, OrdersPageQuery, PlaceOrderDto, SellerOrdersQuery } from './orders.dto';
 
 /** Orders a buyer may have waiting for the shop at once: enough for real shopping, too few to tie up a shop's stock. */
@@ -68,6 +69,10 @@ export interface OrderView {
   updatedAt: string;
   /** What the viewer may do now, by the server's rules: the app shows exactly these buttons. */
   actions: OrderStatus[];
+  /** The buyer's review of this order (day 8), with the shop's answer. */
+  review: OwnReviewView | null;
+  /** The buyer may write a review now: the order was handed over less than 30 days ago. */
+  canReview: boolean;
 }
 
 export interface OrderSummary {
@@ -111,6 +116,7 @@ export class OrdersService {
     private readonly media: MediaService,
     private readonly realtime: RealtimeService,
     private readonly push: PushService,
+    private readonly reviews: ReviewsService,
   ) {}
 
   async place(buyerId: string, dto: PlaceOrderDto, clientKey?: string): Promise<{ order: OrderView; created: boolean }> {
@@ -400,6 +406,8 @@ export class OrdersService {
       this.db.select().from(orderEvents).where(eq(orderEvents.orderId, order.id)).orderBy(asc(orderEvents.id)),
       this.shopRefs([order.shopId]),
     ]);
+    const delivered = order.status === 'delivered' ? (events.filter((e) => e.status === 'delivered').at(-1)?.createdAt ?? null) : null;
+    const review = await this.reviews.forOrder(order.id, delivered);
     return {
       id: order.id,
       number: order.number,
@@ -423,6 +431,8 @@ export class OrdersService {
       createdAt: order.createdAt.toISOString(),
       updatedAt: order.updatedAt.toISOString(),
       actions: viewer === 'seller' ? SELLER_MOVES[order.status] : order.status === 'new' ? ['cancelled'] : [],
+      review: review.review && (viewer === 'buyer' ? review.review : { ...review.review, canEdit: false }),
+      canReview: viewer === 'buyer' && review.canReview,
     };
   }
 

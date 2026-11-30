@@ -371,6 +371,15 @@ server {
         proxy_read_timeout 120s;
         proxy_send_timeout 120s;
     }
+    # Ссылка и QR-код магазина (/s/<код>): страница магазина с кнопками «Открыть» и «Скачать».
+    location /s/ {
+        limit_req zone=bazar_api burst=20 nodelay;
+        proxy_pass http://127.0.0.1:$PORT;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+    }
     location /api/v1/ {
         # Burst absorbs normal bursts (opening the app loads several things at once); a sustained
         # flood is slowed to 20 req/s per address (many phones can share one operator address).

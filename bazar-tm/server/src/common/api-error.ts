@@ -46,7 +46,11 @@ export type ErrorCode =
   | 'founder_slots_full'
   | 'payment_not_latest'
   | 'category_in_use'
-  | 'report_closed';
+  | 'report_closed'
+  | 'review_not_allowed'
+  | 'review_locked'
+  | 'already_replied'
+  | 'broadcast_too_soon';
 
 export class ApiError extends HttpException {
   constructor(

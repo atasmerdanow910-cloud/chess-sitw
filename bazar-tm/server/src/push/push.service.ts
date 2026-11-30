@@ -175,6 +175,12 @@ export const pushTexts = {
     lang === 'tk'
       ? { title: 'Dükan katalogdan gizlendi', body: 'Abunany töläň — harytlar we sargytlar saklanýar' }
       : { title: 'Магазин скрыт из каталога', body: 'Оплатите подписку — товары и заказы сохранены' },
+  newReview: (lang: Lang, stars: number, n: number) =>
+    lang === 'tk'
+      ? { title: `Täze syn: ${'★'.repeat(stars)}${'☆'.repeat(5 - stars)}`, body: `Sargyt № ${n}. Jogap beriň — alyjylar muny görýär` }
+      : { title: `Новый отзыв: ${'★'.repeat(stars)}${'☆'.repeat(5 - stars)}`, body: `Заказ № ${n}. Ответьте — покупатели это видят` },
+  reviewReply: (lang: Lang, shopName: string) =>
+    lang === 'tk' ? { title: shopName, body: 'Dükan synyňyza jogap berdi' } : { title: shopName, body: 'Магазин ответил на ваш отзыв' },
   productHidden: (lang: Lang) =>
     lang === 'tk'
       ? { title: 'Haryt gizlendi', body: 'Meýdançanyň eýesi şikaýat sebäpli harydy gizledi. Sebäbini paneliňizde görüň' }
@@ -231,6 +237,33 @@ export class PushService {
   /** Forgets which conversations were pushed recently (tests, which can't wait 15 seconds). */
   resetThrottle(): void {
     this.recent.clear();
+  }
+
+  /**
+   * The owner's message to everyone of a role: every live phone of theirs with a push token, a few
+   * at a time. Returns how many phones Google accepted it for.
+   */
+  async toRole(role: 'seller' | 'buyer', build: (lang: Lang) => Omit<PushMessage, 'collapseKey' | 'data'>, data: Record<string, string>, collapseKey: string): Promise<number> {
+    if (!this.sender.enabled) return 0;
+    const rows = await this.db
+      .select({ id: devices.id, token: devices.pushToken, locale: users.locale })
+      .from(devices)
+      .innerJoin(sessions, eq(sessions.id, devices.sessionId))
+      .innerJoin(users, eq(users.id, devices.userId))
+      .where(and(eq(users.role, role), isNotNull(devices.pushToken), isNull(sessions.revokedAt), gt(sessions.expiresAt, new Date()), eq(users.isBlocked, false)));
+    let sent = 0;
+    const dead: string[] = [];
+    for (let i = 0; i < rows.length; i += 4) {
+      const results = await Promise.all(
+        rows.slice(i, i + 4).map(async (row) => ({ row, result: await this.sender.send(row.token!, { ...build(row.locale === 'tk' ? 'tk' : 'ru'), data, collapseKey }) })),
+      );
+      for (const { row, result } of results) {
+        if (result === 'ok') sent += 1;
+        if (result === 'invalid_token') dead.push(row.id);
+      }
+    }
+    if (dead.length) await this.db.update(devices).set({ pushToken: null }).where(inArray(devices.id, dead));
+    return sent;
   }
 
   /** Waits for the delivery (tests). */

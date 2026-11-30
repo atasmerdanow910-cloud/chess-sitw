@@ -13,15 +13,17 @@ import { DB, Db } from '../db/db.module';
 import { conversations, messages, productMedia, products, reports, shops, users } from '../db/schema';
 import { MediaService } from '../media/media.service';
 import { pushTexts, PushService } from '../push/push.service';
+import { ReviewsService } from '../reviews/reviews';
 import { AdminShopsService } from './admin-shops';
 import { AdminUsersService } from './admin-users.controller';
 
-export const REPORT_ACTIONS = ['dismiss', 'hide_product', 'block_shop', 'block_user'] as const;
+export const REPORT_ACTIONS = ['dismiss', 'hide_product', 'hide_review', 'block_shop', 'block_user'] as const;
 export type ReportAction = (typeof REPORT_ACTIONS)[number];
 
-const RESOLUTION: Record<ReportAction, 'dismissed' | 'product_hidden' | 'shop_blocked' | 'user_blocked'> = {
+const RESOLUTION: Record<ReportAction, 'dismissed' | 'product_hidden' | 'review_hidden' | 'shop_blocked' | 'user_blocked'> = {
   dismiss: 'dismissed',
   hide_product: 'product_hidden',
+  hide_review: 'review_hidden',
   block_shop: 'shop_blocked',
   block_user: 'user_blocked',
 };
@@ -83,6 +85,8 @@ export interface ReportTarget {
   /** For complaints about chats: the buyer of the conversation. */
   buyer: { id: string; name: string } | null;
   conversationId: string | null;
+  /** For complaints about a review: the review itself (it is public anyway). */
+  review: { id: string; rating: number; text: string; hidden: boolean } | null;
 }
 
 export interface ReportView {
@@ -134,6 +138,7 @@ export class ModerationService {
     private readonly media: MediaService,
     private readonly push: PushService,
     private readonly audit: AuditService,
+    private readonly reviews: ReviewsService,
   ) {}
 
   async list(q: ReportsQuery): Promise<{ items: ReportView[]; total: number; open: number }> {
@@ -176,6 +181,10 @@ export class ModerationService {
     switch (dto.action) {
       case 'hide_product':
         await this.hide(owner, target.product!.id, dto.note || row.reason);
+        break;
+      case 'hide_review':
+        await this.reviews.hide(target.review!.id, dto.note || row.reason);
+        await this.audit.log(owner.id, 'review.hide', 'review', target.review!.id, { reason: dto.note || row.reason });
         break;
       case 'block_shop':
         await this.shopsAdmin.update(owner, target.shop!.id, { status: 'blocked' });
@@ -281,22 +290,24 @@ export class ModerationService {
       reporter: reporter && { id: reporter.id, name: reporter.name },
       target,
       sameTarget: same,
-      actions: r.status === 'open' ? this.actions(target) : [],
+      actions: r.status === 'open' ? this.actions(target, r.targetType) : [],
       createdAt: r.createdAt.toISOString(),
       resolvedAt: r.resolvedAt?.toISOString() ?? null,
     };
   }
 
-  private actions(t: ReportTarget): ReportAction[] {
+  private actions(t: ReportTarget, type: string): ReportAction[] {
     const list: ReportAction[] = ['dismiss'];
     if (t.exists && t.product && !t.product.hidden) list.push('hide_product');
-    if (t.shop && t.shop.status !== 'blocked') list.push('block_shop');
+    if (t.review && !t.review.hidden) list.push('hide_review');
+    // A review is the buyer's: its shop is shown for context, not as the one to blame.
+    if (t.shop && t.shop.status !== 'blocked' && type !== 'review') list.push('block_shop');
     if (t.user && t.user.role !== 'owner' && !t.user.isBlocked) list.push('block_user');
     return list;
   }
 
   private async describe(r: ReportRow): Promise<ReportTarget> {
-    const empty: ReportTarget = { exists: false, shop: null, product: null, user: null, buyer: null, conversationId: null };
+    const empty: ReportTarget = { exists: false, shop: null, product: null, user: null, buyer: null, conversationId: null, review: null };
     switch (r.targetType) {
       case 'product': {
         const [p] = await this.db
@@ -361,6 +372,18 @@ export class ModerationService {
       case 'user': {
         const user = await this.person(r.targetId);
         return { ...empty, exists: user !== null, user };
+      }
+      case 'review': {
+        const review = await this.reviews.row(r.targetId);
+        if (!review) return empty;
+        const shop = await this.shop(review.shopId);
+        return {
+          ...empty,
+          exists: true,
+          shop: shop && { id: shop.id, name: shop.name, status: shop.status },
+          user: review.buyerId ? await this.person(review.buyerId) : null,
+          review: { id: review.id, rating: review.rating, text: review.text, hidden: review.hiddenAt !== null },
+        };
       }
       default:
         return empty;

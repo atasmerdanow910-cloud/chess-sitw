@@ -86,7 +86,7 @@ export class MarkDto {
   seq!: number;
 }
 
-export const REPORT_TARGETS = ['conversation', 'message', 'shop', 'product'] as const;
+export const REPORT_TARGETS = ['conversation', 'message', 'shop', 'product', 'review'] as const;
 export const REPORT_REASONS = ['fraud', 'prohibited', 'wrong_info', 'spam', 'rude', 'other'] as const;
 
 export class ReportDto {

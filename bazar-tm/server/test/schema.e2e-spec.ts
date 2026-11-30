@@ -5,6 +5,7 @@ import { migrations } from '../src/db/migrations';
 import {
   auditLog,
   banners,
+  broadcasts,
   categories,
   chatMedia,
   conversations,
@@ -21,6 +22,7 @@ import {
   products,
   productVariants,
   reports,
+  reviews,
   sessions,
   shops,
   subscriptionPayments,
@@ -64,6 +66,8 @@ describe('Database schema (e2e)', () => {
       platformSettings,
       subscriptionPayments,
       banners,
+      reviews,
+      broadcasts,
     ].map((t) => [
       getTableConfig(t as PgTable).name,
       t,
