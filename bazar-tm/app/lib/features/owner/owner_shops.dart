@@ -27,9 +27,10 @@ String _filterLabel(BuildContext context, ShopFilter f) {
 }
 
 /// "Оплачено до 30.12.2026 · осталось 3 дня" and the like, under a shop's name.
-String subscriptionLine(BuildContext context, SubscriptionInfo s) {
+/// [withDate]: false where the paid-until date is already shown in large type above.
+String subscriptionLine(BuildContext context, SubscriptionInfo s, {bool withDate = true}) {
   final l = context.l10n;
-  final until = s.paidUntil == null ? null : l.paidUntil(formatDate(s.paidUntil!));
+  final until = s.paidUntil == null || !withDate ? null : l.paidUntil(formatDate(s.paidUntil!));
   return switch (s.state) {
     SubscriptionState.paid || SubscriptionState.ending => [?until, if (s.daysLeft != null) l.daysLeft(s.daysLeft!)].join(' · '),
     SubscriptionState.grace => l.subGraceText(s.daysLeft ?? 0),
@@ -449,9 +450,9 @@ class _OwnerShopScreenState extends State<OwnerShopScreen> {
                     ),
                     const SizedBox(height: AppSpace.md),
                     if (s.paidUntil != null) Text(l.paidUntil(formatDate(s.paidUntil!)), style: context.text.titleLarge),
-                    if (subscriptionLine(context, s).isNotEmpty) ...[
+                    if (subscriptionLine(context, s, withDate: false).isNotEmpty) ...[
                       const SizedBox(height: 4),
-                      Text(subscriptionLine(context, s), style: context.text.bodyMedium?.copyWith(color: p.textSecondary)),
+                      Text(subscriptionLine(context, s, withDate: false), style: context.text.bodyMedium?.copyWith(color: p.textSecondary)),
                     ],
                     const SizedBox(height: AppSpace.lg),
                     if (!shop.blocked && shop.status != 'pending')
