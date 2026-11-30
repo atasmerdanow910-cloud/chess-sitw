@@ -2,7 +2,21 @@ import { getTableConfig, PgTable } from 'drizzle-orm/pg-core';
 import { Pool } from 'pg';
 import { runMigrations } from '../src/db/migrate';
 import { migrations } from '../src/db/migrations';
-import { auditLog, categories, favorites, invites, productMedia, products, productVariants, sessions, shops, users } from '../src/db/schema';
+import {
+  auditLog,
+  categories,
+  favorites,
+  invites,
+  orderEvents,
+  orderItems,
+  orders,
+  productMedia,
+  products,
+  productVariants,
+  sessions,
+  shops,
+  users,
+} from '../src/db/schema';
 import { createTestDatabase, TestDatabase } from './helpers';
 
 /** The TypeScript schema (used by queries) and the SQL migrations (used by the database) must match. */
@@ -17,7 +31,12 @@ describe('Database schema (e2e)', () => {
     await db.drop();
   });
 
-  it.each([users, shops, invites, sessions, auditLog, categories, products, productVariants, productMedia, favorites].map((t) => [getTableConfig(t as PgTable).name, t]))(
+  it.each(
+    [users, shops, invites, sessions, auditLog, categories, products, productVariants, productMedia, favorites, orders, orderItems, orderEvents].map((t) => [
+      getTableConfig(t as PgTable).name,
+      t,
+    ]),
+  )(
     'table %s has the same columns and nullability as the code',
     async (name, table) => {
       const config = getTableConfig(table as PgTable);

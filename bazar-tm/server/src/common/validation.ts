@@ -8,3 +8,6 @@ export const PRINTABLE = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u;
 
 /** The same, but may be empty (to clear an optional field). */
 export const PRINTABLE_OR_EMPTY = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]*$/u;
+
+/** Text with line breaks (descriptions, comments) but without other control characters. */
+export const MULTILINE = /^(?:[\t\n\r]|[^\p{Cc}])*$/u;

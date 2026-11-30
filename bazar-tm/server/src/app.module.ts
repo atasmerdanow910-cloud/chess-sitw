@@ -20,6 +20,8 @@ import { FavoritesService } from './favorites/favorites.service';
 import { HealthController } from './health/health.controller';
 import { AdminInvitesController, InvitesController } from './invites/invites.controller';
 import { InvitesService } from './invites/invites.service';
+import { OrdersController, SellerOrdersController } from './orders/orders.controller';
+import { OrdersService } from './orders/orders.service';
 import { SellerController } from './seller/seller.controller';
 import { MediaService } from './media/media.service';
 import { CategoriesController } from './products/categories.controller';
@@ -78,6 +80,8 @@ export class AppModule {
         CategoriesController,
         CatalogController,
         FavoritesController,
+        OrdersController,
+        SellerOrdersController,
       ],
       providers: [
         googleVerifier,
@@ -90,6 +94,7 @@ export class AppModule {
         ProductsService,
         CatalogService,
         FavoritesService,
+        OrdersService,
         // Order matters: who is it → may this role do it → not too often.
         { provide: APP_GUARD, useClass: AuthGuard },
         { provide: APP_GUARD, useClass: RolesGuard },

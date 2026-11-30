@@ -13,7 +13,7 @@ describe('API basics (e2e)', () => {
 
   it('GET /api/v1/health answers ok without signing in', async () => {
     const res = await ctx.api().get('/api/v1/health').expect(200);
-    expect(res.body).toMatchObject({ status: 'ok', service: 'bazar-tm', version: '0.4.0' });
+    expect(res.body).toMatchObject({ status: 'ok', service: 'bazar-tm', version: '0.5.0' });
     expect(new Date(res.body.time).getTime()).not.toBeNaN();
   });
 

@@ -29,7 +29,14 @@ export type ErrorCode =
   | 'file_too_large'
   | 'too_many_photos'
   | 'disk_full'
-  | 'too_many_favorites';
+  | 'too_many_favorites'
+  | 'product_unavailable'
+  | 'out_of_stock'
+  | 'one_shop_per_order'
+  | 'own_shop'
+  | 'invalid_variant'
+  | 'invalid_status_change'
+  | 'too_many_open_orders';
 
 export class ApiError extends HttpException {
   constructor(

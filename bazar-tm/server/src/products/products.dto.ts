@@ -16,10 +16,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { PRINTABLE, PRINTABLE_OR_EMPTY, Trim } from '../common/validation';
-
-/** Text with line breaks but without other control characters. */
-const MULTILINE = /^(?:[\t\n\r]|[^\p{Cc}])*$/u;
+import { MULTILINE, PRINTABLE, PRINTABLE_OR_EMPTY, Trim } from '../common/validation';
 const CATEGORY_ID = /^[a-z][a-z0-9-]{1,39}$/;
 
 class ProductFields {

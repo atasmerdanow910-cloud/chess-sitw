@@ -217,4 +217,60 @@ $$;
       await fillSearchKeys(client, 'shops', 'name');
     },
   },
+  {
+    id: '0004_orders',
+    sql: `
+CREATE TYPE order_status AS ENUM ('new', 'confirmed', 'shipping', 'delivered', 'cancelled');
+
+-- One order = one shop (spec). Prices, titles and the buyer's contacts are copied in, so the order
+-- keeps saying what was agreed even if the product or the profile changes later.
+CREATE TABLE orders (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  number bigint GENERATED ALWAYS AS IDENTITY (START WITH 1001) UNIQUE,
+  buyer_id uuid NOT NULL REFERENCES users(id),
+  shop_id uuid NOT NULL REFERENCES shops(id),
+  status order_status NOT NULL DEFAULT 'new',
+  total_tenge bigint NOT NULL CHECK (total_tenge > 0),
+  customer_name text NOT NULL CHECK (char_length(customer_name) BETWEEN 1 AND 80),
+  customer_phone text NOT NULL CHECK (customer_phone ~ '^\\+993[1-9][0-9]{7}$'),
+  address text NOT NULL CHECK (char_length(address) BETWEEN 1 AND 200),
+  comment text NOT NULL DEFAULT '' CHECK (char_length(comment) <= 500),
+  cancelled_by text CHECK (cancelled_by IN ('buyer', 'seller')),
+  cancel_reason text CHECK (char_length(cancel_reason) <= 300),
+  -- The app sends the same key when it repeats a request after a dropped connection: one order, not two.
+  client_key uuid,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX orders_client_key ON orders (buyer_id, client_key) WHERE client_key IS NOT NULL;
+CREATE INDEX orders_by_buyer ON orders (buyer_id, created_at DESC);
+CREATE INDEX orders_by_shop ON orders (shop_id, created_at DESC);
+CREATE INDEX orders_new_by_shop ON orders (shop_id) WHERE status = 'new';
+
+CREATE TABLE order_items (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id uuid NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  product_id uuid NOT NULL REFERENCES products(id),
+  title text NOT NULL CHECK (char_length(title) BETWEEN 1 AND 120),
+  price_tenge bigint NOT NULL CHECK (price_tenge > 0),
+  qty integer NOT NULL CHECK (qty BETWEEN 1 AND 99),
+  color text CHECK (char_length(color) <= 40),
+  size text CHECK (char_length(size) <= 40),
+  photo_path text,
+  sort integer NOT NULL DEFAULT 0
+);
+CREATE INDEX order_items_by_order ON order_items (order_id, sort);
+
+-- Every status change: who and when. Shown as the order's history, and settles disputes.
+CREATE TABLE order_events (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  order_id uuid NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  status order_status NOT NULL,
+  actor text NOT NULL CHECK (actor IN ('buyer', 'seller', 'owner', 'system')),
+  note text CHECK (char_length(note) <= 300),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX order_events_by_order ON order_events (order_id, id);
+`,
+  },
 ];

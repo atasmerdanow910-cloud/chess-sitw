@@ -8,6 +8,7 @@ import { bigint, boolean, integer, jsonb, pgEnum, pgTable, primaryKey, text, tim
 export const userRole = pgEnum('user_role', ['owner', 'seller', 'buyer']);
 export const shopStatus = pgEnum('shop_status', ['pending', 'active', 'blocked']);
 export const productStatus = pgEnum('product_status', ['active', 'hidden', 'deleted']);
+export const orderStatus = pgEnum('order_status', ['new', 'confirmed', 'shipping', 'delivered', 'cancelled']);
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 
@@ -168,6 +169,59 @@ export const favorites = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.productId] })],
 );
 
+/** One order = one shop. Prices, titles and contacts are copied in at the moment of ordering. */
+export const orders = pgTable('orders', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** Short number for people: "Order № 1049". */
+  number: bigint('number', { mode: 'number' }).notNull().generatedAlwaysAsIdentity({ startWith: 1001 }).unique(),
+  buyerId: uuid('buyer_id')
+    .notNull()
+    .references(() => users.id),
+  shopId: uuid('shop_id')
+    .notNull()
+    .references(() => shops.id),
+  status: orderStatus('status').notNull().default('new'),
+  totalTenge: bigint('total_tenge', { mode: 'number' }).notNull(),
+  customerName: text('customer_name').notNull(),
+  customerPhone: text('customer_phone').notNull(),
+  address: text('address').notNull(),
+  comment: text('comment').notNull().default(''),
+  cancelledBy: text('cancelled_by'),
+  cancelReason: text('cancel_reason'),
+  /** Idempotency key from the app: a repeated request returns the same order. */
+  clientKey: uuid('client_key'),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const orderItems = pgTable('order_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orderId: uuid('order_id')
+    .notNull()
+    .references(() => orders.id, { onDelete: 'cascade' }),
+  productId: uuid('product_id')
+    .notNull()
+    .references(() => products.id),
+  title: text('title').notNull(),
+  priceTenge: bigint('price_tenge', { mode: 'number' }).notNull(),
+  qty: integer('qty').notNull(),
+  color: text('color'),
+  size: text('size'),
+  photoPath: text('photo_path'),
+  sort: integer('sort').notNull().default(0),
+});
+
+export const orderEvents = pgTable('order_events', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+  orderId: uuid('order_id')
+    .notNull()
+    .references(() => orders.id, { onDelete: 'cascade' }),
+  status: orderStatus('status').notNull(),
+  actor: text('actor').notNull(),
+  note: text('note'),
+  createdAt: createdAt(),
+});
+
 export const schema = {
   userRole,
   shopStatus,
@@ -182,6 +236,10 @@ export const schema = {
   productVariants,
   productMedia,
   favorites,
+  orderStatus,
+  orders,
+  orderItems,
+  orderEvents,
 };
 
 export type UserRow = typeof users.$inferSelect;
@@ -192,3 +250,5 @@ export type Role = UserRow['role'];
 export type ProductRow = typeof products.$inferSelect;
 export type ProductMediaRow = typeof productMedia.$inferSelect;
 export type CategoryRow = typeof categories.$inferSelect;
+export type OrderRow = typeof orders.$inferSelect;
+export type OrderStatus = OrderRow['status'];
