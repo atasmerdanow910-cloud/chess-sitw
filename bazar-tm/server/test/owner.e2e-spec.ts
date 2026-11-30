@@ -108,7 +108,7 @@ describe('Owner panel and subscriptions (e2e)', () => {
       ]);
       expect((await patch(owner, '/admin/plans/start', { price: 120.5, productLimit: 60 }).expect(200)).body).toMatchObject({ id: 'start', price: 120.5, productLimit: 60 });
       // Sellers see the new price.
-      const forSeller = (await get(seller, '/seller/plans').expect(200)).body as Array<{ id: string; price: number }>;
+      const forSeller = (await get(seller, '/seller/plans').expect(200)).body.items as Array<{ id: string; price: number }>;
       expect(forSeller.find((p) => p.id === 'start')?.price).toBe(120.5);
 
       expect((await patch(owner, '/admin/plans/trial', { isActive: false }).expect(400)).body.fields).toEqual(['isActive']);
@@ -441,7 +441,16 @@ describe('Owner panel and subscriptions (e2e)', () => {
     it('puts banners on the home screen in the owner\'s order, only where their link leads somewhere', async () => {
       await paidFor(seller.shopId, '30 days');
       const toShop = (await upload({ linkType: 'shop', linkId: seller.shopId, title: 'Скидки недели' }).expect(201)).body;
-      expect(toShop).toMatchObject({ width: 1200, height: 600, linkType: 'shop', linkId: seller.shopId, title: 'Скидки недели', isActive: true, linkWorks: true });
+      expect(toShop).toMatchObject({
+        width: 1200,
+        height: 600,
+        linkType: 'shop',
+        linkId: seller.shopId,
+        title: 'Скидки недели',
+        isActive: true,
+        linkWorks: true,
+        shopName: 'Ak Ýol Trade',
+      });
       const meta = await sharp(onDisk(toShop.imageUrl)).metadata();
       expect(meta).toMatchObject({ format: 'webp', width: 1200, height: 600 });
       expect(meta.exif).toBeUndefined();

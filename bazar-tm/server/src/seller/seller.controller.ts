@@ -74,8 +74,8 @@ export class SellerController {
 
   /** Tariffs and their prices, for the seller to see what to pay for. */
   @Get('plans')
-  plans(): Promise<PlanView[]> {
-    return this.platform.plans(false);
+  async plans(): Promise<{ items: PlanView[] }> {
+    return { items: await this.platform.plans(false) };
   }
 
   @Get('shop')

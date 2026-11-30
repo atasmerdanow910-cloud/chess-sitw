@@ -193,8 +193,13 @@ export interface AdminBannerView extends BannerView {
   isActive: boolean;
   /** False when the shop or category it leads to is hidden now: buyers don't see the banner. */
   linkWorks: boolean;
+  /** The shop's name for a banner that leads to a shop (the owner's list shows where it leads). */
+  shopName: string | null;
   createdAt: string;
 }
+
+/** The name of the shop a banner leads to (written out: a one-table select leaves columns unqualified). */
+const shopName = sql<string | null>`(select s.name from shops s where "banners"."link_type" = 'shop' and s.id::text = "banners"."link_id")`;
 
 /** Banners the owner may keep (shown or not). */
 const MAX_BANNERS = 30;
@@ -291,10 +296,10 @@ export class AdminCatalogService {
 
   async banners(): Promise<AdminBannerView[]> {
     const rows = await this.db
-      .select({ banner: banners, works: sql<boolean>`(${linkWorks})` })
+      .select({ banner: banners, works: sql<boolean>`(${linkWorks})`, shopName })
       .from(banners)
       .orderBy(asc(banners.sort), desc(banners.createdAt));
-    return rows.map((r) => this.adminView(r.banner, r.works === true));
+    return rows.map((r) => this.adminView(r.banner, r.works === true, r.shopName));
   }
 
   async createBanner(owner: AuthUser, file: Buffer, dto: CreateBannerDto): Promise<AdminBannerView> {
@@ -354,12 +359,12 @@ export class AdminCatalogService {
 
   private async banner(id: string): Promise<AdminBannerView> {
     const [row] = await this.db
-      .select({ banner: banners, works: sql<boolean>`(${linkWorks})` })
+      .select({ banner: banners, works: sql<boolean>`(${linkWorks})`, shopName })
       .from(banners)
       .where(eq(banners.id, id))
       .limit(1);
     if (!row) throw errors.notFound('Banner');
-    return this.adminView(row.banner, row.works === true);
+    return this.adminView(row.banner, row.works === true, row.shopName);
   }
 
   /** A banner leads to an existing shop or category, or nowhere. */
@@ -379,13 +384,14 @@ export class AdminCatalogService {
     return { linkType: type, linkId: id };
   }
 
-  private adminView(r: BannerRow, works: boolean): AdminBannerView {
+  private adminView(r: BannerRow, works: boolean, shopName: string | null): AdminBannerView {
     return {
       ...bannerView(r, this.media),
       thumbUrl: this.media.url(r.thumbPath)!,
       sort: r.sort,
       isActive: r.isActive,
       linkWorks: works,
+      shopName,
       createdAt: r.createdAt.toISOString(),
     };
   }
