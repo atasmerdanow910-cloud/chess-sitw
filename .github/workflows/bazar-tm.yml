@@ -130,6 +130,23 @@ jobs:
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/bazar-tm-arm64.apk
           ls -la dist
 
+      # The owner's release key (day 9), kept by GitHub as two secrets; the key is never in git.
+      # Until the secrets are added, the test key signs, as before.
+      - name: Sign with the release key
+        env:
+          KEYSTORE_B64: ${{ secrets.BAZAR_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.BAZAR_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "No release key yet: the test key signs"; exit 0; fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          SIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          for apk in dist/*.apk; do
+            "$SIGNER" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias bazartm \
+              --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD "$apk"
+            "$SIGNER" verify --print-certs "$apk" | head -2
+          done
+          rm -f "$RUNNER_TEMP/release.jks"
+
       - uses: actions/upload-artifact@v4
         with:
           name: bazar-tm-apk
