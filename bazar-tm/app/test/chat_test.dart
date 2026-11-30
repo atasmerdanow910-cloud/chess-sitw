@@ -281,7 +281,7 @@ void main() {
       await settle(tester);
 
       expect(find.text('Aýna'), findsWidgets);
-      expect(find.text('О заказе Заказ № ${order['number']}'), findsOneWidget);
+      expect(find.text('О заказе: № ${order['number']}'), findsOneWidget);
       await typeAndSend(tester, 'Уточните, пожалуйста, адрес');
       final message = ((server.chats.values.single['messages'] as List).single as Map<String, dynamic>);
       expect(message['order'], containsPair('number', order['number']));

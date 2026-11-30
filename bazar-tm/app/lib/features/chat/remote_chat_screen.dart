@@ -898,7 +898,7 @@ class _DraftCardBar extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                card.productId != null ? '${l.aboutProduct}: ${card.title}' : '${l.aboutOrder} ${l.orderNumber('${card.orderNumber}')}',
+                card.productId != null ? '${l.aboutProduct}: ${card.title}' : '${l.aboutOrder}: № ${card.orderNumber}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: context.text.bodyMedium,
