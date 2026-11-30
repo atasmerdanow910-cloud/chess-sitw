@@ -187,6 +187,29 @@ void main() {
       expect(watch.waiting, 0);
       watch.dispose();
     });
+
+    test('an answer that comes after sign-out leaves no badge', () async {
+      final server = ordersServer();
+      final buyerApi = await ordersApiOf(server, buyer);
+      final cover = await catalogProduct(server, 'Чехол');
+      await buyerApi.place(
+        lines: [CartLine(product: cover)],
+        name: 'A',
+        phone: '+99365444555',
+        address: 'X',
+        comment: '',
+        key: 'k',
+      );
+      final watch = SellerOrdersWatch(await ordersApiOf(server, seller));
+      final notices = <int>[];
+      watch.onNewOrders = notices.add;
+      final pending = watch.refresh();
+      watch.stop(); // the seller signs out while the request is on its way
+      await pending;
+      expect(watch.waiting, 0);
+      expect(notices, isEmpty);
+      watch.dispose();
+    });
   });
 
   group('screens with the server', () {

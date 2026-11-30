@@ -280,6 +280,9 @@ class SellerOrdersWatch extends ChangeNotifier {
   bool _known = false;
   Timer? _timer;
 
+  /// Bumped on stop: an answer to a request sent before that is stale (the seller signed out meanwhile).
+  int _generation = 0;
+
   /// Orders waiting for the shop's answer (status "new").
   int get waiting => _waiting;
   bool get running => _timer != null;
@@ -299,6 +302,7 @@ class SellerOrdersWatch extends ChangeNotifier {
   /// Signed out or not a seller any more.
   void stop() {
     pause();
+    _generation++;
     _known = false;
     if (_waiting != 0) {
       _waiting = 0;
@@ -307,8 +311,10 @@ class SellerOrdersWatch extends ChangeNotifier {
   }
 
   Future<void> refresh() async {
+    final generation = _generation;
     try {
       final count = await _api.waitingCount();
+      if (generation != _generation) return;
       final grew = _known && count > _waiting;
       final added = count - _waiting;
       _known = true;
@@ -325,6 +331,7 @@ class SellerOrdersWatch extends ChangeNotifier {
   @override
   void dispose() {
     _timer?.cancel();
+    _generation++;
     super.dispose();
   }
 }
