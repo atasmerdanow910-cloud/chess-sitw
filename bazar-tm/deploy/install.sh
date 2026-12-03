@@ -16,6 +16,10 @@
 #
 # Push-уведомления (Firebase): bash bazar-install.sh firebase — спросит два файла из консоли
 # Firebase и обновит сервер. Как получить файлы — bazar-tm/docs/PUSH.md.
+#
+# Копии в облачном хранилище: bash bazar-install.sh backup — спросит данные хранилища (S3), покажет пароль
+# шифрования и отправит первую копию. Восстановление на новом сервере: bash bazar-install.sh restore.
+# Подробно — bazar-tm/docs/BACKUP.md.
 set -euo pipefail
 MODE="${1:-}"
 
@@ -40,7 +44,7 @@ say()  { printf '\n\033[1;36m▶ %s\033[0m\n' "$*"; }
 ok()   { printf '\033[1;32m✔ %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m! %s\033[0m\n' "$*"; }
 fail() { printf '\033[1;31m✘ %s\033[0m\n' "$*" >&2; exit 1; }
-case "$MODE" in ""|firebase) ;; *) fail "Неизвестный режим: $MODE (можно: firebase)" ;; esac
+case "$MODE" in ""|firebase|backup|restore) ;; *) fail "Неизвестный режим: $MODE (можно: firebase, backup, restore)" ;; esac
 
 [ "$(id -u)" -eq 0 ] || fail "Запустите от root"
 [ "$(uname -m)" = "x86_64" ] || fail "Нужен сервер x86_64 (сейчас $(uname -m))"
@@ -276,21 +280,143 @@ for _ in $(seq 1 30); do curl -fsS -o /dev/null "http://127.0.0.1:$PORT/api/v1/h
 curl -fsS -o /dev/null "http://127.0.0.1:$PORT/api/v1/health/ready" || { journalctl -u bazar-tm -n 40 --no-pager; fail "Сервер Bazar TM не запустился"; }
 ok "Сервер работает (127.0.0.1:$PORT)"
 
-# ── 6. Ежедневная копия базы ──────────────────────────────────────────────────
-say "6/8 Ежедневная резервная копия базы"
+# ── 6. Резервные копии ────────────────────────────────────────────────────────
+say "6/8 Резервные копии"
+# Каждую ночь: копия базы здесь (14 дней); если настроено хранилище (режим backup) — ещё и зашифрованная копия
+# базы, фото и файлов чатов там (30 дней). Тот же скрипт восстанавливает: bazar-tm-backup restore.
+cat > /usr/local/sbin/bazar-tm-backup <<'BACKUP_SCRIPT'
+#!/bin/bash
+# Bazar TM backups. Usage: bazar-tm-backup run | list | restore [YYYYMMDD]
+set -euo pipefail
+DB="${BAZAR_DB:-bazar}"
+LOCAL="${BAZAR_LOCAL:-/var/backups/bazar-tm}"
+MEDIA="${BAZAR_MEDIA:-/var/lib/bazar-tm/media}"
+CHAT="${BAZAR_CHAT_MEDIA:-/var/lib/bazar-tm/chat-media}"
+SERVICE="${BAZAR_SERVICE-bazar-tm}"
+export RCLONE_CONFIG="${RCLONE_CONFIG:-/etc/bazar-tm/rclone.conf}"
+REMOTE=bazar-backup:
+KEEP_DAYS=30
+as_pg() { runuser -u postgres -- "$@"; }
+offsite() { [ -s "$RCLONE_CONFIG" ] && command -v rclone >/dev/null; }
+need_offsite() { offsite || { echo "Облачные копии не настроены: bash bazar-install.sh backup" >&2; exit 1; }; }
+
+case "${1:-run}" in
+run)
+  mkdir -p "$LOCAL"; chmod 700 "$LOCAL"
+  day="$(date +%Y%m%d)"
+  f="$LOCAL/bazar-$day.sql.gz"
+  as_pg pg_dump "$DB" | gzip > "$f.tmp"
+  mv "$f.tmp" "$f"; chmod 600 "$f"
+  find "$LOCAL" -name 'bazar-*.sql.gz' -mtime +14 -delete
+  if offsite; then
+    # Encrypted on this server before it leaves (rclone crypt): the storage sees only noise.
+    rclone copy "$f" "${REMOTE}db" --quiet
+    # Photos and chat files: only what changed; deleted or replaced files wait 30 days in old/<day>.
+    rclone sync "$MEDIA" "${REMOTE}media" --backup-dir "${REMOTE}old/$day/media" --quiet
+    rclone sync "$CHAT" "${REMOTE}chat-media" --backup-dir "${REMOTE}old/$day/chat-media" --quiet
+    rclone delete "${REMOTE}db" --min-age "${KEEP_DAYS}d" --quiet
+    cutoff="$(date -d "-$KEEP_DAYS days" +%Y%m%d)"
+    for d in $(rclone lsf --dirs-only "${REMOTE}old" 2>/dev/null | tr -d /); do
+      if [[ "$d" < "$cutoff" ]]; then rclone purge "${REMOTE}old/$d" --quiet; fi
+    done
+    echo "$(date '+%F %T') копия отправлена в хранилище" >> "$LOCAL/offsite.log"
+  fi
+  ;;
+list)
+  need_offsite
+  rclone lsl "${REMOTE}db" | sort -k4
+  ;;
+restore)
+  need_offsite
+  if [ -n "${2:-}" ]; then name="bazar-$2.sql.gz"; else name="$(rclone lsf "${REMOTE}db" | sort | tail -1)"; fi
+  [ -n "$name" ] || { echo "В хранилище нет копий базы" >&2; exit 1; }
+  tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+  rclone copy "${REMOTE}db/$name" "$tmp" --quiet
+  [ -s "$tmp/$name" ] || { echo "Копия $name не найдена" >&2; exit 1; }
+  gunzip -t "$tmp/$name"
+  echo "Восстанавливаю базу из $name…"
+  if [ -n "$SERVICE" ]; then systemctl stop "$SERVICE"; fi
+  # The database belongs to the program's own user, so its next updates can add tables.
+  owner="$(as_pg psql -tAc "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = '$DB'")"
+  [ -n "$owner" ] || owner="$(as_pg psql -tAc "SELECT rolname FROM pg_roles WHERE rolname = 'bazar'")"
+  new="${DB}_restoring"
+  as_pg dropdb --if-exists "$new"
+  as_pg createdb ${owner:+-O "$owner"} "$new"
+  gunzip -c "$tmp/$name" | as_pg psql -q -v ON_ERROR_STOP=1 -d "$new" > /dev/null
+  if [ -n "$(as_pg psql -tAc "SELECT 1 FROM pg_database WHERE datname = '$DB'")" ]; then
+    old="${DB}_before_restore_$(date +%Y%m%d%H%M)"
+    as_pg psql -q -c "ALTER DATABASE \"$DB\" RENAME TO \"$old\""
+    echo "Прежняя база не удалена, она переименована в $old"
+  fi
+  as_pg psql -q -c "ALTER DATABASE \"$new\" RENAME TO \"$DB\""
+  echo "Возвращаю фото и файлы чатов…"
+  mkdir -p "$MEDIA" "$CHAT"
+  rclone copy "${REMOTE}media" "$MEDIA" --quiet
+  rclone copy "${REMOTE}chat-media" "$CHAT" --quiet
+  if id bazar > /dev/null 2>&1; then chown -R bazar:bazar "$MEDIA" "$CHAT"; fi
+  if [ -n "$SERVICE" ]; then systemctl start "$SERVICE"; fi
+  echo "Готово: база ($name), фото и файлы чатов восстановлены."
+  ;;
+*)
+  echo "bazar-tm-backup run | list | restore [ГГГГММДД]" >&2; exit 2
+  ;;
+esac
+BACKUP_SCRIPT
+chmod 700 /usr/local/sbin/bazar-tm-backup
 mkdir -p /var/backups/bazar-tm
 chmod 700 /var/backups/bazar-tm
-cat > /etc/cron.daily/bazar-tm-backup <<'EOF'
-#!/bin/sh
-# Копия базы Bazar TM каждый день, хранится 14 дней
-set -e
-f=/var/backups/bazar-tm/bazar-$(date +%Y%m%d).sql.gz
-runuser -u postgres -- pg_dump bazar | gzip > "$f.tmp" && mv "$f.tmp" "$f"
-chmod 600 "$f"
-find /var/backups/bazar-tm -name 'bazar-*.sql.gz' -mtime +14 -delete
-EOF
+printf '#!/bin/sh\nexec /usr/local/sbin/bazar-tm-backup run\n' > /etc/cron.daily/bazar-tm-backup
 chmod 755 /etc/cron.daily/bazar-tm-backup
-ok "Копии: /var/backups/bazar-tm (14 дней)"
+RCLONE_CONF=$ETC/rclone.conf
+
+if [ "$MODE" = "backup" ] || [ "$MODE" = "restore" ]; then
+  command -v rclone >/dev/null || apt-get install -y -qq rclone >/dev/null
+  if [ "$MODE" = "restore" ] || [ ! -s "$RCLONE_CONF" ]; then
+    echo "Нужны данные облачного хранилища (как их получить — bazar-tm/docs/BACKUP.md)."
+    read -rp "Адрес S3 (endpoint), например s3.eu-central-003.backblazeb2.com: " S3_ENDPOINT </dev/tty
+    read -rp "Название корзины (bucket): " S3_BUCKET </dev/tty
+    read -rp "Ключ (keyID): " S3_KEY </dev/tty
+    read -rsp "Секрет ключа (applicationKey, при вводе не виден): " S3_SECRET </dev/tty; echo
+    if [ "$MODE" = "restore" ]; then
+      read -rsp "Пароль шифрования копий (его показали при настройке копий): " BK_PASS </dev/tty; echo
+    else
+      BK_PASS="$(openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | cut -c1-24)"
+    fi
+    CONF_TMP="$(mktemp)"; chmod 600 "$CONF_TMP"
+    cat > "$CONF_TMP" <<EOF
+[bazar-store]
+type = s3
+provider = Other
+endpoint = $S3_ENDPOINT
+access_key_id = $S3_KEY
+secret_access_key = $S3_SECRET
+acl = private
+no_check_bucket = true
+
+[bazar-backup]
+type = crypt
+remote = bazar-store:$S3_BUCKET/bazar-tm
+password = $(rclone obscure "$BK_PASS")
+EOF
+    rclone --config "$CONF_TMP" lsf "bazar-store:$S3_BUCKET" > /dev/null 2>&1 \
+      || { rm -f "$CONF_TMP"; fail "Хранилище не отвечает или ключ не подходит: проверьте адрес, корзину и ключи"; }
+    mv "$CONF_TMP" "$RCLONE_CONF"
+    if [ "$MODE" = "backup" ]; then
+      printf '\n\033[1;33m  ПАРОЛЬ ШИФРОВАНИЯ КОПИЙ:  %s\033[0m\n' "$BK_PASS"
+      echo "  Запишите его на бумагу и сохраните. Без него копии не открыть, даже с доступом к хранилищу."
+      read -rp "  Записали? Нажмите Enter… " _ </dev/tty
+    fi
+  fi
+  if [ "$MODE" = "backup" ]; then
+    /usr/local/sbin/bazar-tm-backup run
+    ok "Первая копия отправлена в хранилище; дальше — каждую ночь"
+  else
+    /usr/local/sbin/bazar-tm-backup restore
+    ok "База, фото и файлы чатов восстановлены из хранилища"
+  fi
+fi
+if [ -s "$RCLONE_CONF" ]; then ok "Копии: здесь 14 дней, в облачном хранилище 30 дней (зашифрованы)"
+else ok "Копии: /var/backups/bazar-tm (14 дней). Облачные копии: bash bazar-install.sh backup"; fi
 
 # ── 7. nginx и HTTPS ──────────────────────────────────────────────────────────
 say "7/8 Адрес https://$DOMAIN"
@@ -460,6 +586,11 @@ if [ -f "$FCM_KEY" ]; then
   printf '  Push-уведомления:   включены (Firebase)\n'
 else
   printf '  Push-уведомления:   выключены — включить: bash bazar-install.sh firebase (см. docs/PUSH.md)\n'
+fi
+if [ -s "$RCLONE_CONF" ]; then
+  printf '  Копии в облаке:     включены, каждую ночь (восстановить: bash bazar-install.sh restore)\n'
+else
+  printf '  Копии в облаке:     выключены — включить: bash bazar-install.sh backup (см. docs/BACKUP.md)\n'
 fi
 printf '\033[1;32m════════════════════════════════════════════════\033[0m\n'
 echo "Обновить: снова запустите  bash bazar-install.sh"
