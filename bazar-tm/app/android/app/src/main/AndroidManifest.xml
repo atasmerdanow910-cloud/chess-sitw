@@ -39,6 +39,14 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="bazartm" android:host="open" android:pathPrefix="/s/"/>
             </intent-filter>
+            <!-- The same link on the site (day 9, Android App Links): https://sstymmarket.click/s/<code>
+                 opens the app straight away once Android checks /.well-known/assetlinks.json on the site. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="sstymmarket.click" android:pathPrefix="/s/"/>
+            </intent-filter>
             <!-- Flutter's own deep links: the link's path becomes the first (or a pushed) route. -->
             <meta-data android:name="flutter_deeplinking_enabled" android:value="true" />
         </activity>

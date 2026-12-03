@@ -225,6 +225,13 @@ install -m 644 "$REL/site/index.html" "$PUBLIC/index.html"
 for apk in bazar-tm.apk bazar-tm-arm64.apk; do
   if curl -fsSL "$DL/$apk" -o "$TMP/$apk"; then install -m 644 "$TMP/$apk" "$PUBLIC/$apk"; else warn "Не скачался $apk"; fi
 done
+# Android App Links (day 9): a shop's link https://$DOMAIN/s/<code> opens the app at once when the app is signed
+# by one of these keys — the owner's release key and, until the switch, the test key. Fingerprints are public.
+mkdir -p "$PUBLIC/.well-known"
+cat > "$PUBLIC/.well-known/assetlinks.json" <<'EOF'
+[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"click.sstymmarket.bazar_tm","sha256_cert_fingerprints":["E8:7F:DC:76:2D:71:0E:8F:7D:02:8A:47:6B:8C:E1:24:F6:FA:7B:FA:EF:86:E6:2B:31:B8:31:80:F7:65:69:97","58:7D:14:3C:91:07:D4:67:A7:D1:38:FD:0A:5C:FD:07:C0:BA:9E:46:F0:91:B2:D7:F7:C6:20:3E:9F:54:F8:20"]}}]
+EOF
+chmod 644 "$PUBLIC/.well-known/assetlinks.json"
 ok "Версия сервера: $(basename "$REL")"
 
 # Ключ Firebase отдаётся программе через systemd (LoadCredential): файл остаётся только у root.
@@ -430,6 +437,8 @@ limit_req_zone $binary_remote_addr zone=bazar_api:10m rate=20r/s;
 limit_conn_zone $binary_remote_addr zone=bazar_conn:10m;
 limit_req_status 429;
 limit_conn_status 429;
+# Do not tell the world which nginx version runs here (day 9 security pass).
+server_tokens off;
 EOF
 HTTP_BLOCK="server {
     listen 80;
@@ -521,6 +530,8 @@ server {
     # Фото товаров: имена случайные и не меняются, телефоны могут хранить их долго
     location /bazar-media/ {
         alias $MEDIA/;
+        # A location with its own add_header loses the server's ones: HSTS is repeated here.
+        add_header Strict-Transport-Security "max-age=31536000" always;
         add_header Cache-Control "public, max-age=2592000, immutable";
         add_header X-Content-Type-Options nosniff;
         types { image/webp webp; }
@@ -529,9 +540,17 @@ server {
     location ~ ^/bazar-tm(-arm64)?\.apk\$ {
         types { }
         default_type application/vnd.android.package-archive;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header X-Content-Type-Options nosniff;
         add_header Content-Disposition "attachment";
     }
-    location / { try_files \$uri \$uri/ /index.html; }
+    location / {
+        try_files \$uri \$uri/ /index.html;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Frame-Options DENY always;
+        add_header Referrer-Policy no-referrer always;
+    }
 
     # Админка VPN Python (/admin и её файлы) — как было у SystemMarket
     include /etc/nginx/snippets/systemmarket-*.conf;
