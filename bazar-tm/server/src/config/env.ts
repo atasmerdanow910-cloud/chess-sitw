@@ -12,6 +12,8 @@ export interface AppConfig {
   corsOrigins: string[];
   version: string;
   databaseUrl: string;
+  /** A ceiling on open connections (day 10, DoS protection), so a flood cannot exhaust memory. */
+  maxConnections: number;
   /** Optional: rate-limit counters live in Redis when set, otherwise in memory (one server only). */
   redisUrl: string | null;
   rateLimit: {
@@ -153,6 +155,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     corsOrigins,
     version: APP_VERSION,
     databaseUrl,
+    maxConnections: intFrom(env, 'MAX_CONNECTIONS', 2048, 64, 100_000),
     redisUrl,
     rateLimit: { globalPerMinute },
     media: { dir: mediaDir, serve: env.SERVE_MEDIA !== 'false', urlPrefix: '/bazar-media' },

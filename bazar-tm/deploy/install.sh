@@ -433,7 +433,10 @@ mkdir -p /var/www/html /etc/nginx/snippets
 # The API location references them; the server itself still enforces per-user limits inside Node.
 cat > /etc/nginx/conf.d/bazar-tm-limits.conf <<'EOF'
 # Bazar TM flood protection (created by deploy/install.sh). Raise the rates for a bigger server.
+# Keyed on the real TCP address ($binary_remote_addr), which a client cannot fake, not on a header.
 limit_req_zone $binary_remote_addr zone=bazar_api:10m rate=20r/s;
+# Sign-in and registration are costly (slow password hashing): far tighter, 1/s per address.
+limit_req_zone $binary_remote_addr zone=bazar_auth:10m rate=1r/s;
 limit_conn_zone $binary_remote_addr zone=bazar_conn:10m;
 limit_req_status 429;
 limit_conn_status 429;
@@ -473,6 +476,15 @@ server {
     client_max_body_size 9m;
     # Too many open connections from one address is usually an attack, not a shopper.
     limit_conn bazar_conn 40;
+    # Slow-attack (slowloris) protection: a client that sends its request very slowly to hold the
+    # connection open is dropped instead of tying the server up.
+    client_header_timeout 10s;
+    client_body_timeout 30s;
+    send_timeout 20s;
+    keepalive_timeout 30s;
+    keepalive_requests 500;
+    reset_timedout_connection on;
+    large_client_header_buffers 4 8k;
     gzip on;
     gzip_comp_level 5;
     gzip_min_length 1024;
@@ -509,6 +521,16 @@ server {
     # Ссылка и QR-код магазина (/s/<код>): страница магазина с кнопками «Открыть» и «Скачать».
     location /s/ {
         limit_req zone=bazar_api burst=20 nodelay;
+        proxy_pass http://127.0.0.1:$PORT;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+    }
+    # Вход и регистрация: очень дорогие (медленная проверка пароля). Поток сюда режется жёстко,
+    # ещё до сервера; настоящему человеку хватает нескольких попыток в минуту.
+    location ^~ /api/v1/auth/ {
+        limit_req zone=bazar_auth burst=10 nodelay;
         proxy_pass http://127.0.0.1:$PORT;
         proxy_http_version 1.1;
         proxy_set_header Host \$host;

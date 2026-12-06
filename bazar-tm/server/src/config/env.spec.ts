@@ -10,6 +10,14 @@ describe('loadConfig', () => {
     expect(config).toMatchObject({ nodeEnv: 'development', host: '127.0.0.1', port: 3000, corsOrigins: [] });
   });
 
+  it('caps open connections against a flood (day 10), with a safe default', () => {
+    expect(loadConfig({}).maxConnections).toBe(2048);
+    expect(loadConfig({ MAX_CONNECTIONS: '512' }).maxConnections).toBe(512);
+    // A nonsense or dangerously low limit is refused at startup, not silently accepted.
+    expect(() => loadConfig({ MAX_CONNECTIONS: '1' })).toThrow(ConfigError);
+    expect(() => loadConfig({ MAX_CONNECTIONS: 'abc' })).toThrow(ConfigError);
+  });
+
   it('parses a comma-separated CORS list', () => {
     const config = loadConfig({ CORS_ORIGINS: 'https://a.example.com, https://b.example.com:8443' });
     expect(config.corsOrigins).toEqual(['https://a.example.com', 'https://b.example.com:8443']);
