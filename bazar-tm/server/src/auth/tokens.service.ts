@@ -62,7 +62,7 @@ export class TokensService {
     return this.pair(userId, role, session.id, secret, expiresAt);
   }
 
-  async rotate(refreshToken: string): Promise<{ userId: string; tokens: TokenPair }> {
+  async rotate(refreshToken: string): Promise<{ userId: string; sessionId: string; tokens: TokenPair }> {
     const parsed = this.parseRefresh(refreshToken);
     if (!parsed) throw this.invalidRefresh();
     const presented = sha256(parsed.secret);
@@ -97,7 +97,7 @@ export class TokensService {
 
     switch (outcome.kind) {
       case 'ok':
-        return { userId: outcome.userId, tokens: await this.pair(outcome.userId, outcome.role, outcome.sessionId, outcome.secret, outcome.expiresAt) };
+        return { userId: outcome.userId, sessionId: outcome.sessionId, tokens: await this.pair(outcome.userId, outcome.role, outcome.sessionId, outcome.secret, outcome.expiresAt) };
       case 'reused':
         await this.audit.log(outcome.userId, 'session.refresh_reused', 'session', outcome.sessionId);
         throw this.invalidRefresh();

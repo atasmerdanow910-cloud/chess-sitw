@@ -21,6 +21,7 @@ import {
   productMedia,
   products,
   productVariants,
+  loginEvents,
   reports,
   reviews,
   sessions,
@@ -68,6 +69,7 @@ describe('Database schema (e2e)', () => {
       banners,
       reviews,
       broadcasts,
+      loginEvents,
     ].map((t) => [
       getTableConfig(t as PgTable).name,
       t,

@@ -41,6 +41,7 @@ import { CategoriesController } from './products/categories.controller';
 import { AppConfigController, DevicesController, DevicesService } from './push/devices';
 import { createPushSender, PUSH_SENDER, PushSender, PushService } from './push/push.service';
 import { RealtimeService } from './realtime/realtime.service';
+import { IpLogService } from './security/ip-log';
 import { ProductsService } from './products/products.service';
 import { CatalogReviewsController, OrderReviewController, ReviewsService, SellerReviewsController } from './reviews/reviews';
 import { MeController } from './users/me.controller';
@@ -151,6 +152,7 @@ export class AppModule {
         ReviewsService,
         SellerStatsService,
         BroadcastsService,
+        IpLogService,
         // Order matters: who is it → may this role do it → not too often.
         { provide: APP_GUARD, useClass: AuthGuard },
         { provide: APP_GUARD, useClass: RolesGuard },

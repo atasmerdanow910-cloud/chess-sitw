@@ -96,6 +96,8 @@ export const sessions = pgTable('sessions', {
   prevRefreshHash: text('prev_refresh_hash'),
   rotatedAt: timestamp('rotated_at', { withTimezone: true }),
   userAgent: text('user_agent'),
+  /** The address this session was last refreshed from; a change adds a line to the IP log. */
+  lastIp: text('last_ip'),
   createdAt: createdAt(),
   lastUsedAt: timestamp('last_used_at', { withTimezone: true }).notNull().defaultNow(),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
@@ -110,6 +112,24 @@ export const auditLog = pgTable('audit_log', {
   targetType: text('target_type'),
   targetId: text('target_id'),
   meta: jsonb('meta').notNull().default({}),
+  createdAt: createdAt(),
+});
+
+/**
+ * Where people registered, signed in and ordered from (day 10, the owner's decision): address, port
+ * and time, for a police request about fraud. Only the owner reads it, every look is audited, kept 12
+ * months. With mobile internet many phones share one address, so the port and the exact time matter.
+ */
+export const loginEvents = pgTable('login_events', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(),
+  ip: text('ip').notNull(),
+  port: integer('port'),
+  device: text('device').notNull().default(''),
+  note: text('note').notNull().default(''),
   createdAt: createdAt(),
 });
 
@@ -486,3 +506,4 @@ export type PaymentRow = typeof subscriptionPayments.$inferSelect;
 export type BannerRow = typeof banners.$inferSelect;
 export type ReviewRow = typeof reviews.$inferSelect;
 export type BroadcastRow = typeof broadcasts.$inferSelect;
+export type LoginEventRow = typeof loginEvents.$inferSelect;

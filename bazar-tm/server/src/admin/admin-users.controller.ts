@@ -9,6 +9,7 @@ import { ApiError, errors } from '../common/api-error';
 import { AuthUser, CurrentUser, Roles } from '../common/auth-user';
 import { DB, Db } from '../db/db.module';
 import { Role, users } from '../db/schema';
+import { IpEventView, IpLogService } from '../security/ip-log';
 
 export class ListUsersQuery {
   @IsOptional()
@@ -119,11 +120,20 @@ export class AdminUsersService {
 @Controller('admin/users')
 @Roles('owner')
 export class AdminUsersController {
-  constructor(private readonly service: AdminUsersService) {}
+  constructor(
+    private readonly service: AdminUsersService,
+    private readonly ipLog: IpLogService,
+  ) {}
 
   @Get()
   list(@Query() query: ListUsersQuery): Promise<{ items: AdminUserView[]; total: number }> {
     return this.service.list(query);
+  }
+
+  /** Addresses this person used (register, sign-in, orders), for a police request. Every look is audited. */
+  @Get(':id/ips')
+  ips(@CurrentUser() owner: AuthUser, @Param('id', new ParseUUIDPipe()) id: string): Promise<{ items: IpEventView[] }> {
+    return this.ipLog.list(owner.id, id);
   }
 
   @Post(':id/block')

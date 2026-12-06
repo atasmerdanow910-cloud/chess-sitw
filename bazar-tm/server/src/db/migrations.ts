@@ -522,4 +522,26 @@ CREATE INDEX broadcasts_by_audience ON broadcasts (audience, created_at DESC);
 ALTER TABLE users ADD COLUMN broadcasts_seen_at timestamptz;
 `,
   },
+  {
+    id: '0008_login_events',
+    sql: `
+-- Where people registered, signed in and ordered from (day 10, the owner's decision): address, port
+-- and time, for a police request about fraud. Only the owner reads it, every look is audited, kept 12
+-- months (a daily job deletes older rows).
+CREATE TABLE login_events (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind text NOT NULL CHECK (kind IN ('register', 'login', 'google', 'refresh', 'order')),
+  ip text NOT NULL,
+  port integer,
+  device text NOT NULL DEFAULT '',
+  note text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX login_events_by_user ON login_events (user_id, created_at DESC);
+CREATE INDEX login_events_old ON login_events (created_at);
+-- The address a session was last refreshed from; a change adds one line to the log (not every refresh).
+ALTER TABLE sessions ADD COLUMN last_ip text;
+`,
+  },
 ];

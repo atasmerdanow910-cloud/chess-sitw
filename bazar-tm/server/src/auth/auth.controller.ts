@@ -1,6 +1,7 @@
 import { Body, Controller, Headers, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import { AuthUser, CurrentUser, Public } from '../common/auth-user';
 import { RateLimit } from '../common/rate-limit';
+import { Client, ClientInfo, IpLogService } from '../security/ip-log';
 import { UsersService } from '../users/users.service';
 import { GoogleLoginDto, LoginDto, RefreshDto, RegisterDto } from './auth.dto';
 import { AuthResult, AuthService } from './auth.service';
@@ -14,29 +15,36 @@ export class AuthController {
     private readonly auth: AuthService,
     private readonly tokens: TokensService,
     private readonly users: UsersService,
+    private readonly ipLog: IpLogService,
   ) {}
 
   @Public()
   @Post('register')
   @RateLimit({ name: 'register', limit: 10, windowMs: 60 * MINUTE })
-  register(@Body() dto: RegisterDto, @Headers('user-agent') userAgent?: string): Promise<AuthResult> {
-    return this.auth.register(dto, userAgent);
+  async register(@Body() dto: RegisterDto, @Client() client: ClientInfo, @Headers('user-agent') userAgent?: string): Promise<AuthResult> {
+    const result = await this.auth.register(dto, userAgent);
+    await this.ipLog.record(result.user.id, 'register', client);
+    return result;
   }
 
   @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @RateLimit({ name: 'login', limit: 30, windowMs: 10 * MINUTE })
-  login(@Body() dto: LoginDto, @Headers('user-agent') userAgent?: string): Promise<AuthResult> {
-    return this.auth.login(dto, userAgent);
+  async login(@Body() dto: LoginDto, @Client() client: ClientInfo, @Headers('user-agent') userAgent?: string): Promise<AuthResult> {
+    const result = await this.auth.login(dto, userAgent);
+    await this.ipLog.record(result.user.id, 'login', client);
+    return result;
   }
 
   @Public()
   @Post('google')
   @HttpCode(HttpStatus.OK)
   @RateLimit({ name: 'login', limit: 30, windowMs: 10 * MINUTE })
-  google(@Body() dto: GoogleLoginDto, @Headers('user-agent') userAgent?: string): Promise<AuthResult> {
-    return this.auth.loginWithGoogle(dto, userAgent);
+  async google(@Body() dto: GoogleLoginDto, @Client() client: ClientInfo, @Headers('user-agent') userAgent?: string): Promise<AuthResult> {
+    const result = await this.auth.loginWithGoogle(dto, userAgent);
+    await this.ipLog.record(result.user.id, 'google', client);
+    return result;
   }
 
   /** New token pair for a refresh token; the old refresh token stops working. */
@@ -44,8 +52,9 @@ export class AuthController {
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @RateLimit({ name: 'refresh', limit: 120, windowMs: 10 * MINUTE })
-  async refresh(@Body() dto: RefreshDto): Promise<{ tokens: TokenPair }> {
-    const { tokens } = await this.tokens.rotate(dto.refreshToken);
+  async refresh(@Body() dto: RefreshDto, @Client() client: ClientInfo): Promise<{ tokens: TokenPair }> {
+    const { tokens, userId, sessionId } = await this.tokens.rotate(dto.refreshToken);
+    await this.ipLog.recordRefresh(userId, sessionId, client);
     return { tokens };
   }
 

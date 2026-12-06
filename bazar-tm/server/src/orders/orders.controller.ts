@@ -5,6 +5,7 @@ import { ApiError } from '../common/api-error';
 import { AuthUser, CurrentUser, Roles } from '../common/auth-user';
 import { RateLimit } from '../common/rate-limit';
 import { UuidPipe } from '../common/uuid.pipe';
+import { Client, ClientInfo, IpLogService } from '../security/ip-log';
 import { CancelOrderDto, ChangeOrderStatusDto, OrdersPageQuery, PlaceOrderDto, SellerOrdersQuery } from './orders.dto';
 import { OrdersPage, OrdersService, OrderView } from './orders.service';
 
@@ -13,7 +14,10 @@ const HOUR = 60 * 60_000;
 /** The buyer's side: place an order, see own orders, cancel while the shop has not answered. */
 @Controller('orders')
 export class OrdersController {
-  constructor(private readonly orders: OrdersService) {}
+  constructor(
+    private readonly orders: OrdersService,
+    private readonly ipLog: IpLogService,
+  ) {}
 
   /**
    * The app sends an Idempotency-Key (a fresh UUID per checkout) and repeats it if the connection
@@ -24,6 +28,7 @@ export class OrdersController {
   async place(
     @CurrentUser() user: AuthUser,
     @Body() dto: PlaceOrderDto,
+    @Client() client: ClientInfo,
     @Res({ passthrough: true }) res: Response,
     @Headers('idempotency-key') key?: string,
   ): Promise<OrderView> {
@@ -31,6 +36,8 @@ export class OrdersController {
       throw new ApiError('validation_failed', HttpStatus.BAD_REQUEST, 'Idempotency-Key must be a UUID', { fields: ['Idempotency-Key'] });
     }
     const { order, created } = await this.orders.place(user.id, dto, key);
+    // Only a genuinely new order is logged, so a dropped-connection retry does not add a duplicate line.
+    if (created) await this.ipLog.record(user.id, 'order', client, `№ ${order.number}`);
     res.status(created ? HttpStatus.CREATED : HttpStatus.OK);
     return order;
   }

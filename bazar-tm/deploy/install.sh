@@ -502,6 +502,7 @@ server {
         proxy_set_header Host \$host;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_set_header X-Client-Port \$remote_port;
         proxy_read_timeout 90s;
         proxy_send_timeout 90s;
     }
@@ -515,6 +516,7 @@ server {
         proxy_set_header Host \$host;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_set_header X-Client-Port \$remote_port;
         proxy_read_timeout 120s;
         proxy_send_timeout 120s;
     }
@@ -526,6 +528,7 @@ server {
         proxy_set_header Host \$host;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_set_header X-Client-Port \$remote_port;
     }
     # Вход и регистрация: очень дорогие (медленная проверка пароля). Поток сюда режется жёстко,
     # ещё до сервера; настоящему человеку хватает нескольких попыток в минуту.
@@ -536,6 +539,7 @@ server {
         proxy_set_header Host \$host;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_set_header X-Client-Port \$remote_port;
     }
     location /api/v1/ {
         # Burst absorbs normal bursts (opening the app loads several things at once); a sustained
@@ -546,6 +550,7 @@ server {
         proxy_set_header Host \$host;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_set_header X-Client-Port \$remote_port;
         proxy_read_timeout 60s;
         proxy_send_timeout 120s;
     }
