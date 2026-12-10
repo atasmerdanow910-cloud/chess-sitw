@@ -17,7 +17,7 @@
     "headline": [13.35, 13.85],
     "clicks": [13.75, 15.05],
     "typing": [
-      { "start": 16.05, "cps": 15, "cmd": "uname -o", "out": "GNU/Linux" },
+      { "start": 16.05, "cps": 15, "cmd": "uname -o", "out": "Eclipse GNU/Linux" },
       { "start": 17.25, "cps": 17, "cmd": "echo \"Привет, мир!\"", "out": "Привет, мир!" }
     ],
     "hover": 18.35,

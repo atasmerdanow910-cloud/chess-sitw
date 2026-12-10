@@ -18,7 +18,7 @@
   --cream: #F4EFE4;
   --cream-hi: #FAF7F0;
   --cream-lo: #EAE2D1;
-  --g900: #1E3A2A;   /* тёмно-зелёный, главный акцент */
+  --g900: #234E30;   /* тёмно-зелёный, главный акцент — цвет знака Eclipse Linux */
   --g700: #2F5640;
   --g500: #5C8467;
   --g300: #A9C59F;   /* светло-зелёный */
@@ -183,7 +183,8 @@ body {
 
         <div id="topbar">
           <div class="tb-l"><div class="pill">
-            <svg viewBox="0 0 16 16"><g fill="currentColor"><rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1.6"/><rect x="9" y="1.5" width="5.5" height="5.5" rx="1.6"/><rect x="1.5" y="9" width="5.5" height="5.5" rx="1.6"/><rect x="9" y="9" width="5.5" height="5.5" rx="1.6"/></g></svg>
+            <img id="tbLogo" alt="" style="display:none; width:19px; height:19px; object-fit:contain">
+            <svg id="tbGrid" viewBox="0 0 16 16"><g fill="currentColor"><rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1.6"/><rect x="9" y="1.5" width="5.5" height="5.5" rx="1.6"/><rect x="1.5" y="9" width="5.5" height="5.5" rx="1.6"/><rect x="9" y="9" width="5.5" height="5.5" rx="1.6"/></g></svg>
             <span>Приложения</span></div></div>
           <div class="tb-c">Чт, 10 декабря<span class="sep">·</span>14:32</div>
           <div class="tb-r">
@@ -252,7 +253,7 @@ body {
             <path d="M13 23.4h28v11.2a2.6 2.6 0 0 1-2.6 2.6H15.6a2.6 2.6 0 0 1-2.6-2.6z" fill="#4E7A5B"/>
           </svg><div class="run"></div></div>
           <div class="di" id="dTerm"><svg viewBox="0 0 54 54">
-            <rect width="54" height="54" rx="15" fill="#1E3A2A"/>
+            <rect width="54" height="54" rx="15" fill="#234E30"/>
             <path d="m16 20 7 7-7 7" fill="none" stroke="#F4EFE4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
             <path d="M27 35h11" stroke="#A9C59F" stroke-width="3" stroke-linecap="round"/>
           </svg><div class="run"></div></div>
@@ -304,7 +305,7 @@ body {
         <g transform="translate(10 10)">
           <rect class="draw d" x="22" y="24" width="76" height="56" rx="11" pathLength="1"/>
           <path class="draw d" d="M60 80v14M45 95.5h30" pathLength="1"/>
-          <g class="eyes"><circle cx="47" cy="47" r="3.6" fill="#1E3A2A"/><circle cx="73" cy="47" r="3.6" fill="#1E3A2A"/></g>
+          <g class="eyes"><circle cx="47" cy="47" r="3.6" fill="#234E30"/><circle cx="73" cy="47" r="3.6" fill="#234E30"/></g>
           <path class="draw d smile" d="M45 59q15 12 30 0" pathLength="1"/>
         </g>
       </svg></div>
@@ -329,7 +330,7 @@ body {
         <g transform="translate(10 10)">
           <path class="draw d shackle" d="M46 56V44a14 14 0 0 1 28 0v12" pathLength="1"/>
           <rect class="draw d" x="33" y="56" width="54" height="40" rx="10" pathLength="1"/>
-          <g class="key"><circle cx="60" cy="72" r="4.4" fill="#1E3A2A"/><path d="M60 75v8" stroke="#1E3A2A" stroke-width="3.6" stroke-linecap="round"/></g>
+          <g class="key"><circle cx="60" cy="72" r="4.4" fill="#234E30"/><path d="M60 75v8" stroke="#234E30" stroke-width="3.6" stroke-linecap="round"/></g>
         </g>
       </svg></div>
     <div class="vtitle" data-split="chars">OPEN</div>
@@ -515,7 +516,11 @@ async function loadLogo() {
   const tries = [qs.get('logo'), '../assets/logo.svg', '../assets/logo.png'].filter(Boolean);
   for (const src of tries) {
     const ok = await new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
-    if (ok) { logoImg.src = src; window.__logo = { src, placeholder: false, w: ok.naturalWidth, h: ok.naturalHeight }; return; }
+    if (ok) {
+      logoImg.src = src; window.__logo = { src, placeholder: false, w: ok.naturalWidth, h: ok.naturalHeight };
+      const tl = $('#tbLogo'); tl.src = src; tl.style.display = 'block'; $('#tbGrid').style.display = 'none';
+      return;
+    }
   }
   logoImg.src = '../assets/logo-placeholder.svg';
   window.__logo = { src: 'placeholder', placeholder: true, w: 200, h: 200 };
