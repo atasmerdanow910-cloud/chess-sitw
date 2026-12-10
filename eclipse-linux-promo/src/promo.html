@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Eclipse Linux — Beyond the Familiar</title>
+<style>
+@font-face { font-family: 'ELDisplay'; src: url('../assets/fonts/InterDisplay-Light.otf'); font-weight: 300; }
+@font-face { font-family: 'ELDisplay'; src: url('../assets/fonts/InterDisplay-Regular.otf'); font-weight: 400; }
+@font-face { font-family: 'ELDisplay'; src: url('../assets/fonts/InterDisplay-Medium.otf'); font-weight: 500; }
+@font-face { font-family: 'ELDisplay'; src: url('../assets/fonts/InterDisplay-SemiBold.otf'); font-weight: 600; }
+@font-face { font-family: 'ELText'; src: url('../assets/fonts/Inter-Regular.otf'); font-weight: 400; }
+@font-face { font-family: 'ELText'; src: url('../assets/fonts/Inter-Medium.otf'); font-weight: 500; }
+@font-face { font-family: 'ELText'; src: url('../assets/fonts/Inter-SemiBold.otf'); font-weight: 600; }
+@font-face { font-family: 'ELMono'; src: url('../assets/fonts/JetBrainsMono-Regular.ttf'); font-weight: 400; }
+
+/* Палитра бренда: кремовый фон, тёмно-зелёный акцент, светло-зелёные детали, белый и приглушённый серый */
+:root {
+  --cream: #F4EFE4;
+  --cream-hi: #FAF7F0;
+  --cream-lo: #EAE2D1;
+  --g900: #1E3A2A;   /* тёмно-зелёный, главный акцент */
+  --g700: #2F5640;
+  --g500: #5C8467;
+  --g300: #A9C59F;   /* светло-зелёный */
+  --g100: #DCE8D2;
+  --g50:  #EEF4E8;
+  --white: #FFFFFF;
+  --gray: #7A7B72;   /* приглушённый серый */
+  --gray-lt: #B8B7AD;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: var(--cream); overflow: hidden; }
+body {
+  font-family: 'ELText', sans-serif; color: var(--g900);
+  -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision;
+  font-feature-settings: "kern", "liga", "calt";
+}
+#frame { position: relative; overflow: hidden; background: var(--cream); }
+.layer { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.pin { position: absolute; left: 0; top: 0; transform-origin: 50% 50%; }
+#bg { background: radial-gradient(120% 95% at 50% 44%, var(--cream-hi) 0%, var(--cream) 50%, var(--cream-lo) 100%); }
+#grain { pointer-events: none; opacity: .04; mix-blend-mode: multiply; background-repeat: repeat; }
+
+/* ---------- Типографика ---------- */
+.display { font-family: 'ELDisplay', sans-serif; font-weight: 600; letter-spacing: -0.025em; line-height: 1.04; white-space: nowrap; }
+.c-dark { color: var(--g900); }
+.c-gray { color: var(--gray); }
+.c-mid  { color: var(--g700); }
+/* маски для аккуратного появления текста снизу вверх */
+.m  { display: inline-block; overflow: hidden; vertical-align: top; padding: .10em .02em .20em; margin: -.10em -.02em -.20em; }
+.mi { display: inline-block; }
+.nw { display: inline-block; white-space: nowrap; }
+
+/* ---------- Логотип ---------- */
+#logoBox { display: flex; align-items: center; justify-content: center; }
+#logoBox img { width: 100%; height: 100%; object-fit: contain; display: block; }
+#glow { width: 900px; height: 900px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(220,232,210,.85) 0%, rgba(220,232,210,.35) 38%, rgba(220,232,210,0) 70%); }
+
+/* ---------- Экран и рабочий стол ---------- */
+#rig { width: 1944px; height: 1104px; }
+#bezel { position: absolute; inset: 0; border-radius: 30px; background: #18201B; padding: 12px;
+  box-shadow: 0 60px 120px rgba(30,58,42,.20), 0 18px 40px rgba(30,58,42,.12), inset 0 0 0 1px rgba(255,255,255,.06); }
+#desktop { position: relative; width: 1920px; height: 1080px; overflow: hidden; border-radius: 16px; background: var(--cream); }
+#wall { position: absolute; left: 0; top: 0; }
+
+#topbar { position: absolute; left: 0; top: 0; width: 1920px; height: 34px; display: flex; align-items: center;
+  justify-content: space-between; padding: 0 18px; font: 500 14.5px 'ELText', sans-serif; color: var(--g900);
+  background: rgba(255,255,255,.52); backdrop-filter: blur(18px) saturate(1.2);
+  border-bottom: 1px solid rgba(30,58,42,.06); }
+#topbar .tb-l, #topbar .tb-r { display: flex; align-items: center; gap: 14px; min-width: 320px; }
+#topbar .tb-r { justify-content: flex-end; }
+#topbar .tb-l .pill { display: flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 99px; background: rgba(30,58,42,.06); }
+#topbar .tb-c { font-weight: 600; letter-spacing: .01em; }
+#topbar .tb-c .sep { color: var(--gray); margin: 0 7px; font-weight: 500; }
+#topbar svg { width: 16px; height: 16px; display: block; }
+#topbar .lang { font: 600 12px 'ELText'; padding: 2px 6px; border-radius: 6px; border: 1.3px solid rgba(30,58,42,.55); }
+
+#dock { position: absolute; z-index: 10; bottom: 16px; left: 50%; display: flex; align-items: center; gap: 12px; padding: 11px 13px;
+  border-radius: 24px; background: rgba(255,255,255,.55); backdrop-filter: blur(22px) saturate(1.25);
+  border: 1px solid rgba(255,255,255,.75);
+  box-shadow: 0 18px 40px rgba(30,58,42,.14), 0 2px 6px rgba(30,58,42,.06); }
+#dock .di { position: relative; width: 54px; height: 54px; }
+#dock .di svg { width: 54px; height: 54px; display: block; filter: drop-shadow(0 3px 5px rgba(30,58,42,.16)); }
+#dock .run { position: absolute; left: 50%; bottom: -8px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--g900); opacity: 0; }
+#dock .dsep { width: 1px; height: 40px; background: rgba(30,58,42,.14); margin: 0 3px; }
+
+.win { position: absolute; border-radius: 14px; overflow: hidden; background: var(--white);
+  box-shadow: 0 34px 70px rgba(30,58,42,.18), 0 10px 22px rgba(30,58,42,.08), 0 0 0 1px rgba(30,58,42,.08);
+  font-family: 'ELText', sans-serif; }
+.hb { height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 12px 0 14px; background: #FBF9F4; border-bottom: 1px solid #ECE6DA; }
+.btn { width: 34px; height: 34px; border-radius: 9px; display: flex; align-items: center; justify-content: center; color: #3B4A40; }
+.btn.flat { background: transparent; }
+.btn.soft { background: rgba(30,58,42,.06); }
+.btn svg { width: 18px; height: 18px; display: block; }
+.crumb { display: flex; align-items: center; gap: 9px; height: 34px; padding: 0 14px; border-radius: 9px; background: rgba(30,58,42,.06);
+  font: 600 14.5px 'ELText'; color: var(--g900); }
+.crumb svg { width: 17px; height: 17px; }
+.grow { flex: 1; }
+.wc { display: flex; gap: 10px; margin-left: 6px; }
+.wc span { width: 24px; height: 24px; border-radius: 50%; background: rgba(30,58,42,.07); display: flex; align-items: center; justify-content: center; }
+.wc svg { width: 10px; height: 10px; display: block; }
+
+.fbody { display: flex; height: calc(100% - 56px - 34px); }
+.side { width: 226px; background: #F6F3EC; border-right: 1px solid #EDE8DD; padding: 12px 10px; font: 500 14.5px 'ELText'; color: #3E4740; }
+.si { display: flex; align-items: center; gap: 11px; height: 36px; padding: 0 11px; border-radius: 9px; }
+.si svg { width: 18px; height: 18px; flex: none; color: #6B6E66; }
+.si.sel { background: var(--g100); color: var(--g900); font-weight: 600; }
+.si.sel svg { color: var(--g900); }
+.side .gap { height: 1px; background: #E6E0D3; margin: 10px 8px; }
+.fgrid { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 158px; padding: 22px 26px; gap: 8px 10px; align-content: start; }
+.fi { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border-radius: 12px;
+  font: 500 14.5px 'ELText'; color: #2E3A32; }
+.fi svg { width: 82px; height: 70px; display: block; }
+.sbar { height: 34px; border-top: 1px solid #EFEAE0; display: flex; align-items: center; padding: 0 18px; font: 500 13px 'ELText'; color: var(--gray); background: #FDFCF9; }
+
+.term { background: #172A1F; box-shadow: 0 34px 70px rgba(16,32,23,.30), 0 10px 22px rgba(16,32,23,.14), 0 0 0 1px rgba(255,255,255,.06); }
+.term .hb { background: #1F3628; border-bottom: 1px solid rgba(255,255,255,.06); height: 48px; }
+.term .ttl { flex: 1; text-align: center; font: 600 14px 'ELText'; color: rgba(244,239,228,.78); }
+.term .btn { color: rgba(244,239,228,.8); width: 30px; height: 30px; }
+.term .wc span { background: rgba(244,239,228,.10); }
+.tbody { padding: 18px 22px; font: 400 18px/1.62 'ELMono', monospace; color: #E9E5D9; white-space: pre; }
+.tbody .pu { color: #A9C59F; }
+.tbody .pp { color: #CFE0C3; }
+.tbody .pc { color: #E9E5D9; }
+.tbody .out { color: #D8D3C6; }
+.tbody .cur { display: inline-block; width: .6em; height: 1.18em; vertical-align: -0.22em; background: #E9E5D9; }
+
+#cursor { position: absolute; left: 0; top: 0; width: 30px; height: 30px; z-index: 20; filter: drop-shadow(0 2px 3px rgba(0,0,0,.25)); }
+
+/* ---------- Сцена 4: FRIENDLY / LIGHT / OPEN ---------- */
+.val { position: absolute; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.vicon { position: relative; width: 140px; height: 140px; }
+.vicon svg { position: absolute; inset: 0; width: 140px; height: 140px; overflow: visible; }
+.vicon .disc { position: absolute; inset: 4px; border-radius: 50%; background: var(--g100); }
+.vtitle { margin-top: 38px; font: 600 62px/1 'ELDisplay'; letter-spacing: .16em; padding-left: .16em; color: var(--g900); white-space: nowrap; }
+.vdesc { margin-top: 22px; font: 400 29px/1.38 'ELText'; color: var(--gray); }
+.vsep { position: absolute; background: var(--g300); }
+.draw { fill: none; stroke: var(--g900); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- Сцены 5–6 ---------- */
+#name { font: 600 108px/1 'ELDisplay'; letter-spacing: -0.03em; color: var(--g900); white-space: nowrap; }
+#s5sub { font: 500 40px/1.38 'ELDisplay'; letter-spacing: -0.01em; white-space: nowrap; }
+#slogan { font: 500 31px/1 'ELDisplay'; color: var(--g700); white-space: nowrap; }
+#rule { width: 64px; height: 2px; background: var(--g300); border-radius: 2px; }
+#cta { font: 400 33px/1 'ELDisplay'; color: var(--gray); letter-spacing: -0.005em; white-space: nowrap; }
+#rings circle { fill: none; stroke: var(--g300); }
+</style>
+</head>
+<body>
+<div id="frame">
+  <div id="bg" class="layer"></div>
+
+  <!-- ===== ЭКРАН С РАБОЧИМ СТОЛОМ (сцены 2–3) ===== -->
+  <div id="rig" class="pin">
+    <div id="bezel">
+      <div id="desktop">
+        <svg id="wall" width="1920" height="1080" viewBox="0 0 1920 1080">
+          <defs>
+            <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#F6F2EA"/><stop offset=".62" stop-color="#F2EDE2"/><stop offset="1" stop-color="#EAE3D3"/>
+            </linearGradient>
+            <radialGradient id="sun" cx=".5" cy=".40" r=".55">
+              <stop offset="0" stop-color="#FFFDF8" stop-opacity=".95"/><stop offset="1" stop-color="#FFFDF8" stop-opacity="0"/>
+            </radialGradient>
+            <linearGradient id="wa" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#E4ECDA"/><stop offset="1" stop-color="#D3E1C8"/>
+            </linearGradient>
+            <linearGradient id="wb" x1="0" y1="0" x2="1" y2=".3">
+              <stop offset="0" stop-color="#C3D6B8"/><stop offset="1" stop-color="#A9C59F"/>
+            </linearGradient>
+            <linearGradient id="wc" x1="0" y1="0" x2="1" y2=".2">
+              <stop offset="0" stop-color="#6F9476"/><stop offset=".55" stop-color="#4E7A5B"/><stop offset="1" stop-color="#2F5640"/>
+            </linearGradient>
+          </defs>
+          <rect width="1920" height="1080" fill="url(#sky)"/>
+          <rect width="1920" height="1080" fill="url(#sun)"/>
+          <g id="wv0"><path d="M-160 720 C 240 640, 620 650, 980 722 S 1700 820, 2080 700 V1200 H-160Z" fill="url(#wa)"/></g>
+          <g id="wvL"><path d="M-160 790 C 260 720, 700 742, 1060 800 S 1760 860, 2080 780" fill="none" stroke="#2F5640" stroke-opacity=".22" stroke-width="2"/></g>
+          <g id="wv1"><path d="M-160 840 C 300 770, 760 800, 1120 862 S 1780 900, 2080 830 V1200 H-160Z" fill="url(#wb)"/></g>
+          <g id="wv2"><path d="M-160 960 C 380 890, 820 918, 1220 968 S 1800 990, 2080 930 V1200 H-160Z" fill="url(#wc)"/></g>
+        </svg>
+
+        <div id="topbar">
+          <div class="tb-l"><div class="pill">
+            <svg viewBox="0 0 16 16"><g fill="currentColor"><rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1.6"/><rect x="9" y="1.5" width="5.5" height="5.5" rx="1.6"/><rect x="1.5" y="9" width="5.5" height="5.5" rx="1.6"/><rect x="9" y="9" width="5.5" height="5.5" rx="1.6"/></g></svg>
+            <span>Приложения</span></div></div>
+          <div class="tb-c">Чт, 10 декабря<span class="sep">·</span>14:32</div>
+          <div class="tb-r">
+            <span class="lang">RU</span>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1.8 6.4a9 9 0 0 1 12.4 0M4.1 8.9a5.7 5.7 0 0 1 7.8 0M6.4 11.3a2.4 2.4 0 0 1 3.2 0"/><circle cx="8" cy="13.4" r=".9" fill="currentColor" stroke="none"/></svg>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2h2.4L8.3 3.3v9.4L4.9 9.8H2.5z" fill="currentColor"/><path d="M10.7 5.7a3.3 3.3 0 0 1 0 4.6M12.6 3.9a6 6 0 0 1 0 8.2"/></svg>
+            <svg viewBox="0 0 18 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="4.2" width="13" height="7.6" rx="2.2"/><rect x="3.2" y="5.9" width="8.2" height="4.2" rx="1.1" fill="currentColor" stroke="none"/><path d="M16.2 6.8v2.4" stroke-linecap="round"/></svg>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 1.8v5.6"/><path d="M4.4 4.3a5.1 5.1 0 1 0 7.2 0"/></svg>
+          </div>
+        </div>
+
+        <!-- Окно «Файлы» -->
+        <div id="winFiles" class="win" style="left:228px; top:112px; width:1016px; height:660px;">
+          <div class="hb">
+            <div class="btn soft"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4 6 9l5 5"/></svg></div>
+            <div class="btn flat" style="opacity:.45"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 4 5 5-5 5"/></svg></div>
+            <div class="crumb"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3 8.2 9 3.4l6 4.8V15H3z"/><path d="M7.4 15v-4h3.2v4"/></svg>Домашняя папка</div>
+            <div class="grow"></div>
+            <div class="btn flat"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="7.8" cy="7.8" r="4.6"/><path d="m11.4 11.4 3.6 3.6"/></svg></div>
+            <div class="btn flat"><svg viewBox="0 0 18 18" fill="currentColor"><rect x="3" y="3" width="5" height="5" rx="1.2"/><rect x="10" y="3" width="5" height="5" rx="1.2"/><rect x="3" y="10" width="5" height="5" rx="1.2"/><rect x="10" y="10" width="5" height="5" rx="1.2"/></svg></div>
+            <div class="btn flat"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3.5 5h11M3.5 9h11M3.5 13h11"/></svg></div>
+            <div class="wc">
+              <span><svg viewBox="0 0 10 10" fill="none" stroke="#3B4A40" stroke-width="1.4" stroke-linecap="round"><path d="M2 5h6"/></svg></span>
+              <span><svg viewBox="0 0 10 10" fill="none" stroke="#3B4A40" stroke-width="1.3"><rect x="2" y="2" width="6" height="6" rx="1"/></svg></span>
+              <span><svg viewBox="0 0 10 10" fill="none" stroke="#3B4A40" stroke-width="1.4" stroke-linecap="round"><path d="m2.4 2.4 5.2 5.2M7.6 2.4 2.4 7.6"/></svg></span>
+            </div>
+          </div>
+          <div class="fbody">
+            <div class="side">
+              <div class="si"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="9" cy="9" r="6.2"/><path d="M9 5.6V9l2.4 1.6"/></svg>Недавние</div>
+              <div class="si sel"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3 8.2 9 3.4l6 4.8V15H3z"/><path d="M7.4 15v-4h3.2v4"/></svg>Домашняя папка</div>
+              <div class="si"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M5 2.8h5.2L13.4 6v9.2H5z"/><path d="M10 2.8V6h3.4M7.2 9.4h4M7.2 12h4"/></svg>Документы</div>
+              <div class="si"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v8.4M5.6 8.2 9 11.6l3.4-3.4M3.6 14.8h10.8"/></svg>Загрузки</div>
+              <div class="si"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="2.8" y="3.6" width="12.4" height="10.8" rx="2"/><path d="m3.4 13 3.8-4 2.8 2.8 1.8-1.8 3 3"/><circle cx="11.6" cy="6.9" r="1.1" fill="currentColor" stroke="none"/></svg>Изображения</div>
+              <div class="si"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 13.2V4.4l7-1.6v8.6"/><circle cx="5.2" cy="13.2" r="1.9"/><circle cx="12.2" cy="11.4" r="1.9"/></svg>Музыка</div>
+              <div class="si"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="2.6" y="4" width="12.8" height="10" rx="2.2"/><path d="m7.6 6.8 3.6 2.2-3.6 2.2z" fill="currentColor"/></svg>Видео</div>
+              <div class="gap"></div>
+              <div class="si"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.4 5h11.2M7.2 5V3.4h3.6V5M4.8 5l.8 9.8h6.8l.8-9.8"/></svg>Корзина</div>
+            </div>
+            <div class="fgrid" id="fgrid"></div>
+          </div>
+          <div class="sbar">8 папок</div>
+        </div>
+
+        <!-- Окно «Терминал» -->
+        <div id="winTerm" class="win term" style="left:1000px; top:402px; width:752px; height:438px;">
+          <div class="hb">
+            <div class="btn"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 4v10M4 9h10"/></svg></div>
+            <div class="ttl">user@eclipse: ~</div>
+            <div class="btn"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3.5 5h11M3.5 9h11M3.5 13h11"/></svg></div>
+            <div class="wc">
+              <span><svg viewBox="0 0 10 10" fill="none" stroke="#E9E5D9" stroke-width="1.4" stroke-linecap="round"><path d="M2 5h6"/></svg></span>
+              <span><svg viewBox="0 0 10 10" fill="none" stroke="#E9E5D9" stroke-width="1.3"><rect x="2" y="2" width="6" height="6" rx="1"/></svg></span>
+              <span><svg viewBox="0 0 10 10" fill="none" stroke="#E9E5D9" stroke-width="1.4" stroke-linecap="round"><path d="m2.4 2.4 5.2 5.2M7.6 2.4 2.4 7.6"/></svg></span>
+            </div>
+          </div>
+          <div class="tbody" id="tbody"></div>
+        </div>
+
+        <!-- Док -->
+        <div id="dock">
+          <div class="di" id="dFiles"><svg viewBox="0 0 54 54">
+            <defs><linearGradient id="iF" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#EDF3E6"/><stop offset="1" stop-color="#D2E2C6"/></linearGradient></defs>
+            <rect width="54" height="54" rx="15" fill="url(#iF)"/>
+            <path d="M13 18.2a2.6 2.6 0 0 1 2.6-2.6h6.6l2.8 2.8h13.4a2.6 2.6 0 0 1 2.6 2.6v13.6a2.6 2.6 0 0 1-2.6 2.6H15.6a2.6 2.6 0 0 1-2.6-2.6z" fill="#2F5640"/>
+            <path d="M13 23.4h28v11.2a2.6 2.6 0 0 1-2.6 2.6H15.6a2.6 2.6 0 0 1-2.6-2.6z" fill="#4E7A5B"/>
+          </svg><div class="run"></div></div>
+          <div class="di" id="dTerm"><svg viewBox="0 0 54 54">
+            <rect width="54" height="54" rx="15" fill="#1E3A2A"/>
+            <path d="m16 20 7 7-7 7" fill="none" stroke="#F4EFE4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M27 35h11" stroke="#A9C59F" stroke-width="3" stroke-linecap="round"/>
+          </svg><div class="run"></div></div>
+          <div class="di" id="dWeb"><svg viewBox="0 0 54 54">
+            <rect width="54" height="54" rx="15" fill="#FFFFFF"/>
+            <circle cx="27" cy="27" r="13.5" fill="#DCE8D2" stroke="#2F5640" stroke-width="2.4"/>
+            <ellipse cx="27" cy="27" rx="5.8" ry="13.5" fill="none" stroke="#2F5640" stroke-width="2.2"/>
+            <path d="M13.8 23h26.4M13.8 31h26.4" stroke="#2F5640" stroke-width="2.2"/>
+          </svg><div class="run"></div></div>
+          <div class="di" id="dText"><svg viewBox="0 0 54 54">
+            <rect width="54" height="54" rx="15" fill="#F7F3EA"/>
+            <rect x="15" y="12" width="24" height="30" rx="3.5" fill="#FFFFFF" stroke="#2F5640" stroke-width="2.2"/>
+            <path d="M20 20h14M20 25.5h14M20 31h9" stroke="#5C8467" stroke-width="2.2" stroke-linecap="round"/>
+          </svg><div class="run"></div></div>
+          <div class="di" id="dSet"><svg viewBox="0 0 54 54">
+            <rect width="54" height="54" rx="15" fill="#5C8467"/>
+            <circle cx="27" cy="27" r="11.2" fill="none" stroke="#F4EFE4" stroke-width="5" stroke-dasharray="3.4 3.64"/>
+            <circle cx="27" cy="27" r="8.6" fill="#F4EFE4"/>
+            <circle cx="27" cy="27" r="3.6" fill="#5C8467"/>
+          </svg><div class="run"></div></div>
+          <div class="dsep"></div>
+          <div class="di" id="dApps"><svg viewBox="0 0 54 54"><g fill="#3E4740">
+            <circle cx="18" cy="18" r="3"/><circle cx="27" cy="18" r="3"/><circle cx="36" cy="18" r="3"/>
+            <circle cx="18" cy="27" r="3"/><circle cx="27" cy="27" r="3"/><circle cx="36" cy="27" r="3"/>
+            <circle cx="18" cy="36" r="3"/><circle cx="27" cy="36" r="3"/><circle cx="36" cy="36" r="3"/></g>
+          </svg></div>
+        </div>
+
+        <div id="cursor"><svg viewBox="0 0 30 30" width="30" height="30"><path d="M6 3.5v20.2l5.2-4.9 3.6 7.9 3.5-1.5-3.6-7.7h7.1z" fill="#FFFFFF" stroke="#1A1F1C" stroke-width="1.6" stroke-linejoin="round"/></svg></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Сцена 1 ===== -->
+  <div id="s1text" class="pin display" style="font-size:86px"><span class="c-dark" data-split="words">Linux.</span><span class="brk"> </span><span class="c-gray" data-split="words">Без лишнего.</span></div>
+
+  <!-- ===== Сцена 2: слова ===== -->
+  <div id="w0" class="pin display c-dark word" data-split="chars">Свобода.</div>
+  <div id="w1" class="pin display c-dark word" data-split="chars">Открытость.</div>
+  <div id="w2" class="pin display c-dark word" data-split="chars">Возможности.</div>
+
+  <!-- ===== Сцена 3: заголовок ===== -->
+  <div id="headline" class="pin display" style="font-size:60px"><span class="c-dark" data-split="words">Свобода Linux.</span><span class="brk"> </span><span class="c-gray" data-split="words">Понятная отправная точка.</span></div>
+
+  <!-- ===== Сцена 4 ===== -->
+  <div id="v0" class="val">
+    <div class="vicon"><div class="disc"></div>
+      <svg viewBox="0 0 140 140">
+        <g transform="translate(10 10)">
+          <rect class="draw d" x="22" y="24" width="76" height="56" rx="11" pathLength="1"/>
+          <path class="draw d" d="M60 80v14M45 95.5h30" pathLength="1"/>
+          <g class="eyes"><circle cx="47" cy="47" r="3.6" fill="#1E3A2A"/><circle cx="73" cy="47" r="3.6" fill="#1E3A2A"/></g>
+          <path class="draw d smile" d="M45 59q15 12 30 0" pathLength="1"/>
+        </g>
+      </svg></div>
+    <div class="vtitle" data-split="chars">FRIENDLY</div>
+    <div class="vdesc" data-split="words">Понятное знакомство с&nbsp;Linux</div>
+  </div>
+  <div id="v1" class="val">
+    <div class="vicon"><div class="disc"></div>
+      <svg viewBox="0 0 140 140">
+        <g transform="translate(10 10)"><g class="feather">
+          <path class="draw d" d="M86 24C96 40 92 62 72 76C61 84 50 87 42 87C40 71 48 51 62 39C70 32 78 27 86 24Z" pathLength="1"/>
+          <path class="draw d" d="M32 98C48 78 64 56 86 24" pathLength="1"/>
+          <path class="draw d" d="M63 58l15-3M55 70l15-2" pathLength="1"/>
+        </g></g>
+      </svg></div>
+    <div class="vtitle" data-split="chars">LIGHT</div>
+    <div class="vdesc" data-split="words">Ничего лишнего</div>
+  </div>
+  <div id="v2" class="val">
+    <div class="vicon"><div class="disc"></div>
+      <svg viewBox="0 0 140 140">
+        <g transform="translate(10 10)">
+          <path class="draw d shackle" d="M46 56V44a14 14 0 0 1 28 0v12" pathLength="1"/>
+          <rect class="draw d" x="33" y="56" width="54" height="40" rx="10" pathLength="1"/>
+          <g class="key"><circle cx="60" cy="72" r="4.4" fill="#1E3A2A"/><path d="M60 75v8" stroke="#1E3A2A" stroke-width="3.6" stroke-linecap="round"/></g>
+        </g>
+      </svg></div>
+    <div class="vtitle" data-split="chars">OPEN</div>
+    <div class="vdesc" data-split="words">Открытая основа и&nbsp;свобода программного обеспечения</div>
+  </div>
+  <div id="sep0" class="vsep"></div>
+  <div id="sep1" class="vsep"></div>
+
+  <!-- ===== Сцены 5–6: эмблема и название ===== -->
+  <div id="glow" class="pin"></div>
+  <svg id="rings" class="layer" style="overflow:visible"><circle/><circle/><circle/><circle/></svg>
+  <div id="logoBox" class="pin"><img id="logo" alt="Eclipse Linux"></div>
+  <div id="name" class="pin" data-split="words">Eclipse Linux</div>
+  <div id="s5sub" class="pin"><div class="c-dark" data-split="words">Создан с идеей.</div><div class="c-gray" data-split="words">Развивается с целью.</div></div>
+  <div id="slogan" class="pin">BEYOND THE FAMILIAR.</div>
+  <div id="rule" class="pin"></div>
+  <div id="cta" class="pin" data-split="words">Открой для себя Eclipse&nbsp;Linux.</div>
+
+  <div id="grain" class="layer"></div>
+</div>
+
+<script type="module">
+// =====================================================================
+//  Eclipse Linux — рекламный ролик. Кадр полностью определяется временем t:
+//  renderAt(t) можно вызывать в любом порядке (покадровый рендер).
+//  Параметры URL: ?format=16x9|9x16  &logo=путь  &wordmark=0  &t=секунды  &play=1
+// =====================================================================
+const qs = new URLSearchParams(location.search);
+const P = qs.get('format') === '9x16';           // вертикальная версия
+const W = P ? 1080 : 1920, H = P ? 1920 : 1080;
+const SHOW_WORDMARK = qs.get('wordmark') !== '0';
+const TL = await (await fetch('timeline.json')).json();
+
+const $ = (s) => document.querySelector(s);
+const frame = $('#frame');
+frame.style.width = W + 'px'; frame.style.height = H + 'px';
+document.body.classList.add(P ? 'portrait' : 'landscape');
+
+// ---------- математика и плавности ----------
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const E = {
+  lin: (x) => x,
+  outCubic: (x) => 1 - Math.pow(1 - x, 3),
+  outQuart: (x) => 1 - Math.pow(1 - x, 4),
+  outQuint: (x) => 1 - Math.pow(1 - x, 5),
+  outExpo: (x) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * x)),
+  inCubic: (x) => x * x * x,
+  inOutCubic: (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2),
+  inOutQuart: (x) => (x < 0.5 ? 8 * x ** 4 : 1 - Math.pow(-2 * x + 2, 4) / 2),
+  inOutSine: (x) => -(Math.cos(Math.PI * x) - 1) / 2,
+  outBack: (x) => { const c1 = 1.4, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); },
+};
+const seg = (t, a, b, ease = E.inOutCubic) => ease(clamp((t - a) / (b - a)));
+const hash = (i) => { const s = Math.sin(i * 78.233 + 1.3) * 43758.5453; return s - Math.floor(s); };
+
+function show(el, o) {
+  el.style.opacity = o.toFixed(4);
+  el.style.visibility = o <= 0.001 ? 'hidden' : 'visible';
+}
+function place(el, x, y, { s = 1, sx = s, sy = s, dx = 0, dy = 0, rot = 0 } = {}) {
+  el.style.left = x + 'px'; el.style.top = y + 'px';
+  el.style.transform = `translate(-50%,-50%) translate(${dx.toFixed(2)}px,${dy.toFixed(2)}px) rotate(${rot}deg) scale(${sx.toFixed(5)},${sy.toFixed(5)})`;
+}
+const blur = (px) => (px > 0.05 ? `blur(${px.toFixed(2)}px)` : 'none');
+
+// ---------- разбиение текста на маски ----------
+function split(el, mode) {
+  const nodes = [...el.childNodes];
+  const text = el.textContent;
+  el.textContent = '';
+  const units = [];
+  const words = text.split(' ');
+  words.forEach((w, wi) => {
+    if (wi > 0) el.appendChild(document.createTextNode(' '));
+    if (mode === 'chars') {
+      const holder = document.createElement('span'); holder.className = 'nw';
+      for (const ch of w) {
+        const m = document.createElement('span'); m.className = 'm';
+        const mi = document.createElement('span'); mi.className = 'mi'; mi.textContent = ch;
+        m.appendChild(mi); holder.appendChild(m); units.push(mi);
+      }
+      el.appendChild(holder);
+    } else {
+      const m = document.createElement('span'); m.className = 'm';
+      const mi = document.createElement('span'); mi.className = 'mi'; mi.textContent = w;
+      m.appendChild(mi); el.appendChild(m); units.push(mi);
+    }
+  });
+  el._units = units;
+}
+document.querySelectorAll('[data-split]').forEach((el) => split(el, el.dataset.split));
+
+// появление: каждая единица поднимается из-под маски
+function reveal(el, t, start, { stagger = 0.07, dur = 0.95, rise = 108, bl = 7, ease = E.outQuart } = {}) {
+  const u = el._units;
+  let done = true;
+  u.forEach((mi, i) => {
+    const p = ease(clamp((t - start - i * stagger) / dur));
+    if (p < 1) done = false;
+    mi.style.transform = p >= 1 ? 'none' : `translate3d(0, ${((1 - p) * rise).toFixed(2)}%, 0)`;
+    mi.style.opacity = clamp(p * 1.5).toFixed(4);
+    mi.style.filter = blur((1 - p) * bl);
+  });
+  return done;
+}
+
+// ---------- раскладка (16:9 и 9:16) ----------
+const L = P ? {
+  s1: { logo: [540, 800], logoH: 300, text: [540, 1150], textSize: 96, twoLines: true },
+  words: [540, 930], wordSize: 132,
+  rigFull: { x: 540, y: 960, s: 1920 / 1080 },
+  rigFramed: { x: 540, y: 1010, s: 0.52 },
+  rigPush: { s: 0.9, focus: [1376, 621], to: [540, 1190] },   // крупный план терминала
+  headline: [540, 470], headlineSize: 70, headlineTwo: true,
+  vals: [[540, 360], [540, 830], [540, 1300]], valW: 900, sepH: false,
+  s5: { logo: [540, 760], logoH: 330, name: [540, 1080], sub: [540, 1225], stacked: true },
+  s6: { logo: [540, 760], logoH: 250, name: [540, 1015], nameS: 0.80, slogan: [540, 1110], rule: [540, 1172], cta: [540, 1235] },
+} : {
+  s1: { logo: [960, 432], logoH: 228, text: [960, 660], textSize: 86, twoLines: false },
+  words: [960, 470], wordSize: 146,
+  rigFull: { x: 960, y: 540, s: 1 },
+  rigFramed: { x: 960, y: 618, s: 0.695 },
+  headline: [960, 122], headlineSize: 60, headlineTwo: false,
+  vals: [[440, 360], [960, 360], [1480, 360]], valW: 460, sepH: true,
+  s5: { logo: [0, 545], logoH: 300, gap: 92, stacked: false },
+  s6: { logo: [960, 382], logoH: 200, name: [960, 592], nameS: 0.80, slogan: [960, 680], rule: [960, 738], cta: [960, 790] },
+};
+
+// текст сцены 1 и заголовок сцены 3: в вертикальной версии — в две строки
+function setTwoLines(el, two, size) {
+  el.style.fontSize = size + 'px';
+  el.style.textAlign = 'center';
+  el.querySelector('.brk').outerHTML = two ? '<br class="brk">' : '<span class="brk"> </span>';
+  el.style.lineHeight = two ? '1.12' : '1.04';
+}
+setTwoLines($('#s1text'), L.s1.twoLines, L.s1.textSize);
+setTwoLines($('#headline'), L.headlineTwo, L.headlineSize);
+for (const id of ['#w0', '#w1', '#w2']) $(id).style.fontSize = L.wordSize + 'px';
+if (P) { $('#s5sub').style.textAlign = 'center'; $('#name').style.fontSize = '104px'; }
+
+// блоки сцены 4
+const vals = [0, 1, 2].map((i) => $('#v' + i));
+vals.forEach((v, i) => {
+  v.style.width = L.valW + 'px';
+  v.style.left = (L.vals[i][0] - L.valW / 2) + 'px';
+  v.style.top = L.vals[i][1] + 'px';
+});
+const seps = [$('#sep0'), $('#sep1')];
+seps.forEach((s, i) => {
+  if (L.sepH) { // вертикальные разделители между колонками
+    const x = (L.vals[i][0] + L.vals[i + 1][0]) / 2;
+    Object.assign(s.style, { left: (x - 0.75) + 'px', top: '392px', width: '1.5px', height: '300px', transformOrigin: '50% 50%' });
+  } else {      // горизонтальные в вертикальной версии
+    const y = (L.vals[i][1] + 330 + L.vals[i + 1][1]) / 2 - 10;
+    Object.assign(s.style, { left: (540 - 70) + 'px', top: y + 'px', width: '140px', height: '1.5px', transformOrigin: '50% 50%' });
+  }
+});
+
+// файловый менеджер: стандартные папки домашнего каталога
+const glyphs = {
+  desk: '<rect x="-8" y="-6.5" width="16" height="11" rx="2"/><path d="M-3.5 8h7M0 4.5V8"/>',
+  doc: '<path d="M-5.5-8h6l5 5v11h-11z"/><path d="M.5-8v5h5M-2.5 1h5M-2.5 4.5h5"/>',
+  down: '<path d="M0-8v10M-4.4-2.4 0 2l4.4-4.4M-6.5 7h13"/>',
+  img: '<rect x="-8" y="-6.5" width="16" height="13" rx="2"/><path d="m-7.2 5 4.4-4.6 3.2 3.2 2.2-2.2 4 3.6"/><circle cx="3.6" cy="-2.6" r="1.4"/>',
+  music: '<path d="M-2.4 5V-6.4l8.4-2v10"/><circle cx="-4.6" cy="5" r="2.3"/><circle cx="3.7" cy="1.6" r="2.3"/>',
+  video: '<rect x="-8" y="-6" width="16" height="12" rx="2.4"/><path d="m-2-3 5 3-5 3z"/>',
+  pub: '<circle cx="-4.5" cy="0" r="2.2"/><circle cx="4.8" cy="-5" r="2.2"/><circle cx="4.8" cy="5" r="2.2"/><path d="m-2.6-1 5.4-3M-2.6 1l5.4 3"/>',
+  tpl: '<rect x="-8" y="-7" width="16" height="14" rx="2"/><path d="M-8-2.5h16M-2.5-2.5V7"/>',
+};
+const folders = [['Рабочий стол', 'desk'], ['Документы', 'doc'], ['Загрузки', 'down'], ['Изображения', 'img'],
+  ['Музыка', 'music'], ['Видео', 'video'], ['Общедоступные', 'pub'], ['Шаблоны', 'tpl']];
+$('#fgrid').innerHTML = folders.map(([n, g], i) => `
+  <div class="fi" id="fi${i}"><svg viewBox="0 0 82 70">
+    <path d="M6 13a6 6 0 0 1 6-6h17.5l6.5 6.5h34a6 6 0 0 1 6 6V58a6 6 0 0 1-6 6H12a6 6 0 0 1-6-6z" fill="#A9C59F"/>
+    <path d="M6 25a6 6 0 0 1 6-6h58a6 6 0 0 1 6 6v33a6 6 0 0 1-6 6H12a6 6 0 0 1-6-6z" fill="#C9DCBD"/>
+    <g transform="translate(41 43)" fill="none" stroke="#2F5640" stroke-opacity=".62" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${glyphs[g]}</g>
+  </svg><span>${n}</span></div>`).join('');
+
+// ---------- логотип: только оригинальный файл, без изменений формы ----------
+const logoImg = $('#logo');
+async function loadLogo() {
+  const tries = [qs.get('logo'), '../assets/logo.svg', '../assets/logo.png'].filter(Boolean);
+  for (const src of tries) {
+    const ok = await new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+    if (ok) { logoImg.src = src; window.__logo = { src, placeholder: false, w: ok.naturalWidth, h: ok.naturalHeight }; return; }
+  }
+  logoImg.src = '../assets/logo-placeholder.svg';
+  window.__logo = { src: 'placeholder', placeholder: true, w: 200, h: 200 };
+}
+await loadLogo();
+await new Promise((r) => (logoImg.complete ? r() : (logoImg.onload = r)));
+const logoAspect = window.__logo.w && window.__logo.h ? window.__logo.w / window.__logo.h : 1;
+const logoBox = $('#logoBox');
+function setLogo(x, y, h, o, { s = 1, b = 0 } = {}) {
+  const w = Math.min(h * logoAspect, h * 2.6);   // широкие логотипы вписываются по ширине, пропорции не меняются
+  logoBox.style.width = w + 'px'; logoBox.style.height = h + 'px';
+  place(logoBox, x, y, { s });
+  logoBox.style.filter = blur(b);
+  show(logoBox, o);
+}
+
+await document.fonts.ready;
+await Promise.all(['600 100px ELDisplay', '500 30px ELDisplay', '400 30px ELDisplay', '500 14px ELText', '600 14px ELText', '400 18px ELMono']
+  .map((f) => document.fonts.load(f, 'AБвЖzЯ')));
+
+// ---------- измерения (при единичном масштабе) ----------
+const nameEl = $('#name'), s5sub = $('#s5sub'), slogan = $('#slogan'), cta = $('#cta'), rule = $('#rule');
+if (!SHOW_WORDMARK) nameEl.style.display = 'none';
+const nameW = nameEl.offsetWidth, nameH = nameEl.offsetHeight;
+const subW = s5sub.offsetWidth, subH = s5sub.offsetHeight;
+// композиция сцены 5 в 16:9: эмблема слева, название и подпись справа
+if (!L.s5.stacked) {
+  const lw = Math.min(L.s5.logoH * logoAspect, L.s5.logoH * 2.6);
+  const textW = Math.max(SHOW_WORDMARK ? nameW : 0, subW);
+  const total = lw + L.s5.gap + textW;
+  const x0 = (W - total) / 2;
+  L.s5.logo = [x0 + lw / 2, 540];
+  const tx = x0 + lw + L.s5.gap;
+  L.s5.name = [tx + nameW / 2, SHOW_WORDMARK ? 488 : 540];
+  L.s5.sub = [tx + subW / 2, SHOW_WORDMARK ? 610 : 540];
+  s5sub.style.textAlign = 'left';
+}
+
+// позиции элементов рабочего стола (в координатах экрана 1920×1080)
+const desktop = $('#desktop');
+const dock = $('#dock');
+dock.style.marginLeft = -dock.offsetWidth / 2 + 'px';
+function centerIn(el) {
+  const r = el.getBoundingClientRect(), d = desktop.getBoundingClientRect();
+  return [r.left - d.left + r.width / 2, r.top - d.top + r.height / 2];
+}
+const rig = $('#rig');
+rig.style.transform = 'none'; rig.style.left = '0px'; rig.style.top = '0px';
+const pFiles = centerIn($('#dFiles')), pTerm = centerIn($('#dTerm'));
+const pDocs = centerIn($('#fi1'));
+const winFiles = $('#winFiles'), winTerm = $('#winTerm');
+function originFor(win, p) { // точка, из которой «вырастает» окно (иконка в доке)
+  return `${(p[0] - win.offsetLeft).toFixed(1)}px ${(p[1] - win.offsetTop).toFixed(1)}px`;
+}
+winFiles.style.transformOrigin = originFor(winFiles, pFiles);
+winTerm.style.transformOrigin = originFor(winTerm, pTerm);
+
+// зерно плёнки против бандинга на градиентах
+(function makeGrain() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d'); const im = g.createImageData(256, 256);
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < im.data.length; i += 4) {
+    const v = 128 + (rnd() + rnd() + rnd() - 1.5) * 120;
+    im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+  $('#grain').style.backgroundImage = `url(${c.toDataURL()})`;
+})();
+
+// =====================================================================
+//  РЕНДЕР КАДРА
+// =====================================================================
+const S = TL.scenes;
+
+// зерно неподвижно: оно только убирает полосы на градиентах и не съедает битрейт видео
+function renderGrain() {}
+
+// ---- Сцена 1: логотип и «Linux. Без лишнего.» ----
+function renderS1(t) {
+  const el = $('#s1text');
+  if (t > S.s1_intro[1] + 0.3) { show(el, 0); return; }
+  const push = 1 + 0.055 * seg(t, 0, 5.2, E.inOutSine);            // медленный наезд камеры
+  const out = seg(t, TL.s1.out, TL.s1.out + 0.75, E.inCubic);
+  const [x, y] = L.s1.text;
+  const cy = P ? 960 : 540;                                            // наезд к центру кадра
+  place(el, x, cy + (y - cy) * push, { s: push, dy: -26 * out });
+  el.style.filter = blur(out * 8);
+  show(el, 1 - out);
+  const parts = el.querySelectorAll('[data-split]');
+  reveal(parts[0], t, TL.s1.text[0], { stagger: 0.09 });
+  reveal(parts[1], t, TL.s1.text[1], { stagger: 0.09 });
+}
+
+// ---- Логотип во всех сценах ----
+function renderLogo(t) {
+  if (t < S.s2_idea[0] + 0.5) {
+    const push = 1 + 0.055 * seg(t, 0, 5.2, E.inOutSine);
+    const pin = seg(t, TL.s1.logo, TL.s1.logo + 1.6, E.outCubic);
+    const sc = lerp(0.9, 1, seg(t, TL.s1.logo, TL.s1.logo + 1.9, E.outQuart));
+    const out = seg(t, TL.s1.out - 0.05, TL.s1.out + 0.85, E.inOutCubic);
+    const [x, y] = L.s1.logo; const cy = P ? 960 : 540;
+    setLogo(x, cy + (y - cy) * push, L.s1.logoH, pin * (1 - out), { s: sc * push * (1 + 0.1 * out), b: (1 - pin) * 14 + out * 10 });
+    return;
+  }
+  if (t < S.s5_project[0]) { show(logoBox, 0); return; }
+  // сцена 5 → 6: эмблема плавно переезжает в финальную позицию
+  const pin = seg(t, TL.s5.logo, TL.s5.logo + 1.5, E.outCubic);
+  const sc = lerp(0.88, 1, seg(t, TL.s5.logo, TL.s5.logo + 2.0, E.outQuart));
+  const mv = seg(t, TL.s5.toFinal, TL.s5.toFinal + 1.25, E.inOutCubic);
+  const x = lerp(L.s5.logo[0], L.s6.logo[0], mv), y = lerp(L.s5.logo[1], L.s6.logo[1], mv);
+  const h = lerp(L.s5.logoH, L.s6.logoH, mv);
+  const breathe = 1 + 0.012 * Math.sin((t - TL.s5.logo) * 1.4) * (1 - mv);
+  const fin = seg(t, TL.s6.fadeOut, S.s6_final[1], E.inOutSine);
+  const drift = 1 + 0.03 * seg(t, S.s6_final[0], S.s6_final[1], E.inOutSine);   // лёгкий наезд в финале
+  const anchorY = P ? 960 : 540;
+  const dzy = mv > 0 ? (drift - 1) * (y - anchorY) : 0;
+  setLogo(x, y + dzy, h, pin * (1 - fin), { s: sc * breathe * (mv > 0 ? drift : 1), b: (1 - pin) * 12 });
+}
+
+// ---- Экран: рабочий стол (сцены 2–3) ----
+function rigState(t) {
+  const F = L.rigFull, R = L.rigFramed;
+  const push = 1;   // рабочий стол во 2-й сцене не масштабируем, чтобы панель и док не обрезались
+  const pb = seg(t, TL.s3.pullBack, TL.s3.pullBack + 1.45, E.inOutQuart);              // отъезд камеры
+  const s3push = 1 + 0.025 * seg(t, TL.s3.pullBack + 1.2, S.s3_interface[1], E.inOutSine);
+  let s = lerp(F.s * push, R.s * s3push, pb);
+  let x = lerp(F.x, R.x, pb), y = lerp(F.y, R.y, pb);
+  if (L.rigPush) { // 9:16 — подъезд к терминалу, чтобы интерфейс читался на телефоне
+    const q = seg(t, TL.s3.clicks[1] + 0.05, TL.s3.clicks[1] + 1.35, E.inOutCubic);
+    const Q = L.rigPush, qs2 = Q.s * s3push;
+    const qx = Q.to[0] - (Q.focus[0] - 960) * qs2, qy = Q.to[1] - (Q.focus[1] - 540) * qs2;
+    s = lerp(s, qs2, q); x = lerp(x, qx, q); y = lerp(y, qy, q);
+  }
+  const out = seg(t, TL.s3.out, TL.s3.out + 0.95, E.inOutCubic);
+  y += 90 * out; s *= 1 - 0.04 * out;
+  return { x, y, s, o: 1 - out, pb };
+}
+function renderDesktop(t) {
+  if (t < TL.s2.desktopIn - 0.2 || t > S.s3_interface[1] + 0.3) { show(rig, 0); return; }
+  const st = rigState(t);
+  place(rig, st.x, st.y, { s: st.s });
+  show(rig, st.o);
+  $('#bezel').style.background = st.pb > 0 ? '#18201B' : 'transparent';
+
+  // появление рабочего стола: небо, волны, панель, док
+  const sky = seg(t, TL.s2.desktopIn - 0.15, TL.s2.desktopIn + 1.0, E.inOutSine);
+  desktop.style.background = 'transparent';
+  $('#wall').style.opacity = sky.toFixed(4);
+  ['#wv0', '#wvL', '#wv1', '#wv2'].forEach((id, i) => {
+    const p = seg(t, TL.s2.desktopIn + i * 0.14, TL.s2.desktopIn + 1.7 + i * 0.14, E.outCubic);
+    const sway = Math.sin(t * 0.35 + i * 1.7) * (14 + i * 6);
+    $(id).setAttribute('transform', `translate(${sway.toFixed(2)} ${((1 - p) * (300 + i * 60)).toFixed(2)})`);
+  });
+  const tb = seg(t, TL.s2.desktopIn + 0.45, TL.s2.desktopIn + 1.35, E.outCubic);
+  const topbar = $('#topbar');
+  topbar.style.transform = `translateY(${(-40 * (1 - tb)).toFixed(2)}px)`; show(topbar, tb);
+  const dk = seg(t, TL.s2.desktopIn + 0.6, TL.s2.desktopIn + 1.55, E.outCubic);
+  dock.style.transform = `translateY(${(130 * (1 - dk)).toFixed(2)}px)`; show(dock, dk);
+
+  // клики по доку и открытие окон
+  const [c1, c2] = TL.s3.clicks;
+  const press = (tc) => 1 - 0.1 * Math.sin(Math.PI * clamp((t - tc) / 0.22));
+  $('#dFiles').style.transform = `scale(${press(c1).toFixed(4)})`;
+  $('#dTerm').style.transform = `scale(${press(c2).toFixed(4)})`;
+  show($('#dFiles .run'), seg(t, c1 + 0.25, c1 + 0.5));
+  show($('#dTerm .run'), seg(t, c2 + 0.25, c2 + 0.5));
+
+  const openWin = (win, tc) => {
+    const p = seg(t, tc + 0.06, tc + 0.62, E.outQuint);
+    win.style.transform = `scale(${lerp(0.82, 1, p).toFixed(4)})`;
+    win.style.filter = blur((1 - p) * 4);
+    show(win, clamp(p * 1.4));
+  };
+  openWin(winFiles, c1);
+  openWin(winTerm, c2);
+  winFiles.style.zIndex = 1; winTerm.style.zIndex = 2;
+  // неактивное окно чуть приглушает заголовок — как в настоящей системе
+  winFiles.querySelector('.hb').style.background = t > c2 + 0.1 ? '#F5F2EB' : '#FBF9F4';
+
+  // наведение на папку «Документы»
+  const hv = seg(t, TL.s3.hover, TL.s3.hover + 0.25, E.outCubic);
+  $('#fi1').style.background = `rgba(220,232,210,${(0.9 * hv).toFixed(3)})`;
+
+  renderTerminal(t);
+  renderCursor(t);
+}
+
+// ---- Терминал: настоящие команды, набор посимвольно ----
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const PROMPT = '<span class="pu">user@eclipse</span><span class="pc">:</span><span class="pp">~</span><span class="pc">$ </span>';
+const typeTime = (e, i) => e.start + (i + 0.3 * hash(i)) / e.cps;
+function renderTerminal(t) {
+  const blinkOn = Math.floor(t * 1.9) % 2 === 0;
+  let html = '', active = true;
+  for (const e of TL.s3.typing) {
+    const n = e.cmd.length;
+    const enter = typeTime(e, n) + 0.15;
+    let typed = 0;
+    for (let i = 0; i < n; i++) if (typeTime(e, i) <= t) typed = i + 1;
+    const typing = t >= e.start && t < enter;
+    if (t < enter) {
+      html += PROMPT + esc(e.cmd.slice(0, typed)) + (typing || blinkOn ? '<span class="cur"></span>' : '');
+      active = false;
+      break;
+    }
+    html += PROMPT + esc(e.cmd) + '\n';
+    if (t >= enter + 0.06) html += `<span class="out">${esc(e.out)}</span>\n`;
+  }
+  if (active) html += PROMPT + (blinkOn ? '<span class="cur"></span>' : '');
+  const tb = $('#tbody');
+  if (tb._last !== html) { tb.innerHTML = html; tb._last = html; }
+}
+
+// ---- Курсор мыши ----
+function renderCursor(t) {
+  const cur = $('#cursor');
+  const [c1, c2] = TL.s3.clicks;
+  const way = [ // [время, x, y]
+    [c1 - 0.75, 1210, 690], [c1 - 0.06, pFiles[0] + 2, pFiles[1] + 2], [c1 + 0.45, pFiles[0] + 2, pFiles[1] + 2],
+    [c2 - 0.06, pTerm[0] + 2, pTerm[1] + 2], [c2 + 0.35, pTerm[0] + 2, pTerm[1] + 2],
+    [c2 + 0.95, 1595, 300], [TL.s3.hover - 0.55, 1595, 300], [TL.s3.hover, pDocs[0] + 18, pDocs[1] + 10],
+  ];
+  let x = way[0][1], y = way[0][2];
+  for (let i = 0; i < way.length - 1; i++) {
+    const [ta, xa, ya] = way[i], [tb2, xb, yb] = way[i + 1];
+    if (t >= ta) {
+      const k = E.inOutCubic(clamp((t - ta) / (tb2 - ta)));
+      // лёгкая дуга, как у живого движения руки
+      const nx = -(yb - ya), ny = xb - xa, len = Math.hypot(nx, ny) || 1;
+      const bow = Math.sin(Math.PI * k) * Math.min(60, len * 0.08);
+      x = lerp(xa, xb, k) + (nx / len) * bow; y = lerp(ya, yb, k) + (ny / len) * bow;
+    }
+  }
+  const o = seg(t, c1 - 0.85, c1 - 0.6) * (1 - seg(t, TL.s3.out, TL.s3.out + 0.4));
+  const pr = Math.max(1 - 0.14 * Math.sin(Math.PI * clamp((t - c1) / 0.16)), 1 - 0.14 * Math.sin(Math.PI * clamp((t - c2) / 0.16)));
+  cur.style.transform = `translate(${(x - 6).toFixed(2)}px, ${(y - 4).toFixed(2)}px) scale(${pr.toFixed(4)})`;
+  cur.style.transformOrigin = '6px 4px';
+  show(cur, o);
+}
+
+// ---- Сцена 2: «Свобода.» «Открытость.» «Возможности.» ----
+function renderWords(t) {
+  TL.s2.words.forEach((ts, i) => {
+    const el = $('#w' + i);
+    if (t < ts - 0.1 || t > ts + TL.s2.wordHold + 0.8) { show(el, 0); return; }
+    const out = seg(t, ts + TL.s2.wordHold, ts + TL.s2.wordHold + 0.55, E.inCubic);
+    const st = rigState(t);
+    place(el, L.words[0], L.words[1], { dy: -36 * out, s: 1 + 0.02 * seg(t, ts, ts + 2, E.outCubic) });
+    el.style.filter = blur(out * 10);
+    show(el, 1 - out);
+    reveal(el, t, ts, { stagger: 0.035, dur: 0.9, bl: 9 });
+  });
+}
+
+// ---- Сцена 3: заголовок ----
+function renderHeadline(t) {
+  const el = $('#headline');
+  if (t < TL.s3.headline[0] - 0.1 || t > S.s3_interface[1] + 0.3) { show(el, 0); return; }
+  const out = seg(t, TL.s3.out - 0.05, TL.s3.out + 0.6, E.inCubic);
+  place(el, L.headline[0], L.headline[1], { dy: -24 * out });
+  el.style.filter = blur(out * 8);
+  show(el, 1 - out);
+  const parts = el.querySelectorAll('[data-split]');
+  reveal(parts[0], t, TL.s3.headline[0], { stagger: 0.08 });
+  reveal(parts[1], t, TL.s3.headline[1], { stagger: 0.07 });
+}
+
+// ---- Сцена 4: три смысловых блока ----
+function renderValues(t) {
+  const [a, b] = S.s4_values;
+  const active = t > a - 0.2 && t < b + 0.3;
+  vals.forEach((v, i) => {
+    if (!active) { show(v, 0); return; }
+    const ts = TL.s4.blocks[i];
+    // фокус: предыдущий блок приглушается, когда появляется следующий
+    let focus = 1;
+    if (i < 2) focus = lerp(1, 0.38, seg(t, TL.s4.blocks[i + 1] - 0.1, TL.s4.blocks[i + 1] + 0.5));
+    focus = lerp(focus, 1, seg(t, TL.s4.allFocus, TL.s4.allFocus + 0.7));
+    const out = seg(t, TL.s4.out + i * 0.1, TL.s4.out + 0.75 + i * 0.1, E.inCubic);
+    const enter = seg(t, ts, ts + 1.2, E.outQuart);
+    v.style.transform = `translateY(${((1 - enter) * 26 - out * 28).toFixed(2)}px)`;
+    v.style.filter = blur(out * 8);
+    show(v, (t >= ts - 0.05 ? 1 : 0) * focus * (1 - out));
+
+    const disc = v.querySelector('.disc');
+    const dp = seg(t, ts, ts + 0.8, E.outBack);
+    disc.style.transform = `scale(${lerp(0.4, 1, dp).toFixed(4)})`;
+    disc.style.opacity = clamp((t - ts) / 0.35).toFixed(3);
+    v.querySelectorAll('.d').forEach((d, k) => {
+      const p = seg(t, ts + 0.12 + k * 0.13, ts + 1.05 + k * 0.13, E.inOutCubic);
+      d.style.strokeDasharray = '1 1';
+      d.style.strokeDashoffset = (1 - p).toFixed(4);
+      d.style.opacity = p > 0.001 ? 1 : 0;
+    });
+    reveal(v.querySelector('.vtitle'), t, ts + 0.28, { stagger: 0.045, dur: 0.85 });
+    reveal(v.querySelector('.vdesc'), t, ts + 0.55, { stagger: 0.06, dur: 0.85, rise: 100, bl: 5 });
+
+    if (i === 0) { // FRIENDLY: глаза появляются и моргают
+      const ep = seg(t, ts + 0.75, ts + 1.15, E.outBack);
+      const blink = 1 - 0.88 * Math.sin(Math.PI * clamp((t - ts - 2.1) / 0.2));
+      v.querySelector('.eyes').setAttribute('transform', `translate(60 47) scale(${ep.toFixed(4)} ${(ep * blink).toFixed(4)}) translate(-60 -47)`);
+    }
+    if (i === 1) { // LIGHT: перо мягко парит
+      const k = Math.max(0, t - ts - 0.6);
+      const fy = -5 * Math.sin(k * 1.7) * clamp(k / 0.8), fr = 4 * Math.sin(k * 1.25) * clamp(k / 0.8);
+      v.querySelector('.feather').setAttribute('transform', `translate(0 ${fy.toFixed(2)}) rotate(${fr.toFixed(2)} 60 60)`);
+    }
+    if (i === 2) { // OPEN: дужка замка открывается
+      const op = seg(t, ts + 1.25, ts + 1.85, E.outBack);
+      const top = 44 - 9 * op, leg = Math.max(0, 12 + 9 * op - 21 * clamp(op));
+      v.querySelector('.shackle').setAttribute('d', `M46 56V${top.toFixed(2)}a14 14 0 0 1 28 0v${leg.toFixed(2)}`);
+      v.querySelector('.key').style.opacity = seg(t, ts + 0.6, ts + 1.0).toFixed(3);
+    }
+  });
+  seps.forEach((s, i) => {
+    if (!active) { show(s, 0); return; }
+    const ts = TL.s4.blocks[i + 1] - 0.15;
+    const p = seg(t, ts, ts + 0.9, E.inOutCubic);
+    const out = seg(t, TL.s4.out, TL.s4.out + 0.7, E.inCubic);
+    s.style.transform = L.sepH ? `scaleY(${p.toFixed(4)})` : `scaleX(${p.toFixed(4)})`;
+    show(s, (p > 0 ? 1 : 0) * (1 - out));
+  });
+}
+
+// ---- Сцены 5–6 ----
+function renderProject(t) {
+  const on = t > S.s5_project[0] - 0.1;
+  const fin = seg(t, TL.s6.fadeOut, S.s6_final[1], E.inOutSine);
+  const mv = seg(t, TL.s5.toFinal, TL.s5.toFinal + 1.25, E.inOutCubic);
+  const drift = 1 + 0.03 * seg(t, S.s6_final[0], S.s6_final[1], E.inOutSine);
+
+  // мягкое свечение и расходящиеся кольца — проект растёт
+  const glow = $('#glow');
+  if (!on) { show(glow, 0); } else {
+    const g = seg(t, TL.s5.logo - 0.2, TL.s5.logo + 1.6, E.outCubic);
+    const gx = lerp(L.s5.logo[0], L.s6.logo[0], mv), gy = lerp(L.s5.logo[1], L.s6.logo[1], mv);
+    const gdz = mv > 0 ? (drift - 1) * (gy - (P ? 960 : 540)) : 0;
+    place(glow, gx, gy + gdz, { s: lerp(0.55, 1, g) * lerp(1, 0.78, mv) * (mv > 0 ? drift : 1) });
+    show(glow, g * (1 - fin) * 0.95);
+  }
+  const ringsEl = $('#rings');
+  const rc = ringsEl.querySelectorAll('circle');
+  const ringOn = on ? seg(t, TL.s5.logo + 0.2, TL.s5.logo + 0.9) * (1 - seg(t, TL.s5.toFinal + 0.2, TL.s5.toFinal + 1.1)) : 0;
+  rc.forEach((c, i) => {
+    if (!on || t <= TL.s5.logo) { c.style.opacity = 0; return; }
+    const ph = ((t - TL.s5.logo) / 3.4 + i / rc.length) % 1;
+    const ok = true;
+    const r = lerp(L.s5.logoH * 0.62, L.s5.logoH * 2.3, E.outCubic(ph));
+    c.setAttribute('cx', L.s5.logo[0]); c.setAttribute('cy', L.s5.logo[1]);
+    c.setAttribute('r', r.toFixed(2));
+    c.setAttribute('stroke-width', lerp(2.2, 1, ph).toFixed(2));
+    c.style.opacity = ok ? (Math.pow(1 - ph, 1.4) * clamp(ph * 6) * ringOn).toFixed(3) : 0;
+  });
+
+  // название
+  if (!on || !SHOW_WORDMARK) { show(nameEl, 0); }
+  else {
+    const nx = lerp(L.s5.name[0], L.s6.name[0], mv), ny = lerp(L.s5.name[1], L.s6.name[1], mv);
+    place(nameEl, nx, ny, { s: lerp(1, L.s6.nameS, mv) * (mv > 0 ? drift : 1), dy: (mv > 0 ? (drift - 1) * (ny - (P ? 960 : 540)) : 0) });
+    show(nameEl, 1 - fin);
+    reveal(nameEl, t, TL.s5.name, { stagger: 0.12, dur: 1.05 });
+  }
+  // «Создан с идеей. Развивается с целью.»
+  if (!on || t > TL.s5.toFinal + 0.8) { show(s5sub, 0); }
+  else {
+    const out = seg(t, TL.s5.toFinal - 0.1, TL.s5.toFinal + 0.5, E.inCubic);
+    place(s5sub, L.s5.sub[0], L.s5.sub[1], { dy: -18 * out });
+    s5sub.style.filter = blur(out * 8);
+    show(s5sub, 1 - out);
+    const parts = s5sub.querySelectorAll('[data-split]');
+    reveal(parts[0], t, TL.s5.text[0], { stagger: 0.09 });
+    reveal(parts[1], t, TL.s5.text[1], { stagger: 0.09 });
+  }
+
+  // финал: слоган, линия, призыв
+  const f6 = t > S.s6_final[0] - 0.2;
+  const anchor = P ? 960 : 540;
+  const dz = (y) => (drift - 1) * (y - anchor);
+  if (!f6) { [slogan, rule, cta].forEach((e) => show(e, 0)); return; }
+  // слоган: буквы проявляются, разрядка мягко сжимается
+  const sp = seg(t, TL.s6.slogan, TL.s6.slogan + 2.0, E.outCubic);
+  const ls = lerp(0.62, 0.34, sp);
+  slogan.style.letterSpacing = ls + 'em';
+  slogan.style.paddingLeft = ls + 'em';
+  if (!slogan._chars) {
+    const txt = slogan.textContent; slogan.textContent = '';
+    slogan._chars = [...txt].map((ch) => { const s = document.createElement('span'); s.textContent = ch; slogan.appendChild(s); return s; });
+  }
+  slogan._chars.forEach((s, i) => {
+    const p = seg(t, TL.s6.slogan + i * 0.035, TL.s6.slogan + 0.7 + i * 0.035, E.outCubic);
+    s.style.opacity = p.toFixed(3);
+  });
+  place(slogan, L.s6.slogan[0], L.s6.slogan[1], { s: drift, dy: dz(L.s6.slogan[1]) });
+  slogan.style.filter = blur((1 - sp) * 3);
+  show(slogan, (t >= TL.s6.slogan ? 1 : 0) * (1 - fin));
+
+  const rp = seg(t, TL.s6.cta - 0.6, TL.s6.cta + 0.3, E.inOutCubic);
+  place(rule, L.s6.rule[0], L.s6.rule[1], { sx: rp * drift, sy: drift, dy: dz(L.s6.rule[1]) });
+  show(rule, (rp > 0 ? 1 : 0) * (1 - fin));
+
+  place(cta, L.s6.cta[0], L.s6.cta[1], { s: drift, dy: dz(L.s6.cta[1]) });
+  show(cta, (t >= TL.s6.cta - 0.05 ? 1 : 0) * (1 - fin));
+  reveal(cta, t, TL.s6.cta, { stagger: 0.075, dur: 0.95 });
+}
+
+function renderAt(t) {
+  renderS1(t);
+  renderDesktop(t);
+  renderWords(t);
+  renderHeadline(t);
+  renderValues(t);
+  renderLogo(t);
+  renderProject(t);
+  renderGrain(t);
+}
+
+window.renderAt = renderAt;
+window.__duration = TL.duration;
+window.__size = { W, H };
+renderAt(parseFloat(qs.get('t') || '0'));
+window.__ready = true;
+
+// живой предпросмотр в браузере: ?play=1
+if (qs.get('play') === '1') {
+  const t0 = performance.now();
+  const loop = () => { renderAt(((performance.now() - t0) / 1000) % TL.duration); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

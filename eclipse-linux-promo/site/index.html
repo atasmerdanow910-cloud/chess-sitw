@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eclipse Linux — рекламный ролик</title>
+<meta name="claude:search" content="Просмотр рекламного ролика Eclipse Linux «Beyond the Familiar» в двух форматах, 16:9 и 9:16. Видеоплееры на кремовом фоне с тёмно-зелёной типографикой и раскадровкой шести сцен с таймингом. Похоже на страницу презентации видео или промо-кампании.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: спокойная премиальная подача продукта, как страница кампании в пресс-ките.
+   IDEA: экран просмотра в монтажной: ролик крупно, рядом вертикальная версия и раскадровка.
+   PICTURE: сам ролик 16:9 занимает первый экран, вертикальная версия стоит рядом.
+   COLOUR and TYPE: фирменные цвета: кремовый, тёмно-зелёный, светло-зелёный, серый; Inter.
+   LAYOUT: заголовок, плееры (на узком экране друг под другом), заметка о логотипе, раскадровка. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#F4EFE4,#121C16);--ink:light-dark(#1E3A2A,#EDE7DA);--muted:light-dark(#6E6F66,#A9AB9F);
+  --line:light-dark(#DDD5C3,#2A3A30);--soft:light-dark(#E8EFE0,#1B2A21);--accent:light-dark(#2F5640,#A9C59F);--card:light-dark(#FBF8F1,#18241D)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px);max-width:1320px;margin:0 auto}
+h1{font-size:clamp(32px,4.4vw,50px);line-height:1.05;letter-spacing:-.025em;margin:0 0 10px;font-weight:600;text-wrap:balance}
+h2{font-size:24px;line-height:1.2;margin:0 0 16px;font-weight:600;letter-spacing:-.01em}
+.lead{color:var(--muted);margin:0;max-width:64ch}
+.players{display:grid;grid-template-columns:minmax(0,3.2fr) minmax(0,1fr);gap:20px;align-items:start;margin-top:28px}
+figure{margin:0}
+video{display:block;width:100%;height:auto;border-radius:14px;background:#EDE6D6;box-shadow:0 20px 50px rgba(30,58,42,.16)}
+figcaption{display:flex;justify-content:space-between;gap:12px;margin-top:10px;font-size:14px;color:var(--muted)}
+figcaption b{color:var(--ink);font-weight:600}
+.note{margin-top:28px;padding:16px 18px;border-radius:12px;background:var(--soft);display:flex;gap:14px;align-items:flex-start;max-width:900px}
+.note svg{flex:none;margin-top:2px}
+.note p{margin:0}
+.scenes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+.scene{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 18px 16px}
+.scene .t{font-size:14px;color:var(--accent);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scene h3{margin:4px 0 8px;font-size:18px;font-weight:600}
+.scene p{margin:0;color:var(--muted);font-size:15px}
+.scene q{color:var(--ink);quotes:"«" "»"}
+.meta{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:18px;font-size:14px;color:var(--muted)}
+.meta span b{color:var(--ink);font-weight:600}
+@media(max-width:760px){.players{grid-template-columns:minmax(0,1fr)}.players figure:last-child{max-width:360px;margin:0 auto;width:100%}}
+</style>
+</head>
+<body>
+<main>
+  <section class="band">
+    <h1>Eclipse Linux — Beyond the Familiar</h1>
+    <p class="lead">Рекламный ролик в фирменном стиле: кремовый фон, тёмно-зелёный акцент, спокойная атмосферная музыка, которая к финалу набирает силу.</p>
+    <div class="meta"><span><b>43 с</b> · 30 кадров/с</span><span><b>16:9</b> 1920×1080</span><span><b>9:16</b> 1080×1920</span><span><b>Звук</b> стерео, −16 LUFS</span></div>
+
+    <div class="players">
+      <figure>
+        <video controls playsinline preload="metadata" poster="poster-16x9.jpg" src="eclipse-linux-promo-16x9.mp4"></video>
+        <figcaption><b>Основная версия, 16:9</b><span>YouTube, сайт, презентации</span></figcaption>
+      </figure>
+      <figure>
+        <video controls playsinline preload="metadata" poster="poster-9x16.jpg" src="eclipse-linux-promo-9x16.mp4"></video>
+        <figcaption><b>Вертикальная, 9:16</b><span>Shorts, Reels, Stories</span></figcaption>
+      </figure>
+    </div>
+
+    <div class="note" id="logo-note">
+      <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="9"/><path d="M11 6.5v5.5M11 15.2v.3"/></svg>
+      <p><b>Это предпросмотр.</b> Оригинального логотипа Eclipse Linux в проекте пока нет, и новый мы не придумывали. На его месте стоит явная заглушка «LOGO». Когда появится файл логотипа, ролик пересобирается одной командой, и знак встанет во все сцены без искажений.</p>
+    </div>
+  </section>
+
+  <section class="band">
+    <h2>Раскадровка</h2>
+    <div class="scenes" id="scenes"></div>
+  </section>
+</main>
+<script>
+{
+  const scenes = [
+    ['0:00–0:05', 'Начало', 'Кремовый фон, логотип, медленный наезд камеры.', '«Linux. Без лишнего.»'],
+    ['0:05–0:12', 'Идея', 'Фон превращается в рабочий стол: волны обоев, верхняя панель, док.', '«Свобода.» «Открытость.» «Возможности.»'],
+    ['0:12–0:20', 'Знакомство', 'Экран как монитор: курсор открывает «Файлы» и «Терминал», в терминале набираются настоящие команды.', '«Свобода Linux. Понятная отправная точка.»'],
+    ['0:20–0:30', 'Преимущества', 'Три блока по очереди, иконки рисуются линией: монитор с улыбкой, перо, открытый замок.', 'FRIENDLY, LIGHT, OPEN'],
+    ['0:30–0:35', 'Проект', 'Эмблема и название, от знака расходятся кольца: проект растёт.', '«Создан с идеей. Развивается с целью.»'],
+    ['0:35–0:43', 'Финал', 'Логотип в центре, название, слоган и призыв. Ролик мягко растворяется в кремовом.', 'BEYOND THE FAMILIAR. «Открой для себя Eclipse Linux.»'],
+  ];
+  const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  document.getElementById('scenes').innerHTML = scenes.map(([t, h, d, q], i) =>
+    `<article class="scene"><div class="t">Сцена ${i + 1} · ${esc(t)}</div><h3>${esc(h)}</h3><p>${esc(d)}</p><p style="margin-top:8px"><span style="color:var(--ink)">${esc(q)}</span></p></article>`).join('');
+}
+</script>
+</body>
+</html>

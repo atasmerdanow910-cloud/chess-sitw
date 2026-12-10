@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <!-- ЗАГЛУШКА. Это не логотип Eclipse Linux, а только место под него.
+       Положите настоящий логотип в assets/logo.svg (или assets/logo.png) и перерендерите ролик. -->
+  <circle cx="100" cy="100" r="94" fill="none" stroke="#5C8467" stroke-width="2.5" stroke-dasharray="7 8"/>
+  <text x="100" y="98" text-anchor="middle" font-family="Inter, sans-serif" font-size="24" font-weight="600" letter-spacing="4" fill="#5C8467">LOGO</text>
+  <text x="100" y="126" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#7A7B72">assets/logo.svg</text>
+</svg>
