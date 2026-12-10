@@ -3,7 +3,7 @@
 //
 //   node tools/render.mjs --w 3840 --h 2160 --out /path/frames            # all frames as PNG
 //   node tools/render.mjs --w 1920 --h 1080 --stills 2,4.1,12 --out shots  # selected stills
-//   options: --fps 30  --from 0  --to 56  --workers 3  --logo assets/logo.svg
+//   options: --page philosophy.html  --fps 30  --from 0  --to 56  --workers 3  --logo assets/logo.svg
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve, dirname, extname } from 'node:path';
@@ -42,7 +42,8 @@ if (args.logo) {
   } else console.warn(`logo not found: ${p} — using the built-in eclipse mark`);
 }
 
-const url = pathToFileURL(resolve(here, '../src/index.html')).href + `?render=1&w=${W}&h=${H}`;
+const pageFile = args.page || 'index.html'; // index.html = film 1, philosophy.html = film 2
+const url = pathToFileURL(resolve(here, '../src', pageFile)).href + `?render=1&w=${W}&h=${H}`;
 let done = 0;
 const started = Date.now();
 

@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eclipse Linux — Beyond the familiar · философия (превью)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #cfe3d7; font: 14px "Inter", system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  #stage { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; }
+  canvas { max-width: 100%; max-height: 100%; background: #0a1510; }
+  .bar { display: flex; gap: 12px; align-items: center; padding: 10px 16px; background: #0b0f0d; border-top: 1px solid #1c2420; }
+  button { background: #141a17; color: #cfe3d7; border: 1px solid #2a3a30; border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; }
+  button:hover { border-color: #3be68a; }
+  input[type=range] { flex: 1; accent-color: #3be68a; }
+  #tc { font-family: "JetBrains Mono", monospace; min-width: 110px; text-align: right; }
+  body.render .bar { display: none; }
+  body.render { display: block; }
+  body.render canvas { max-width: none; max-height: none; }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c" width="1920" height="1080"></canvas></div>
+<div class="bar">
+  <button id="play">▶ Play</button>
+  <input id="seek" type="range" min="0" max="60" step="0.0333" value="0">
+  <span id="tc">00.00 / 60.00</span>
+  <button id="orient">9:16</button>
+</div>
+<audio id="audio" preload="auto" src="../out/philosophy/eclipse-linux-philosophy-soundtrack.m4a"></audio>
+<script src="philosophy.js"></script>
+<script>
+(async function () {
+  const P = window.EclipsePhilosophy;
+  const q = new URLSearchParams(location.search);
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  await Promise.all(P.fonts.map((f) => document.fonts.load(f, 'AБВабв123')));
+  await document.fonts.ready;
+
+  // Render mode: driven frame-by-frame by tools/render.mjs
+  if (q.get('render')) {
+    document.body.classList.add('render');
+    canvas.width = +q.get('w') || 3840; canvas.height = +q.get('h') || 2160;
+    window.promoSetLogo = (dataUrl) => new Promise((res, rej) => {
+      const img = new Image(); img.onload = () => { P.setLogo(img); res(true); }; img.onerror = rej; img.src = dataUrl;
+    });
+    window.promoFrame = (t, type) => { P.render(ctx, t, {}); return canvas.toDataURL(type || 'image/png'); };
+    window.promoReady = true;
+    return;
+  }
+
+  // Preview mode
+  const audio = document.getElementById('audio');
+  const seek = document.getElementById('seek'), tc = document.getElementById('tc');
+  const playBtn = document.getElementById('play'), orient = document.getElementById('orient');
+  let playing = false, t = +(q.get('t') || 0), t0 = 0, wall0 = 0;
+  const logo = q.get('logo');
+  if (logo) { const img = new Image(); img.onload = () => P.setLogo(img); img.src = logo; }
+  function size(portrait) {
+    canvas.width = portrait ? 1080 : 1920; canvas.height = portrait ? 1920 : 1080;
+    orient.textContent = portrait ? '16:9' : '9:16';
+  }
+  size(q.get('portrait') === '1');
+  orient.onclick = () => { size(canvas.width > canvas.height); draw(); };
+  function draw() {
+    P.render(ctx, t, {});
+    seek.value = t; tc.textContent = `${t.toFixed(2).padStart(5, '0')} / ${P.DURATION.toFixed(2)}`;
+  }
+  function loop() {
+    if (!playing) return;
+    t = audio.readyState >= 2 && !audio.paused ? audio.currentTime : t0 + (performance.now() - wall0) / 1000;
+    if (t >= P.DURATION) { t = P.DURATION; playing = false; playBtn.textContent = '▶ Play'; audio.pause(); }
+    draw();
+    requestAnimationFrame(loop);
+  }
+  playBtn.onclick = () => {
+    playing = !playing;
+    playBtn.textContent = playing ? '❚❚ Pause' : '▶ Play';
+    if (playing) {
+      if (t >= P.DURATION) t = 0;
+      t0 = t; wall0 = performance.now();
+      audio.currentTime = t; audio.play().catch(() => {});
+      requestAnimationFrame(loop);
+    } else audio.pause();
+  };
+  seek.oninput = () => { t = +seek.value; t0 = t; wall0 = performance.now(); if (!audio.paused) audio.currentTime = t; draw(); };
+  draw();
+})();
+</script>
+</body>
+</html>
