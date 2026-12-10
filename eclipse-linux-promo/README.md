@@ -66,10 +66,10 @@
 
 | Файл | Что это |
 |---|---|
-| `out/philosophy/eclipse-linux-philosophy-4k-16x9-hevc.mp4` | 4K 3840×2160, HEVC (H.265) + AAC: компактная 4K-версия |
-| `out/philosophy/eclipse-linux-philosophy-4k-16x9.mp4` | 4K-мастер H.264 для YouTube и монтажа. **Не хранится в git** (больше 100 МБ), пересобирается `tools/encode.sh` |
-| `out/philosophy/eclipse-linux-philosophy-1080p-16x9.mp4` | 1920×1080 для сайта и соцсетей |
-| `out/philosophy/eclipse-linux-philosophy-1080x1920-9x16.mp4` | Вертикальная версия (Reels, Shorts, TikTok, VK Клипы) |
+| `out/philosophy/eclipse-linux-philosophy-4k-16x9-hevc.mp4` | 4K 3840×2160, 30 fps, HEVC (H.265) ~8.5 Мбит/с, ≈64 МБ + AAC: компактная 4K-версия |
+| `out/philosophy/eclipse-linux-philosophy-4k-16x9.mp4` | 4K-мастер H.264 ~27 Мбит/с (≈190 МБ) для YouTube и монтажа. **Не хранится в git** (больше 100 МБ), пересобирается `tools/encode.sh` |
+| `out/philosophy/eclipse-linux-philosophy-1080p-16x9.mp4` | 1920×1080 для сайта и соцсетей (≈30 МБ) |
+| `out/philosophy/eclipse-linux-philosophy-1080x1920-9x16.mp4` | Вертикальная версия (Reels, Shorts, TikTok, VK Клипы) со своей раскладкой (≈25 МБ) |
 | `out/philosophy/eclipse-linux-philosophy-soundtrack.wav` / `.m4a` | Музыка отдельно: 24-bit, −16 LUFS, true peak −1.5 dBTP |
 | `out/philosophy/poster-16x9.png`, `poster-9x16.png` | Постеры с финальной карточкой |
 | `src/philosophy.js` | Рендерер ролика 2 |
