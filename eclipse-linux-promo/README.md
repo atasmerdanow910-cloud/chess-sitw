@@ -8,7 +8,8 @@
 
 | Файл | Что это |
 |---|---|
-| `out/eclipse-linux-promo-4k-16x9.mp4` | Мастер 3840×2160, 30 fps, H.264 High + AAC 320k |
+| `out/eclipse-linux-promo-4k-16x9-hevc.mp4` | 4K 3840×2160, 30 fps, HEVC (H.265) ~12 Мбит/с + AAC: компактная 4K-версия для хранения и просмотра |
+| `out/eclipse-linux-promo-4k-16x9.mp4` | 4K-мастер H.264 ~44 Мбит/с (≈310 МБ) для загрузки на YouTube и в монтаж. **Не хранится в git** (лимит GitHub 100 МБ): пересобирается `tools/encode.sh` |
 | `out/eclipse-linux-promo-1080p-16x9.mp4` | 1920×1080 для сайта, YouTube, соцсетей |
 | `out/eclipse-linux-promo-1080x1920-9x16.mp4` | Вертикальная версия (Reels, Shorts, TikTok, VK Клипы) с отдельной раскладкой, а не обрезкой |
 | `out/eclipse-linux-soundtrack.wav` / `.m4a` | Саундтрек отдельно: 24-bit, нормализован до −14 LUFS, true peak −1.5 dBTP |

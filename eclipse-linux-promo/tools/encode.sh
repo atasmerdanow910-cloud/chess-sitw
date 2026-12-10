@@ -31,6 +31,12 @@ ffmpeg -hide_banner -loglevel error -stats -y -framerate 30 -i "$F16/f_%05d.png"
   -vf "scale=3840:2160:$VF709,format=yuv420p" "${X264[@]}" -crf 19 -maxrate 45M -bufsize 90M -level 5.1 \
   "${AUD[@]}" -shortest -movflags +faststart "$OUT/eclipse-linux-promo-4k-16x9.mp4"
 
+# compact 4K (HEVC, ~12 Mbit/s) — small enough to keep in git
+ffmpeg -hide_banner -loglevel error -stats -y -framerate 30 -i "$F16/f_%05d.png" -i "$NORM" \
+  -vf "scale=3840:2160:$VF709,format=yuv420p" -c:v libx265 -preset medium -crf 23 \
+  -x265-params "vbv-maxrate=12500:vbv-bufsize=25000:aq-mode=3:log-level=error" -tag:v hvc1 "${TAGS[@]}" \
+  -c:a aac -b:a 256k -ar 48000 -shortest -movflags +faststart "$OUT/eclipse-linux-promo-4k-16x9-hevc.mp4"
+
 ffmpeg -hide_banner -loglevel error -stats -y -framerate 30 -i "$F16/f_%05d.png" -i "$NORM" \
   -vf "scale=1920:1080:flags=lanczos:$VF709,format=yuv420p" "${X264[@]}" -crf 18 -maxrate 16M -bufsize 32M -level 4.2 \
   "${AUD[@]}" -shortest -movflags +faststart "$OUT/eclipse-linux-promo-1080p-16x9.mp4"

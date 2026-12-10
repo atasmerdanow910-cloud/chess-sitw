@@ -1,3 +1,4 @@
 node_modules/
-.soundtrack-raw.wav
+out/.soundtrack-raw.wav
+out/eclipse-linux-promo-4k-16x9.mp4
 frames*/
