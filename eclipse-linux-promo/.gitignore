@@ -1,4 +1,5 @@
 node_modules/
-out/.soundtrack-raw.wav
+.soundtrack-raw.wav
 out/eclipse-linux-promo-4k-16x9.mp4
+out/philosophy/eclipse-linux-philosophy-4k-16x9.mp4
 frames*/
