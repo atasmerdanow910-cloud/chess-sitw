@@ -309,6 +309,10 @@ class FakeServer {
   /// The owner's decisions on complaints: {id, action, note}.
   final List<Map<String, dynamic>> resolutions = [];
   final List<Map<String, dynamic>> banners = [];
+
+  /// The IP log per user id (day 10), as `GET /admin/users/:id/ips` returns it; `ipViews` counts the openings.
+  final Map<String, List<Map<String, dynamic>>> ipEvents = {};
+  int ipViews = 0;
   final List<Map<String, dynamic>> ownerCategories = [
     for (final (i, c) in categories.indexed) {...c, 'sort': (i + 1) * 10, 'isActive': true, 'productCount': 0},
   ];
@@ -1444,6 +1448,11 @@ class FakeServer {
             },
       ];
       return _json(200, {'items': items, 'total': items.length});
+    }
+    final userIps = RegExp(r'^/admin/users/([^/]+)/ips$').firstMatch(path);
+    if (userIps != null && method == 'GET') {
+      ipViews++;
+      return _json(200, {'items': ipEvents[userIps[1]] ?? const <Map<String, dynamic>>[]});
     }
     final userAction = RegExp(r'^/admin/users/([^/]+)/(block|unblock|reset-password)$').firstMatch(path);
     if (userAction != null && method == 'POST') {

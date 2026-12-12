@@ -7,6 +7,7 @@ import '../../app_scope.dart';
 import '../../core/format/money.dart';
 import '../../core/theme/tokens.dart';
 import '../../data/owner_remote.dart';
+import '../../l10n/app_localizations.dart';
 import '../../ui/api_errors.dart';
 import '../../ui/common.dart';
 import 'owner_common.dart';
@@ -374,6 +375,10 @@ class _OwnerUsersScreenState extends State<OwnerUsersScreen> {
     if (mounted && await ownerAct(context, () => context.ownerApi.blockUser(u.id, !u.isBlocked))) await _load();
   }
 
+  void _ips(AdminUser u) {
+    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => OwnerUserIpsScreen(user: u)));
+  }
+
   Future<void> _reset(AdminUser u) async {
     final l = context.l10n;
     String? password;
@@ -485,10 +490,15 @@ class _OwnerUsersScreenState extends State<OwnerUsersScreen> {
                                 ),
                                 if (u.role != 'owner')
                                   PopupMenuButton<int>(
-                                    onSelected: (v) => v == 0 ? _block(u) : _reset(u),
+                                    onSelected: (v) => v == 0
+                                        ? _block(u)
+                                        : v == 1
+                                        ? _reset(u)
+                                        : _ips(u),
                                     itemBuilder: (_) => [
                                       PopupMenuItem(value: 0, child: Text(u.isBlocked ? l.unblockAction : l.blockAction)),
                                       if (u.phone != null) PopupMenuItem(value: 1, child: Text(l.resetPassword)),
+                                      PopupMenuItem(value: 2, child: Text(l.ipLogTitle)),
                                     ],
                                   ),
                               ],
@@ -503,6 +513,87 @@ class _OwnerUsersScreenState extends State<OwnerUsersScreen> {
                   ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The addresses a person used (day 10): for a police request about fraud. Opened from the users list.
+/// Every opening is written to the server's audit log — this is not a casual peek.
+class OwnerUserIpsScreen extends StatelessWidget {
+  const OwnerUserIpsScreen({super.key, required this.user});
+
+  final AdminUser user;
+
+  String _kind(AppLocalizations l, String kind) => switch (kind) {
+    'register' => l.ipKindRegister,
+    'login' => l.ipKindLogin,
+    'google' => l.ipKindGoogle,
+    'refresh' => l.ipKindRefresh,
+    'order' => l.ipKindOrder,
+    _ => kind,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final p = context.palette;
+    return PageScaffold(
+      title: l.ipLogTitle,
+      body: OwnerLoader<List<IpEvent>>(
+        load: () => context.ownerApi.userIps(user.id),
+        builder: (context, events, reload) {
+          if (events.isEmpty) return EmptyState(icon: Icons.location_searching_rounded, title: l.ipLogEmpty);
+          String all() => [
+            '${user.name}${user.phone == null ? '' : ' · ${formatPhone(user.phone!)}'}',
+            for (final e in events)
+              '${formatDate(e.at)} ${formatTime(e.at)}  ${_kind(l, e.kind)}  ${e.address}${e.note.isEmpty ? '' : '  ${e.note}'}',
+          ].join('\n');
+          return RefreshIndicator(
+            onRefresh: reload,
+            child: ListView(
+              padding: ownerListPadding(context),
+              children: [
+                InfoNote(l.ipLogHint),
+                const SizedBox(height: AppSpace.sm),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: all()));
+                    if (context.mounted) context.showMessage(l.copied);
+                  },
+                  icon: const Icon(Icons.copy_all_rounded),
+                  label: Text(l.ipLogCopyAll),
+                ),
+                const SizedBox(height: AppSpace.md),
+                for (final e in events)
+                  SurfaceCard(
+                    padding: const EdgeInsets.all(AppSpace.md),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(child: Text(_kind(l, e.kind), style: context.text.titleSmall)),
+                            Text(
+                              '${formatDate(e.at)} ${formatTime(e.at)}',
+                              style: context.text.bodySmall?.copyWith(color: p.textSecondary),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        SelectableText(
+                          e.address,
+                          style: context.text.bodyMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+                        ),
+                        if (e.device.isNotEmpty) Text(e.device, style: context.text.bodySmall?.copyWith(color: p.textTertiary)),
+                        if (e.note.isNotEmpty) Text(e.note, style: context.text.bodySmall?.copyWith(color: p.textSecondary)),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

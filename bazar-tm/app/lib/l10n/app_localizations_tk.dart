@@ -1817,4 +1817,36 @@ class AppLocalizationsTk extends AppLocalizations {
 
   @override
   String get shopLinkMissing => 'Dükanyň salgysy tapylmady';
+
+  @override
+  String get ipLogTitle => 'IP salgylary we girişler';
+
+  @override
+  String get ipLogEmpty => 'Heniz ýazgy ýok';
+
+  @override
+  String get ipLogHint =>
+      'Her girişiň we sargydyň salgysy, porty we wagty. 12 aý saklanýar. Diňe polisiýanyň resmi haýyşy boýunça beriň; her görmek žurnala ýazylýar.';
+
+  @override
+  String get ipLogCopyAll => 'Hemmesini göçür';
+
+  @override
+  String get ipKindRegister => 'Hasaba alyş';
+
+  @override
+  String get ipKindLogin => 'Açar söz bilen giriş';
+
+  @override
+  String get ipKindGoogle => 'Google bilen giriş';
+
+  @override
+  String get ipKindRefresh => 'Sessiýada täze IP';
+
+  @override
+  String get ipKindOrder => 'Sargyt';
+
+  @override
+  String get dealNotice =>
+      'Söwda siziň bilen söwdagäriň arasynda: meýdança harytlary özi satmaýar we söwda üçin jogap bermeýär. Harydy alanyňyzda barlaň we tanamaýan adamlara öňünden tölemäň.';
 }

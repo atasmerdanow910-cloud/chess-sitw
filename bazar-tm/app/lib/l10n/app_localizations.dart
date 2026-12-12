@@ -3511,6 +3511,66 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Ссылка на магазин не найдена'**
   String get shopLinkMissing;
+
+  /// No description provided for @ipLogTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'IP-адреса и входы'**
+  String get ipLogTitle;
+
+  /// No description provided for @ipLogEmpty.
+  ///
+  /// In ru, this message translates to:
+  /// **'Записей пока нет'**
+  String get ipLogEmpty;
+
+  /// No description provided for @ipLogHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Адрес, порт и время каждого входа и заказа. Хранится 12 месяцев. Передавайте только по официальному запросу полиции; каждый просмотр записывается в журнал.'**
+  String get ipLogHint;
+
+  /// No description provided for @ipLogCopyAll.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скопировать всё'**
+  String get ipLogCopyAll;
+
+  /// No description provided for @ipKindRegister.
+  ///
+  /// In ru, this message translates to:
+  /// **'Регистрация'**
+  String get ipKindRegister;
+
+  /// No description provided for @ipKindLogin.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вход по паролю'**
+  String get ipKindLogin;
+
+  /// No description provided for @ipKindGoogle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вход через Google'**
+  String get ipKindGoogle;
+
+  /// No description provided for @ipKindRefresh.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новый IP в сессии'**
+  String get ipKindRefresh;
+
+  /// No description provided for @ipKindOrder.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заказ'**
+  String get ipKindOrder;
+
+  /// No description provided for @dealNotice.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сделка — между вами и торговцем: площадка сама не продаёт товары и не отвечает за сделку. Проверяйте товар при получении и не платите заранее незнакомым.'**
+  String get dealNotice;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

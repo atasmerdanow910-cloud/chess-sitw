@@ -1,5 +1,6 @@
 import 'package:bazar_tm/core/push/background_check.dart';
 import 'package:bazar_tm/features/owner/owner_shops.dart' show addMonths;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -159,6 +160,54 @@ void main() {
       ]);
       // Back in the list: nothing waits any more.
       expect(find.text('Новых жалоб нет'), findsOneWidget);
+    });
+
+    testWidgets('the IP log of a person: address with port and time, copied in one tap for the police', (tester) async {
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String?;
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      final server = await openOwnerPanel(
+        tester,
+        setUp: (s) => s.ipEvents['u2'] = [
+          {
+            'kind': 'order',
+            'ip': '203.0.113.7',
+            'port': 54321,
+            'device': 'Bazar TM 0.8.0',
+            'note': '№ 1042',
+            'at': '2026-12-01T09:15:00.000Z',
+          },
+          {'kind': 'login', 'ip': '203.0.113.7', 'port': null, 'device': '', 'note': '', 'at': '2026-12-01T09:00:00.000Z'},
+        ],
+      );
+      await tester.ensureVisible(panelTab('Ещё'));
+      await tester.pumpAndSettle();
+      await tester.tap(panelTab('Ещё'));
+      await tester.pumpAndSettle();
+      await tapText(tester, 'Пользователи');
+      // Only people other than the owner have the menu.
+      await tester.tap(find.byType(PopupMenuButton<int>));
+      await tester.pumpAndSettle();
+      await tapText(tester, 'IP-адреса и входы');
+
+      expect(server.ipViews, 1);
+      expect(find.textContaining('Передавайте только по официальному запросу полиции'), findsOneWidget);
+      expect(find.text('Заказ'), findsOneWidget);
+      expect(find.text('203.0.113.7:54321'), findsOneWidget);
+      expect(find.text('№ 1042'), findsOneWidget);
+      // No port recorded (an old app or a direct call): the address alone, nothing made up.
+      expect(find.text('Вход по паролю'), findsOneWidget);
+      expect(find.text('203.0.113.7'), findsOneWidget);
+
+      await tester.tap(button('Скопировать всё'));
+      await tester.pumpAndSettle();
+      expect(copied, startsWith('Merdan · '));
+      expect(copied, contains('Заказ  203.0.113.7:54321  № 1042'));
+      expect(copied, contains('Вход по паролю  203.0.113.7'));
+      expect(find.text('Скопировано'), findsOneWidget);
     });
 
     testWidgets('banners: the owner sees where each leads, a broken link, and switches one off', (tester) async {

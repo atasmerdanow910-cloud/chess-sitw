@@ -249,6 +249,14 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                       : Text(l.placeOrder),
                 ),
               ),
+              // The platform is a mall, not a seller (owner's decision, day 10): the deal is between the buyer and the shop.
+              // Under the button, like terms at a checkout, so it never pushes the button off a small screen.
+              const SizedBox(height: AppSpace.sm),
+              Text(
+                l.dealNotice,
+                textAlign: TextAlign.center,
+                style: context.text.bodySmall?.copyWith(color: p.textSecondary),
+              ),
             ],
           ),
         ),

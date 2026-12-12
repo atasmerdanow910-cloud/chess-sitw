@@ -585,5 +585,15 @@
   "shareShopText": "Bazar TM-de {shop}: {link}",
   "qrSemantics": "Dükanyň salgysynyň QR-kody",
   "verifiedHint": "Nyşan alyjylara dükanyň we harytlarynyň ýanynda görünýär",
-  "shopLinkMissing": "Dükanyň salgysy tapylmady"
+  "shopLinkMissing": "Dükanyň salgysy tapylmady",
+  "ipLogTitle": "IP salgylary we girişler",
+  "ipLogEmpty": "Heniz ýazgy ýok",
+  "ipLogHint": "Her girişiň we sargydyň salgysy, porty we wagty. 12 aý saklanýar. Diňe polisiýanyň resmi haýyşy boýunça beriň; her görmek žurnala ýazylýar.",
+  "ipLogCopyAll": "Hemmesini göçür",
+  "ipKindRegister": "Hasaba alyş",
+  "ipKindLogin": "Açar söz bilen giriş",
+  "ipKindGoogle": "Google bilen giriş",
+  "ipKindRefresh": "Sessiýada täze IP",
+  "ipKindOrder": "Sargyt",
+  "dealNotice": "Söwda siziň bilen söwdagäriň arasynda: meýdança harytlary özi satmaýar we söwda üçin jogap bermeýär. Harydy alanyňyzda barlaň we tanamaýan adamlara öňünden tölemäň."
 }

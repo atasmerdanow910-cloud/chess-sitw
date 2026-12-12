@@ -791,4 +791,34 @@ class OwnerApi {
 
   /// A temporary password to tell the person; the app then asks them for a new one.
   Future<String> resetPassword(String id) async => (await api.post('/admin/users/$id/reset-password'))['temporaryPassword'] as String;
+
+  /// Addresses this person used (for a police request). Only the owner may read it; the server audits the look.
+  Future<List<IpEvent>> userIps(String id) async => [
+    for (final e in (await api.get('/admin/users/$id/ips'))['items'] as List) IpEvent.fromJson(e as Map<String, dynamic>),
+  ];
+}
+
+/// One line of the IP log: how (register/login/order), from where (address and port), on which app, when.
+@immutable
+class IpEvent {
+  const IpEvent({required this.kind, required this.ip, this.port, required this.device, required this.note, required this.at});
+
+  factory IpEvent.fromJson(Map<String, dynamic> j) => IpEvent(
+    kind: j['kind'] as String,
+    ip: j['ip'] as String,
+    port: (j['port'] as num?)?.toInt(),
+    device: j['device'] as String? ?? '',
+    note: j['note'] as String? ?? '',
+    at: DateTime.parse(j['at'] as String).toLocal(),
+  );
+
+  final String kind;
+  final String ip;
+  final int? port;
+  final String device;
+  final String note;
+  final DateTime at;
+
+  /// "203.0.113.7:54321" — the address and port the police need together with the time.
+  String get address => port == null ? ip : '$ip:$port';
 }

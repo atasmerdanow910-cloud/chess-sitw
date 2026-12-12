@@ -241,6 +241,8 @@ void main() {
       await tester.tap(find.text('Оформить заказ'));
       await tester.pumpAndSettle();
       await fillCheckout(tester);
+      // The platform is a mall, not a seller: the buyer is told the deal is with the shop.
+      expect(find.textContaining('Сделка — между вами и торговцем'), findsOneWidget);
       await tester.tap(find.text('Подтвердить заказ'));
       await tester.pumpAndSettle();
 

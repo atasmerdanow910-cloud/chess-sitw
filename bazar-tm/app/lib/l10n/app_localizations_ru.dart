@@ -1880,4 +1880,36 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get shopLinkMissing => 'Ссылка на магазин не найдена';
+
+  @override
+  String get ipLogTitle => 'IP-адреса и входы';
+
+  @override
+  String get ipLogEmpty => 'Записей пока нет';
+
+  @override
+  String get ipLogHint =>
+      'Адрес, порт и время каждого входа и заказа. Хранится 12 месяцев. Передавайте только по официальному запросу полиции; каждый просмотр записывается в журнал.';
+
+  @override
+  String get ipLogCopyAll => 'Скопировать всё';
+
+  @override
+  String get ipKindRegister => 'Регистрация';
+
+  @override
+  String get ipKindLogin => 'Вход по паролю';
+
+  @override
+  String get ipKindGoogle => 'Вход через Google';
+
+  @override
+  String get ipKindRefresh => 'Новый IP в сессии';
+
+  @override
+  String get ipKindOrder => 'Заказ';
+
+  @override
+  String get dealNotice =>
+      'Сделка — между вами и торговцем: площадка сама не продаёт товары и не отвечает за сделку. Проверяйте товар при получении и не платите заранее незнакомым.';
 }
