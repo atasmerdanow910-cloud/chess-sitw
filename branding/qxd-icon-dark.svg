@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-118 -118 240.75 240.75" width="240.75" height="240.75" role="img" aria-label="Qxd Linux">
+<title>Qxd Linux</title>
+<defs>
+  <clipPath id="idclip"><circle r="100"/></clipPath>
+  <mask id="idcut" maskUnits="userSpaceOnUse" x="-200" y="-200" width="400" height="400">
+    <rect x="-200" y="-200" width="400" height="400" fill="#fff"/>
+    <path d="M32.53 32.53L94.75 94.75" stroke="#000" stroke-width="34" stroke-linecap="round"/>
+  </mask>
+</defs>
+<g fill="none">
+  <g mask="url(#idcut)">
+    <circle r="100" fill="#A9442A"/>
+    <circle cx="-13" cy="-13" r="100" fill="#C4532F" clip-path="url(#idclip)"/>
+  </g>
+  <path d="M32.53 32.53L94.75 94.75" stroke="#EDE6E0" stroke-width="20" stroke-linecap="round"/>
+</g>
+</svg>
