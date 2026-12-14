@@ -1,0 +1,17 @@
+[profile]
+name = "lxqt"
+title = "LXQt"
+summary = "Самое лёгкое окружение на Qt (Wayland через labwc)"
+summary_en = "The lightest Qt desktop (Wayland through labwc)"
+kind = "de"
+weight = "light"
+order = 4
+min_ram_mb = 768
+status = "stable"
+inherits = ["desktop"]
+packages = ["lxqt-session", "lxqt-panel", "lxqt-config", "lxqt-powermanagement", "lxqt-policykit", "lxqt-notificationd", "lxqt-runner", "lxqt-wayland-session", "labwc", "pcmanfm-qt", "qterminal", "featherpad", "lximage-qt", "swaylock", "xdg-desktop-portal-lxqt"]
+session = "startlxqtwayland"
+portals = ["lxqt", "gtk"]
+polkit_agent = "lxqt-policykit-agent"
+locker = "swaylock"
+keyring = "kwallet"

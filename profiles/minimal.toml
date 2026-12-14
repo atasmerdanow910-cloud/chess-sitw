@@ -1,0 +1,12 @@
+[profile]
+name = "minimal"
+title = "Console"
+summary = "Без графики: консоль и сеть. Для серверов и очень старого железа"
+summary_en = "No graphics: console and network. For servers and very old hardware"
+kind = "console"
+weight = "light"
+order = 99
+min_ram_mb = 256
+inherits = ["base"]
+packages = ["dhcpcd", "iwd", "openssh", "htop"]
+services = ["dhcpcd", "iwd"]

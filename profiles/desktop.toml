@@ -1,0 +1,19 @@
+# Общее для всех графических профилей: сеансовый стек без systemd.
+[profile]
+name = "desktop"
+kind = "part"
+inherits = ["base"]
+packages = [
+    "dbus", "elogind", "polkit", "turnstile", "qxd-session",
+    "pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa", "rtkit",
+    "xdg-desktop-portal", "xdg-desktop-portal-gtk", "xdg-user-dirs", "xdg-utils",
+    "mesa", "vulkan-loader", "libva",
+    "networkmanager", "iwd",
+    "upower", "udisks2", "gvfs",
+    "flatpak",
+    "noto-fonts", "noto-fonts-emoji", "adwaita-icon-theme",
+    "firefox",
+]
+services = ["dbus", "elogind", "NetworkManager", "turnstiled"]
+user_services = ["pipewire", "pipewire-pulse", "wireplumber"]
+display_manager = "greetd"

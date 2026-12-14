@@ -276,8 +276,21 @@ udevd изменение откладывается до перезагрузк�
 /Qxd — поколение 42 (2026-12-14, ядро 7.3.2)
     protocol: linux
     path: boot():/qxd/7.3.2/vmlinuz
-    cmdline: root=UUID=… rootflags=subvol=@ ro quiet loglevel=3 init=/qxd/gens/42/usr/lib/qxd/qxd-boot qxd.gen=42
+    cmdline: root=UUID=… rw rootflags=subvol=@ init=/qxd/gens/42/usr/lib/qxd/qxd-boot qxd.gen=42 quiet loglevel=3
 ```
+
+Командная строка собирается из двух источников. Общие для всех машин параметры
+(`kernel_cmdline`, `auto_rollback`) берутся из `system.toml`. **Факты конкретной машины**
+rover выводит из стандартных файлов, как NixOS держит их в `hardware-configuration.nix`:
+
+| Источник | Параметр |
+|---|---|
+| строка `/` в `/etc/fstab` | `root=`, `rootflags=subvol=` |
+| строки `/etc/crypttab` с опцией `x-initrd.attach` | `qxd.luks=ИМЯ:УСТРОЙСТВО` (их открывает initramfs) |
+| первый swap-файл в `/etc/fstab` | `resume=` и `resume_offset=` (смещение вычисляется при каждом обновлении меню: `btrfs inspect-internal map-swapfile` или `filefrag`) |
+
+Поэтому один и тот же `system.toml` переносится между машинами. После ручной правки
+`/etc/fstab` или `/etc/crypttab` меню пересобирает `rover boot`.
 
 `qxd-boot` — крошечный статический (musl) PID 1-трамплин, работающий до runit:
 
@@ -750,16 +763,19 @@ runit → автологин на tty1 → установщик. Для GUI — 
           └────────────┬──────────────┘
                        │ plan.toml + system.toml
           ┌────────────▼──────────────┐
-          │ ядро установщика           │  lib/plan.sh   — схема и проверка плана
-          │                            │  lib/exec.sh   — исполнитель: журнал шагов, dry-run,
-          │                            │                  стек отката (umount, cryptsetup close)
+          │ ядро установщика           │  lib/probe.sh  — железо: UEFI/BIOS, ISA, AES-NI, RAM,
+          │                            │                  GPU, Wi-Fi, BT, батарея, диски
+          │                            │  lib/plan.sh   — схема и проверка плана, plan → system.toml
+          │                            │  lib/common.sh — run (dry-run), журнал, стек отката
+          │                            │  lib/steps.sh  — шаги установки
           └────────────┬──────────────┘
-     ┌────────┬────────┼─────────┬──────────┬──────────┬───────────┐
-   probe   partition  luks   filesystem   mount   bootstrap   bootloader   users   finalize
- (железо,  (GPT,      (LUKS2, (ext4/xfs/  (опции   (= rover     (Limine     (пароли,  (снимок,
-  диски,    sfdisk)    argon2, btrfs +    noatime, switch      BIOS+UEFI,  doas)     umount)
-  CPU-ISA,             Adiantum подтома)  compress) --root     BootNext,
-  GPU, Wi-Fi)          без AES-NI)                 /mnt)       меню)
+   ┌─────────┬─────────┼────────┬───────────┬────────┬───────────┬───────────┬────────┐
+ preflight partition  luks  filesystem   mount   fstab +     bootstrap  bootloader finalize
+ (rover    (GPT,     (LUKS2, (ext4/xfs/  (опции   crypttab    (= rover    (initramfs (снимок,
+  switch    sfdisk)   argon2, btrfs +    noatime, (факты      switch      при LUKS,  журнал,
+  --dry-run           Adiantum подтома)  compress) машины)    --root      Limine     umount)
+  в пустом            без AES-NI)                             /mnt)       BIOS+UEFI)
+  корне)
 ```
 
 Ключевое решение: **установка — это первый `rover switch`** в пустой корень `/mnt`. Тот же
@@ -772,9 +788,17 @@ runit → автологин на tty1 → установщик. Для GUI — 
 2. выполняет команды через `run` (в режиме dry-run печатает их),
 3. регистрирует обратное действие через `on_rollback` (размонтировать, закрыть LUKS).
 
-При ошибке исполнитель откатывает стек и сохраняет `/tmp/qxd-install.log`.
-Неинтерактивный режим `qxd-install --plan plan.toml` используется в test-lab и для массовых
-установок.
+**Диск трогается последним из возможного.** Шаг `preflight` до любой записи выполняет
+`rover switch --dry-run` в пустом временном корне: доступен ли репозиторий, подписан ли индекс
+нашим ключом, разрешается ли каждый пакет и сервис (скачиваются только индекс и пакет
+`qxd-profiles`). Опечатка в списке пакетов или мёртвое зеркало стоят пользователю ноль
+байт данных.
+
+При ошибке исполнитель откатывает стек и сохраняет `/tmp/qxd-install.log`. Если диск к тому
+моменту уже был стёрт, установщик говорит об этом прямо («/dev/X уже стёрт: прежние данные
+восстановить нельзя»), а не только «ничего не изменено» от rover.
+Неинтерактивный режим `qxd-install --plan plan.toml --yes` используется в test-lab и для
+массовых установок. Без `--yes` план проверяется, но диск не трогается.
 
 ### 7.3 Режим «Новичок» — 4 экрана
 
@@ -817,12 +841,24 @@ polkit-агент, локер, keyring и **пресет конфигов** в `
 ### 7.6 Шаги установки
 
 ```
-probe → validate(plan, system.toml) → wipefs → sfdisk GPT:
-        [1] BIOS boot 1 МиБ (ef02) [2] ESP 1 ГиБ (FAT32) [3] root (LUKS2?) →
-mkfs → (Btrfs: @ @home @var_log @var_cache @snapshots) → mount → rover --root /mnt switch →
-users (пароли через chpasswd -e, doas для wheel) → limine (bios-install + BOOTX64.EFI +
-efibootmgr) → initrd при LUKS → первый Btrfs-снимок «install» → umount → готово
+probe → validate(plan, system.toml: rover check) → preflight (rover switch --dry-run) →
+wipefs → sfdisk GPT: [1] BIOS boot 1 МиБ [2] ESP (FAT32) [3] root (LUKS2?) →
+mkfs → (Btrfs: @ @home @var_log @var_cache @snapshots [@swap]) → mount →
+swap-файл (zram+file) → /etc/fstab, /etc/crypttab → rover --root /mnt switch →
+пароли (готовые SHA-512-хэши из плана в /etc/shadow; root заблокирован) →
+initramfs при LUKS + rover boot → Limine (BOOTX64.EFI + efibootmgr | bios-install) →
+Btrfs-снимок «install» (только чтение) → журнал в /var/log → umount → готово
 ```
+
+Пароль нигде не хранится открытым текстом: TUI сразу превращает его в хэш
+(`openssl passwd -6`), в плане лежит только хэш. Для сборки образов в CI на ядрах без vfat
+есть `QI_ESP_MTOOLS=1`: ESP собирается в tmpfs и записывается в FAT через mtools.
+
+Проверка (`installer/tests/run.sh`): опрос фальшивой машины, планы и dry-run, TUI с
+записанными ответами (фальшивый `dialog`), TUI с **настоящим** `dialog` в псевдотерминале
+(`tests/tui-pty.py`, нужен модуль pyte) и **реальная установка** на образ диска через loop:
+Btrfs-подтома, снимок, fstab с настоящими UUID, swap-файл со смещением в `resume_offset`,
+меню и ядро внутри FAT-раздела, хэш пароля, отказ без `--yes`, откат после ошибки.
 
 ---
 

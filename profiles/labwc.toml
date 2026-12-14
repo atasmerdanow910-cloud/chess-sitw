@@ -1,0 +1,17 @@
+[profile]
+name = "labwc"
+title = "labwc"
+summary = "Стековый Wayland-композитор в духе Openbox"
+summary_en = "Stacking Wayland compositor in the spirit of Openbox"
+kind = "wm"
+weight = "light"
+order = 13
+min_ram_mb = 768
+status = "stable"
+inherits = ["wayland-wm"]
+packages = ["labwc", "labwc-menu-generator", "sfwbar"]
+session = "labwc"
+portals = ["wlr", "gtk"]
+polkit_agent = "polkit-gnome"
+locker = "swaylock"
+keyring = "gnome-keyring"

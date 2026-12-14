@@ -1,0 +1,17 @@
+[profile]
+name = "hyprland"
+title = "Hyprland"
+summary = "Динамический тайлинговый Wayland-композитор с анимациями"
+summary_en = "Dynamic tiling Wayland compositor with animations"
+kind = "wm"
+weight = "medium"
+order = 10
+min_ram_mb = 2048
+status = "stable"
+inherits = ["wayland-wm"]
+packages = ["hyprland", "hyprpaper", "hypridle", "hyprlock", "hyprpolkitagent", "xdg-desktop-portal-hyprland"]
+session = "Hyprland"
+portals = ["hyprland", "gtk"]
+polkit_agent = "hyprpolkitagent"
+locker = "hyprlock"
+keyring = "gnome-keyring"

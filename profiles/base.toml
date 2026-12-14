@@ -1,0 +1,16 @@
+# Минимальная загружаемая система. Входит в любую установку.
+[profile]
+name = "base"
+title = "Base"
+kind = "base"
+packages = [
+    "qxd-base",        # musl, runit, qxd-boot, rover, eudev, kmod, util-linux, coreutils, bash, opendoas
+    "tzdata",
+    "ca-certificates",
+    "earlyoom",
+    "zram-generator-qxd",
+    "nano",
+    "less",
+    "man-pages",
+]
+services = ["udevd", "agetty-tty1", "agetty-tty2", "zram", "earlyoom", "qxd-boot-ok", "socklog"]

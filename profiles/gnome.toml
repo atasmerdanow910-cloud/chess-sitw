@@ -1,0 +1,17 @@
+[profile]
+name = "gnome"
+title = "GNOME"
+summary = "GNOME без systemd через прослойку qxd-gsession (экспериментально)"
+summary_en = "GNOME without systemd through the qxd-gsession shim (experimental)"
+kind = "de"
+weight = "heavy"
+order = 2
+min_ram_mb = 4096
+status = "experimental"
+inherits = ["desktop"]
+packages = ["gnome-shell", "mutter", "gnome-session", "qxd-gsession", "gnome-settings-daemon", "gnome-control-center", "gnome-keyring", "xdg-desktop-portal-gnome", "nautilus", "gnome-console", "gnome-text-editor", "loupe", "papers", "gnome-backgrounds"]
+session = "qxd-gsession"
+portals = ["gnome", "gtk"]
+polkit_agent = "gnome-shell"
+locker = "gnome-shell"
+keyring = "gnome-keyring"

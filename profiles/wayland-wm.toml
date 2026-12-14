@@ -1,0 +1,10 @@
+# Общее для Wayland-композиторов без собственной оболочки.
+[profile]
+name = "wayland-wm"
+kind = "part"
+inherits = ["desktop"]
+packages = [
+    "foot", "fuzzel", "waybar", "mako", "swaylock", "swayidle", "swaybg",
+    "grim", "slurp", "wl-clipboard", "brightnessctl", "pavucontrol",
+    "xdg-desktop-portal-wlr", "xwayland", "polkit-gnome", "gnome-keyring", "thunar",
+]

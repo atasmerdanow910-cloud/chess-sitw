@@ -1,0 +1,17 @@
+[profile]
+name = "i3"
+title = "i3"
+summary = "Классический тайлинговый оконный менеджер X11"
+summary_en = "Classic tiling window manager for X11"
+kind = "wm"
+weight = "light"
+order = 14
+min_ram_mb = 512
+status = "stable"
+inherits = ["x11-wm"]
+packages = ["i3-wm", "i3status", "dmenu"]
+session = "i3"
+portals = ["gtk"]
+polkit_agent = "polkit-gnome"
+locker = "i3lock"
+keyring = "gnome-keyring"

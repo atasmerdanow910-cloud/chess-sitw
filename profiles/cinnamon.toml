@@ -1,0 +1,17 @@
+[profile]
+name = "cinnamon"
+title = "Cinnamon"
+summary = "Традиционный рабочий стол от Linux Mint"
+summary_en = "Traditional desktop from Linux Mint"
+kind = "de"
+weight = "medium"
+order = 5
+min_ram_mb = 2048
+status = "stable"
+inherits = ["desktop"]
+packages = ["cinnamon", "cinnamon-session", "cinnamon-settings-daemon", "cinnamon-control-center", "cinnamon-screensaver", "muffin", "nemo", "gnome-terminal", "xdg-desktop-portal-xapp", "xorg-server", "xinit", "xf86-input-libinput", "gnome-keyring"]
+session = "cinnamon-session-cinnamon"
+portals = ["xapp", "gtk"]
+polkit_agent = "cinnamon-polkit"
+locker = "cinnamon-screensaver"
+keyring = "gnome-keyring"

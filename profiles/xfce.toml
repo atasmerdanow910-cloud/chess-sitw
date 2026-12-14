@@ -1,0 +1,17 @@
+[profile]
+name = "xfce"
+title = "XFCE"
+summary = "Лёгкий классический рабочий стол — лучший выбор для старых ноутбуков"
+summary_en = "Light classic desktop - the best choice for old laptops"
+kind = "de"
+weight = "light"
+order = 3
+min_ram_mb = 1024
+status = "stable"
+inherits = ["desktop"]
+packages = ["xfce4-session", "xfwm4", "xfce4-panel", "xfdesktop", "xfce4-settings", "xfce4-power-manager", "xfce4-notifyd", "xfce4-screensaver", "xfce4-pulseaudio-plugin", "thunar", "xfce4-terminal", "mousepad", "ristretto", "network-manager-applet", "xorg-server", "xinit", "xf86-input-libinput", "polkit-gnome", "gnome-keyring"]
+session = "startxfce4"
+portals = ["gtk"]
+polkit_agent = "polkit-gnome"
+locker = "xfce4-screensaver"
+keyring = "gnome-keyring"

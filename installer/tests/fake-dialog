@@ -1,0 +1,33 @@
+#!/bin/sh
+# Stand-in for dialog(1) in tests: replays recorded answers.
+#   FAKE_DIALOG_ANSWERS  one line per question: the answer, or yes/no for
+#                        a yes/no box, or <cancel>
+#   FAKE_DIALOG_LOG      every call is logged as "widget<TAB>title"
+# Message and text boxes need no answer.
+set -eu
+fd=1 title= widget=
+while [ $# -gt 0 ]; do
+    case $1 in
+    --output-fd) fd=$2; shift 2 ;;
+    --title) title=$2; shift 2 ;;
+    --backtitle | --default-item | --exit-label) shift 2 ;;
+    --menu | --inputbox | --passwordbox | --yesno | --msgbox | --textbox) widget=${1#--}; break ;;
+    *) shift ;;
+    esac
+done
+tags=
+if [ "$widget" = menu ] && [ $# -ge 5 ]; then
+    shift 5
+    while [ $# -ge 2 ]; do tags="$tags $1"; shift 2; done
+fi
+printf '%s\t%s\t%s\n' "$widget" "$title" "${tags# }" >>"$FAKE_DIALOG_LOG"
+case $widget in msgbox | textbox) exit 0 ;; esac
+state=$FAKE_DIALOG_LOG.n
+n=$(($(cat "$state" 2>/dev/null || echo 0) + 1))
+echo "$n" >"$state"
+answer=$(sed -n "${n}p" "$FAKE_DIALOG_ANSWERS")
+case $answer in
+'<cancel>') exit 1 ;;
+esac
+if [ "$widget" = yesno ]; then [ "$answer" = yes ]; exit; fi
+eval "printf '%s' \"\$answer\" >&$fd"

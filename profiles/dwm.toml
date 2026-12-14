@@ -1,0 +1,17 @@
+[profile]
+name = "dwm"
+title = "dwm"
+summary = "Минималистичный dwm от suckless; настройка — пересборка с вашим config.h (rover build)"
+summary_en = "Minimal suckless dwm; configure by rebuilding with your config.h (rover build)"
+kind = "wm"
+weight = "light"
+order = 16
+min_ram_mb = 256
+status = "stable"
+inherits = ["x11-wm"]
+packages = ["dwm", "dmenu", "st", "slstatus", "slock"]
+session = "dwm"
+portals = ["gtk"]
+polkit_agent = "polkit-gnome"
+locker = "slock"
+keyring = "gnome-keyring"
