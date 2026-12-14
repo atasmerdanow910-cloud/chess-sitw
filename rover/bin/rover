@@ -1,0 +1,530 @@
+#!/bin/sh
+# rover - the package and system manager of Qxd Linux.
+#
+# The whole system is described by /etc/qxd/system.toml. `rover switch` turns
+# that description into a new generation (an immutable /usr built from
+# content-addressed packages) and activates it atomically; `rover rollback`
+# goes back. See docs/ARCHITECTURE.md, section 3.
+set -eu
+
+_self=$0
+case $_self in */*) ;; *) _self=$(command -v -- "$_self") ;; esac
+_here=$(cd "$(dirname "$_self")" && pwd)
+ROVER_SELF=$_here/${_self##*/}
+if [ -f "$_here/../lib/common.sh" ]; then
+    ROVER_LIB=$(cd "$_here/../lib" && pwd) ROVER_SHARE=$(cd "$_here/../share" && pwd)
+else
+    ROVER_LIB=/usr/lib/rover ROVER_SHARE=/usr/share/rover
+fi
+# shellcheck source=../lib/common.sh
+. "$ROVER_LIB/common.sh"
+for _m in config store repo eval gen build; do
+    # shellcheck disable=SC1090
+    . "$ROVER_LIB/$_m.sh"
+done
+export LC_ALL=C
+
+# /qxd is mounted read-only while the system runs; rover gets a private mount
+# namespace in which only it may write there.
+if [ "$(id -u)" = 0 ] && [ -z "${ROVER_IN_NS:-}" ] && [ -z "${ROVER_ROOT:-}" ] && [ -r /proc/self/mountinfo ]; then
+    case " $* " in *" --root"*) ;; *)
+        if awk '$5 == "/qxd" { n = split($6, o, ","); for (i = 1; i <= n; i++) if (o[i] == "ro") f = 1 } END { exit !f }' /proc/self/mountinfo; then
+            ROVER_IN_NS=1 exec unshare -m sh -c 'mount -o remount,bind,rw /qxd && exec "$0" "$@"' "$ROVER_SELF" "$@"
+        fi ;;
+    esac
+fi
+
+usage() {
+    if [ -n "$ROVER_RU" ]; then cat <<'EOF'
+rover — менеджер пакетов и системы Qxd Linux
+
+  rover [--root DIR] [--config FILE] [--profiles DIR] КОМАНДА ...
+
+Система:
+  switch [--dry-run] [--live|--boot] [--force] [--gen N]
+                          привести систему к /etc/qxd/system.toml (новое поколение)
+  install ПАКЕТ...        добавить в [packages].install и выполнить switch
+  remove ПАКЕТ...         убрать из системы и выполнить switch
+  rollback [--boot|--live] [--keep-config] [N]
+                          вернуться к предыдущему (или N-му) поколению
+  gens                    список поколений        diff [A [B]]   разница поколений
+  gc [--keep N]           удалить старые поколения и неиспользуемые пакеты
+  check                   проверить конфигурацию   recover   завершить прерванную транзакцию
+  boot-ok                 отметить загрузку успешной (сервис qxd-boot-ok)
+Пакеты:
+  search СЛОВО   info ПАКЕТ   files ПАКЕТ   owns ПУТЬ   why ПАКЕТ   verify [ПАКЕТ...]
+Сборка и репозиторий:
+  build [-o КАТАЛОГ] [--isa x86-64|x86-64-v3] [--repo РЕПО] РЕЦЕПТ...
+  index РЕПО --key КЛЮЧ   keygen КАТАЛОГ [ИМЯ]   init [--repo URL --key PUB]
+EOF
+    else cat <<'EOF'
+rover - the package and system manager of Qxd Linux
+
+  rover [--root DIR] [--config FILE] [--profiles DIR] COMMAND ...
+
+System:
+  switch [--dry-run] [--live|--boot] [--force] [--gen N]
+                          make the system match /etc/qxd/system.toml (new generation)
+  install PKG...          add to [packages].install, then switch
+  remove PKG...           take out of the system, then switch
+  rollback [--boot|--live] [--keep-config] [N]
+                          go back to the previous (or N-th) generation
+  gens                    list generations        diff [A [B]]   compare generations
+  gc [--keep N]           delete old generations and unused packages
+  check                   validate the config      recover   finish an interrupted transaction
+  boot-ok                 mark the running boot as good (qxd-boot-ok service)
+Packages:
+  search WORD   info PKG   files PKG   owns PATH   why PKG   verify [PKG...]
+Build and repository:
+  build [-o DIR] [--isa x86-64|x86-64-v3] [--repo REPO] RECIPE...
+  index REPO --key KEY    keygen DIR [NAME]       init [--repo URL --key PUB]
+EOF
+    fi
+}
+
+while [ $# -gt 0 ]; do
+    case $1 in
+    --root) ROVER_ROOT=$2; shift 2 ;;
+    --root=*) ROVER_ROOT=${1#*=}; shift ;;
+    --config) ROVER_CONFIG=$2; shift 2 ;;
+    --config=*) ROVER_CONFIG=${1#*=}; shift ;;
+    --profiles) ROVER_PROFILES=$2; shift 2 ;;
+    --profiles=*) ROVER_PROFILES=${1#*=}; shift ;;
+    -h | --help) usage; exit 0 ;;
+    -V | --version) echo "rover $ROVER_VERSION"; exit 0 ;;
+    -*) die "$(t "unknown option $1" "неизвестный параметр $1")" ;;
+    *) break ;;
+    esac
+done
+if [ -n "${ROVER_ROOT:-}" ] && [ "$ROVER_ROOT" != / ]; then
+    mkdir -p "$ROVER_ROOT"
+    ROVER_ROOT=$(cd "$ROVER_ROOT" && pwd)
+fi
+[ -z "${ROVER_PROFILES:-}" ] || ROVER_PROFILES=$(cd "$ROVER_PROFILES" && pwd)
+rover_paths
+
+# Refuse to treat a foreign host as a Qxd root.
+need_qxd_root() {
+    [ -n "$RR" ] || [ -d /qxd/gens ] ||
+        die "$(t 'this is not a Qxd system (no /qxd); use --root DIR to manage another root' \
+                 'это не система Qxd (нет /qxd); для другого корня используйте --root КАТАЛОГ')"
+    [ "$(id -u)" = 0 ] || die "$(t 'this command needs root' 'этой команде нужны права root')"
+}
+
+config_load_or_empty() {
+    if [ -f "$CONFIG" ]; then config_load "$CONFIG"
+    else rover_tmp; CFG_FLAT=$ROVER_TMP/config.flat; : >"$CFG_FLAT"; CFG_FILE=; fi
+}
+
+# Undo an unfinished transaction when rover fails (called from rover_exit).
+tx_abort() {
+    rm -rf "$GENS"/.build-* "$STORE"/.tmp-* 2>/dev/null || true
+    if [ "$(meta_get "$STATE/journal" phase 2>/dev/null)" != ACTIVATE ]; then
+        journal_end failed "$(meta_get "$STATE/journal" phase 2>/dev/null)"
+    fi
+}
+
+# Directory of DE/WM profiles: --profiles, else qxd-profiles of the snapshot.
+profiles_resolve() {
+    local _pid _n _v _file _sum _rest _q
+    if [ -n "${ROVER_PROFILES:-}" ]; then PROFILES_DIR=$ROVER_PROFILES; return 0; fi
+    printf 'qxd-profiles\trover\n' >"$ROVER_TMP/pworld"
+    awk -f "$ROVER_LIB/solve.awk" -v INDEX="$REPO_INDEX" -v WORLD="$ROVER_TMP/pworld" >"$ROVER_TMP/pplan"
+    IFS="$TAB" read -r _pid _n _v _file _sum _rest <"$ROVER_TMP/pplan"
+    if [ ! -d "$STORE/$_pid" ]; then
+        _q=$(repo_fetch_pkg "$_file" "$_sum")
+        store_add "$_q" "$_pid" >/dev/null
+    fi
+    PROFILES_DIR=$STORE/$_pid/usr/share/qxd/profiles
+}
+
+gen_names() { [ -n "$1" ] && [ -f "$GENS/$1/packages" ] && _ids_to_nv "$GENS/$1/packages" | cut -f1 || true; }
+
+# --- commands ------------------------------------------------------------------------------
+cmd_init() {
+    local _url _key
+    _url= _key=
+    while [ $# -gt 0 ]; do
+        case $1 in
+        --repo) _url=$2; shift 2 ;;
+        --key) _key=$2; shift 2 ;;
+        *) die "$(t "unknown argument $1" "неизвестный аргумент $1")" ;;
+        esac
+    done
+    [ -n "$RR" ] || die "$(t 'init needs --root DIR' 'для init нужен --root КАТАЛОГ')"
+    root_layout
+    if [ -n "$_key" ]; then
+        mkdir -p "$RR/etc/qxd/keys"
+        cp "$_key" "$RR/etc/qxd/keys/${_key##*/}"
+    fi
+    if [ ! -f "$CONFIG" ]; then
+        cat >"$CONFIG" <<EOF
+# Qxd Linux: the whole system in one file. Apply changes with: rover switch
+[system]
+hostname = "qxd"
+timezone = "UTC"
+locale = "C.UTF-8"
+keymap = "us"
+kernel = "linux"
+channel = "stable"
+isa = "x86-64"
+
+[boot]
+loader = "limine"
+
+[storage]
+filesystem = "ext4"
+
+[desktop]
+profile = "none"
+
+[services]
+enable = []
+
+[packages]
+install = []
+
+[repo]
+url = ["${_url:-https://repo.example/qxd/stable/x86-64}"]
+keys = ["/etc/qxd/keys/${_key##*/}"]
+EOF
+    fi
+    say "$(t "initialised $RR" "подготовлен $RR"): $CONFIG"
+}
+
+cmd_check() {
+    local _pd _g
+    config_load
+    _pd=${ROVER_PROFILES:-}
+    for _g in "$(gen_booted)" "$(gen_current)"; do
+        [ -n "$_pd" ] || [ -z "$_g" ] || [ ! -d "$GENS/$_g/usr/share/qxd/profiles" ] || _pd=$GENS/$_g/usr/share/qxd/profiles
+    done
+    if [ -n "$_pd" ]; then
+        PROFILES_DIR=$_pd
+        eval_world
+        say "$(t "configuration is valid" "конфигурация корректна"): $(wc -l <"$ROVER_TMP/world" | tr -d ' ') $(t "requested items" "запрошенных элементов"), $(wc -l <"$ROVER_TMP/services" | tr -d ' ') $(t services сервисов)"
+    else
+        say "$(t "configuration is valid (no profiles here to evaluate it further)" "конфигурация корректна (профилей нет, глубже не проверить)")"
+    fi
+}
+
+cmd_switch() {
+    local _dry _mode _force _gen _old _r _same _n _fetch _id _v _file _sum _size _act _q _new _why
+    _dry= _mode= _force= _gen=
+    while [ $# -gt 0 ]; do
+        case $1 in
+        --dry-run | -n) _dry=1 ;;
+        --live) _mode=live ;;
+        --boot) _mode=boot ;;
+        --force) _force=1 ;;
+        --gen) _gen=$2; shift ;;
+        *) die "$(t "unknown argument $1" "неизвестный аргумент $1")" ;;
+        esac
+        shift
+    done
+    need_qxd_root
+    rover_tmp; rover_lock; rover_recover
+    if [ -n "$_gen" ]; then switch_to_gen "$_gen" "$_mode"; return 0; fi
+
+    config_load
+    root_layout
+    journal_begin SYNC; TX_OPEN=1
+    repo_sync
+    profiles_resolve
+    journal_set phase EVAL
+    eval_world
+    journal_set phase SOLVE
+    _old=$(gen_booted); [ -n "$_old" ] || _old=$(gen_current)
+    gen_names "$_old" >"$ROVER_TMP/cur"
+    awk -f "$ROVER_LIB/solve.awk" -v INDEX="$REPO_INDEX" -v WORLD="$ROVER_TMP/world" \
+        -v CUR="$ROVER_TMP/cur" -v WHY="$ROVER_TMP/why" >"$ROVER_TMP/plan.raw" ||
+        die "$(t 'nothing was changed' 'ничего не изменено')"
+    LC_ALL=C sort -t "$TAB" -k2,2 "$ROVER_TMP/plan.raw" >"$ROVER_TMP/plan"
+    for _r in $(cat "$ROVER_TMP/packages.off"); do
+        if awk -F'\t' -v n="$_r" '$2 == n { f = 1 } END { exit !f }' "$ROVER_TMP/plan"; then
+            warn "$(t "$_r stays, it is needed" "$_r остаётся, он нужен"): $(awk -F'\t' -v n="$_r" '$1 == n { print $2 }' "$ROVER_TMP/why")"
+        fi
+    done
+
+    GEN_INPUTS=$({ cut -f1 "$ROVER_TMP/plan"; echo --; cat "$ROVER_TMP/services"; echo --
+        cat "$ROVER_TMP/user-services"; echo --; cat "$CFG_FLAT"; echo "${EVAL_SESSION:-}"; } | sha256sum | cut -c1-16)
+    _same=
+    for _n in $(gen_list | sort -rn); do
+        [ "$(meta_get "$GENS/$_n/meta" inputs)" = "$GEN_INPUTS" ] && { _same=$_n; break; }
+    done
+    if [ -n "$_same" ] && [ -z "$_force" ]; then
+        journal_end noop; TX_OPEN=
+        if [ "$_same" = "$(gen_current)" ] && { [ -z "$(gen_booted)" ] || [ "$_same" = "$(gen_booted)" ] || [ "$_mode" = boot ]; }; then
+            say "$(t "nothing to do: generation $_same already matches the configuration" \
+                     "нечего делать: поколение $_same уже соответствует конфигурации")"
+            return 0
+        fi
+        say "$(t "generation $_same already has exactly this state" "поколение $_same уже содержит ровно это состояние")"
+        [ -n "$_dry" ] || switch_to_gen "$_same" "$_mode"
+        return 0
+    fi
+
+    # What changes.
+    if [ -n "$_old" ]; then _ids_to_nv "$GENS/$_old/packages"; fi >"$ROVER_TMP/a"
+    cut -f2,3 "$ROVER_TMP/plan" >"$ROVER_TMP/b"
+    awk -F'\t' 'FILENAME == ARGV[1] { a[$1] = $2; next } { b[$1] = $2 }
+        END { for (n in b) if (!(n in a)) printf "    + %s %s\n", n, b[n]
+              for (n in a) if (!(n in b)) printf "    - %s %s\n", n, a[n]
+              for (n in b) if ((n in a) && a[n] != b[n]) printf "    ~ %s %s -> %s\n", n, a[n], b[n] }' \
+        "$ROVER_TMP/a" "$ROVER_TMP/b" | LC_ALL=C sort -k2 >"$ROVER_TMP/changes"
+    _fetch=$(awk -F'\t' -v S="$STORE" '{ if (system("test -d \"" S "/" $1 "\"") != 0) { n++; s += $6 } }
+        END { printf "%d %d", n, s / 1024 }' "$ROVER_TMP/plan")
+    say "$(t changes изменения): $(wc -l <"$ROVER_TMP/changes" | tr -d ' ') ($(t "to download" "загрузить"): ${_fetch% *} $(t packages пакетов), ${_fetch#* } KiB)"
+    cat "$ROVER_TMP/changes" >&2
+    if [ -n "$_dry" ]; then journal_end dry-run; TX_OPEN=; return 0; fi
+
+    journal_set phase FETCH
+    while IFS="$TAB" read -r _id _n _v _file _sum _size _act; do
+        [ ! -d "$STORE/$_id" ] || continue
+        _q=$(repo_fetch_pkg "$_file" "$_sum")
+        journal_set phase STORE
+        store_add "$_q" "$_id" >/dev/null
+    done <"$ROVER_TMP/plan"
+    journal_set phase BUILD
+    gen_build "$ROVER_TMP/plan"
+    _new=$GEN_NEW
+    if [ -z "$_mode" ]; then
+        if [ -z "$(gen_booted)" ]; then _mode=live
+        else _mode=$(activation_policy "$(gen_booted)" "$_new"); fi
+    fi
+    journal_set mode "$_mode"
+    journal_set phase ACTIVATE
+    gen_activate "$_new" "$_mode"
+    journal_end switch "snapshot=$REPO_SNAPSHOT mode=$_mode"; TX_OPEN=
+    if [ "$_mode" = live ]; then
+        say "$(t "generation $_new is active" "поколение $_new активно")"
+    else
+        _why=$(activation_policy "$(gen_booted)" "$_new" >/dev/null; printf '%s' "$POLICY_WHY")
+        say "$(t "generation $_new will be used after a reboot" "поколение $_new будет использовано после перезагрузки")"
+        [ -z "$_why" ] || info "$(t "in use right now" "сейчас используются"):$(printf '%s' "$_why" | cut -c1-300)"
+    fi
+}
+
+# Activate an existing generation (switch --gen, rollback).
+switch_to_gen() {
+    local _to _mode
+    _to=$1 _mode=${2:-}
+    [ -d "$GENS/$_to" ] || die "$(t "no generation $_to" "нет поколения $_to")"
+    if [ -f "$CONFIG" ]; then config_load "$CONFIG"; else config_load "$GENS/$_to/config.toml"; fi
+    if [ -z "$_mode" ]; then
+        if [ -z "$(gen_booted)" ]; then _mode=live; else _mode=$(activation_policy "$(gen_booted)" "$_to"); fi
+    fi
+    journal_begin ACTIVATE
+    journal_set gen "$_to"
+    journal_set mode "$_mode"
+    gen_activate "$_to" "$_mode"
+    journal_end activate "gen=$_to mode=$_mode"
+    if [ "$_mode" = live ]; then say "$(t "generation $_to is active" "поколение $_to активно")"
+    else say "$(t "generation $_to will be used after a reboot" "поколение $_to будет использовано после перезагрузки")"; fi
+}
+
+cmd_rollback() {
+    local _mode _keepcfg _to _from
+    _mode= _keepcfg= _to=
+    while [ $# -gt 0 ]; do
+        case $1 in
+        --boot) _mode=boot ;;
+        --live) _mode=live ;;
+        --keep-config) _keepcfg=1 ;;
+        [0-9]*) _to=$1 ;;
+        *) die "$(t "unknown argument $1" "неизвестный аргумент $1")" ;;
+        esac
+        shift
+    done
+    need_qxd_root
+    rover_tmp; rover_lock; rover_recover
+    _from=$(gen_current)
+    [ -n "$_from" ] || die "$(t 'no current generation' 'нет текущего поколения')"
+    if [ -z "$_to" ]; then
+        _to=$(meta_get "$GENS/$_from/meta" parent)
+        [ -n "$_to" ] && [ -d "$GENS/$_to" ] || _to=$(gen_list | awk -v c="$_from" '$1 < c' | tail -n 1)
+    fi
+    [ -n "$_to" ] && [ "$_to" != "$_from" ] || die "$(t 'no earlier generation to roll back to' 'нет более раннего поколения для отката')"
+    switch_to_gen "$_to" "$_mode"
+    if [ -z "$_keepcfg" ] && [ -f "$GENS/$_to/config.toml" ] && ! cmp -s "$GENS/$_to/config.toml" "$CONFIG"; then
+        mkdir -p "$STATE"
+        [ ! -f "$CONFIG" ] || cp "$CONFIG" "$STATE/system.toml.before-rollback"
+        cp "$GENS/$_to/config.toml" "$CONFIG"
+        info "$(t "system.toml of generation $_to restored (previous: $STATE/system.toml.before-rollback)" \
+                  "восстановлен system.toml поколения $_to (прежний: $STATE/system.toml.before-rollback)")"
+    fi
+}
+
+cmd_gens() { gen_show_list; }
+
+cmd_diff() {
+    local _a _b
+    rover_tmp
+    _b=${2:-$(gen_current)}
+    _a=${1:-$(meta_get "$GENS/$_b/meta" parent 2>/dev/null)}
+    [ -n "$_a" ] || die "$(t 'nothing to compare with' 'не с чем сравнивать')"
+    say "$(t generations поколения) $_a -> $_b"
+    gen_diff "$_a" "$_b"
+}
+
+cmd_gc() {
+    local _keep
+    _keep=
+    while [ $# -gt 0 ]; do
+        case $1 in --keep) _keep=$2; shift ;; *) die "$(t "unknown argument $1" "неизвестный аргумент $1")" ;; esac
+        shift
+    done
+    need_qxd_root
+    rover_tmp; rover_lock; rover_recover
+    config_load_or_empty
+    gen_gc "${_keep:-$(cfg_get system.generations_keep 10)}"
+}
+
+# install/remove edit system.toml, then switch; the edit is undone on failure.
+_edit_packages() {
+    local _op _in _out _world _p
+    _op=$1; shift
+    [ $# -gt 0 ] || die "$(t 'no packages given' 'не указаны пакеты')"
+    need_qxd_root
+    config_load
+    _in=$(cfg_list packages.install) _out=$(cfg_list packages.remove)
+    _world=$(cat "$GENS/$(gen_current)/world" 2>/dev/null | cut -f1 || true)
+    for _p in "$@"; do
+        case $_p in *[!a-z0-9+._-]* | '') die "$(t "bad package name: $_p" "недопустимое имя пакета: $_p")" ;; esac
+        if [ "$_op" = install ]; then
+            _in=$(printf '%s\n' $_in "$_p" | awk 'NF && !s[$0]++')
+            _out=$(printf '%s\n' $_out | grep -vx -- "$_p" || true)
+        else
+            if printf '%s\n' $_in | grep -qx -- "$_p"; then
+                _in=$(printf '%s\n' $_in | grep -vx -- "$_p" || true)
+            elif printf '%s\n' "$_world" | grep -qx -- "$_p"; then
+                _out=$(printf '%s\n' $_out "$_p" | awk 'NF && !s[$0]++')
+            else
+                warn "$(t "$_p is not part of the system" "$_p не входит в систему")"
+            fi
+        fi
+    done
+    rover_tmp
+    CONFIG_RESTORE=$ROVER_TMP/system.toml.orig
+    cp "$CONFIG" "$CONFIG_RESTORE"
+    # shellcheck disable=SC2086
+    config_set_array "$CONFIG" packages install $_in
+    # shellcheck disable=SC2086
+    config_set_array "$CONFIG" packages remove $_out
+    cmd_switch
+    CONFIG_RESTORE=
+}
+cmd_install() { _edit_packages install "$@"; }
+cmd_remove() { _edit_packages remove "$@"; }
+
+# Read-only queries use the cached index when there is one.
+_index() {
+    if [ ! -f "$CACHE/repo/index" ]; then rover_tmp; config_load; repo_sync; fi
+    REPO_INDEX=$CACHE/repo/index
+}
+_installed_id() { # name -> store id in the booted/current generation
+    local _g
+    _g=$(gen_booted); [ -n "$_g" ] || _g=$(gen_current)
+    [ -n "$_g" ] || return 1
+    _ids_to_nv "$GENS/$_g/packages" | paste - "$GENS/$_g/packages" |
+        awk -F'\t' -v n="$1" '$1 == n { print $3; f = 1 } END { exit !f }'
+}
+
+cmd_search() {
+    local _g
+    [ $# -eq 1 ] || die "$(t 'usage: rover search WORD' 'использование: rover search СЛОВО')"
+    rover_tmp; _index
+    _g=$(gen_current)
+    gen_names "$_g" >"$ROVER_TMP/inst"
+    awk -v w="$(printf '%s' "$1" | tr 'A-Z' 'a-z')" -v INST="$ROVER_TMP/inst" '
+        BEGIN { while ((getline l < INST) > 0) inst[l] = 1 }
+        /^@/ { r = 1; n = v = s = ""; next }
+        r && /^name=/ { n = substr($0, 6) }
+        r && /^version=/ { v = substr($0, 9) }
+        r && /^summary=/ { s = substr($0, 9) }
+        r && /^$/ { if (index(tolower(n " " s), w)) printf "%s %-28s %-12s %s\n", (n in inst ? "[i]" : "   "), n, v, s; r = 0 }' \
+        "$REPO_INDEX"
+}
+
+cmd_info() {
+    local _id
+    [ $# -eq 1 ] || die "$(t 'usage: rover info PKG' 'использование: rover info ПАКЕТ')"
+    rover_tmp; _index
+    awk -v n="$1" '
+        /^@/ { buf = $0 "\n"; r = 1; next }
+        r && $0 == "" { if (hit) { printf "%s", buf; found = 1 }; r = hit = 0; next }
+        r { buf = buf $0 "\n"; if ($0 == "name=" n) hit = 1 }
+        END { exit !found }' "$REPO_INDEX" ||
+        die "$(t "no package $1 in the snapshot" "пакета $1 нет в снимке")"
+    if _id=$(_installed_id "$1"); then echo "installed=$_id"; fi
+}
+
+cmd_files() {
+    local _id
+    [ $# -eq 1 ] || die "$(t 'usage: rover files PKG' 'использование: rover files ПАКЕТ')"
+    _id=$(_installed_id "$1") || die "$(t "$1 is not installed" "$1 не установлен")"
+    awk -F'\t' '$1 != "d" { print "/" $5 }' "$STORE/$_id/.qxd/files"
+}
+
+cmd_owns() {
+    local _p _g _hit _id
+    [ $# -eq 1 ] || die "$(t 'usage: rover owns PATH' 'использование: rover owns ПУТЬ')"
+    _p=${1#/}
+    case $_p in bin/* | sbin/*) _p=usr/bin/${_p#*/} ;; lib/* | lib64/*) _p=usr/lib/${_p#*/} ;; esac
+    _g=$(gen_booted); [ -n "$_g" ] || _g=$(gen_current)
+    [ -n "$_g" ] || die "$(t 'no generation' 'нет поколения')"
+    _hit=
+    while read -r _id; do
+        if awk -F'\t' -v p="$_p" '$5 == p { f = 1 } END { exit !f }' "$STORE/$_id/.qxd/files"; then
+            echo "/$_p: $(meta_get "$STORE/$_id/.qxd/meta" name) $(meta_get "$STORE/$_id/.qxd/meta" version)"; _hit=1
+        fi
+    done <"$GENS/$_g/packages"
+    [ -n "$_hit" ] || die "$(t "no package owns /$_p" "/$_p не принадлежит ни одному пакету")"
+}
+
+cmd_why() {
+    local _g
+    [ $# -eq 1 ] || die "$(t 'usage: rover why PKG' 'использование: rover why ПАКЕТ')"
+    _g=$(gen_current)
+    awk -F'\t' -v n="$1" '$1 == n { print $2; f = 1 } END { exit !f }' "$GENS/$_g/why" 2>/dev/null ||
+        die "$(t "$1 is not in generation $_g" "$1 нет в поколении $_g")"
+}
+
+cmd_verify() { rover_tmp; store_verify "$@"; }
+
+cmd_build() {
+    BUILD_OUT=$PWD/pkgs BUILD_REPO=
+    while [ $# -gt 0 ]; do
+        case $1 in
+        -o) BUILD_OUT=$2; shift 2 ;;
+        --isa) ROVER_ISA=$2; shift 2 ;;
+        --repo) BUILD_REPO=$(cd "$2" && pwd); shift 2 ;;
+        -*) die "$(t "unknown option $1" "неизвестный параметр $1")" ;;
+        *) break ;;
+        esac
+    done
+    [ $# -gt 0 ] || die "$(t 'usage: rover build [-o DIR] RECIPE...' 'использование: rover build [-o КАТАЛОГ] РЕЦЕПТ...')"
+    mkdir -p "$BUILD_OUT"; BUILD_OUT=$(cd "$BUILD_OUT" && pwd)
+    export ROVER_ISA="${ROVER_ISA:-x86-64}"
+    build_main "$@"
+}
+
+cmd_index() {
+    [ $# -eq 3 ] && [ "$2" = --key ] || die "$(t 'usage: rover index REPO --key KEY' 'использование: rover index РЕПО --key КЛЮЧ')"
+    repo_index "$1" "$3"
+}
+
+cmd_keygen() { [ $# -ge 1 ] || die "rover keygen DIR [NAME]"; repo_keygen "$@"; }
+cmd_boot_ok() { need_qxd_root; rover_tmp; rover_lock; boot_ok; }
+cmd_recover() { need_qxd_root; rover_tmp; rover_lock; rover_recover; }
+
+_cmd=${1:-help}
+[ $# -eq 0 ] || shift
+case $_cmd in
+init | check | switch | rollback | gens | diff | gc | install | remove | search | info | files | owns | why | verify | build | index | keygen | recover)
+    "cmd_$_cmd" "$@" ;;
+boot-ok) cmd_boot_ok "$@" ;;
+version) echo "rover $ROVER_VERSION" ;;
+help) usage ;;
+*) usage >&2; die "$(t "unknown command $_cmd" "неизвестная команда $_cmd")" ;;
+esac

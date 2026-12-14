@@ -1,0 +1,18 @@
+name=hello
+version=1.0
+rev=1
+summary="Says hello through libgreet (test fixture)"
+license=MIT
+source="hello.c hello-sh"
+sha256="SKIP SKIP"
+build_style=custom
+makedepends="libgreet-dev"
+
+do_build() {
+    $CC $CFLAGS $CPPFLAGS hello.c -o hello $LDFLAGS -lgreet
+}
+
+do_install() {
+    install -Dm755 hello "$destdir/usr/bin/hello"
+    install -Dm755 hello-sh "$destdir/usr/bin/hello-sh"
+}

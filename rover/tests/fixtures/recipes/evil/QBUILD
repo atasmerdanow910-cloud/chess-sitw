@@ -1,0 +1,13 @@
+# Ships a file that belongs to another package: must be refused.
+name=evil
+version=1
+rev=1
+summary="Conflicting package (fixture)"
+license=MIT
+build_style=custom
+
+do_install() {
+    mkdir -p "$destdir/usr/bin"
+    printf '#!/bin/sh\necho evil\n' >"$destdir/usr/bin/hello"
+    chmod 755 "$destdir/usr/bin/hello"
+}

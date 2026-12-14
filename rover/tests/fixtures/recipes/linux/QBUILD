@@ -1,0 +1,14 @@
+# Fake kernel package: the layout of the real one without the kernel.
+name=linux
+version=7.3.2
+rev=1
+summary="Linux kernel (test fixture)"
+license=GPL-2.0-only
+build_style=custom
+kernel=7.3.2-qxd
+activation=boot
+
+do_install() {
+    mkdir -p "$destdir/usr/lib/modules/$kernel"
+    echo "fake kernel $version" >"$destdir/usr/lib/modules/$kernel/vmlinuz"
+}

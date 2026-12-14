@@ -1,0 +1,23 @@
+name=libgreet
+version=1.0
+rev=1
+summary="Greeting library (test fixture)"
+license=MIT
+source="greet.c greet.h greet.pc.in"
+sha256="SKIP SKIP SKIP"
+build_style=custom
+
+do_build() {
+    $CC $CFLAGS $CPPFLAGS -fPIC -DGREET_VERSION="\"$version\"" -c greet.c -o greet.o
+    $CC $CFLAGS -fPIC $LDFLAGS -shared -Wl,-soname,libgreet.so.1 greet.o -o libgreet.so.1.0.0
+}
+
+do_install() {
+    install -Dm755 libgreet.so.1.0.0 "$destdir/usr/lib/libgreet.so.1.0.0"
+    ln -s libgreet.so.1.0.0 "$destdir/usr/lib/libgreet.so.1"
+    ln -s libgreet.so.1 "$destdir/usr/lib/libgreet.so"
+    install -Dm644 greet.h "$destdir/usr/include/greet.h"
+    mkdir -p "$destdir/usr/lib/pkgconfig" "$destdir/usr/share/doc/libgreet"
+    sed "s/@VERSION@/$version/" greet.pc.in >"$destdir/usr/lib/pkgconfig/greet.pc"
+    echo "libgreet $version" >"$destdir/usr/share/doc/libgreet/README"
+}

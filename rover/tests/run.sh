@@ -1,0 +1,243 @@
+#!/bin/sh
+# End-to-end test of rover: build fixture packages, publish a signed
+# repository, install a system into a throw-away root, upgrade, roll back and
+# break things on purpose. Needs root (file ownership), a C compiler
+# (clang by default), zstd and openssl. No network.
+#
+#   sh rover/tests/run.sh            TEST_KEEP=1 keeps the work directory
+set -u
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+ROVER=$HERE/../bin/rover
+FX=$HERE/fixtures/recipes
+T=$(mktemp -d "${TMPDIR:-/tmp}/rover-test.XXXXXX")
+R=$T/root
+REPO=$T/repo
+export ROVER_CC="${ROVER_CC:-clang}" ROVER_CXX="${ROVER_CXX:-clang++}" ROVER_NOCHECK=1 ROVER_ZSTD_LEVEL=3
+export ROVER_NO_CHROOT=1 SOURCE_DATE_EPOCH=1765700000 ROVER_SRCCACHE=$T/srccache NO_COLOR=1 LANG=C
+[ -z "${TEST_KEEP:-}" ] && trap 'rm -rf "$T"' EXIT
+if [ -n "${TEST_SHELL:-}" ]; then      # run rover under another shell: TEST_SHELL=bash
+    printf '#!/bin/sh\nexec %s %s "$@"\n' "$TEST_SHELL" "$ROVER" >"$T/rover"; chmod +x "$T/rover"
+    ROVER=$T/rover
+fi
+
+PASS=0 FAIL=0
+ok() { PASS=$((PASS + 1)); printf '  ok    %s\n' "$1"; }
+bad() { FAIL=$((FAIL + 1)); printf '  FAIL  %s\n' "$1"; [ ! -s "$T/out" ] || sed 's/^/        | /' "$T/out" | tail -n 15; }
+# check DESCRIPTION COMMAND...   (output of COMMAND goes to $T/out)
+check() { _d=$1; shift; if "$@" >"$T/out" 2>&1; then ok "$_d"; else bad "$_d"; fi; }
+# refuse DESCRIPTION PATTERN COMMAND...: must fail and print PATTERN
+refuse() {
+    _d=$1 _p=$2; shift 2
+    if "$@" >"$T/out" 2>&1; then cp "$T/out" "$T/refused"; bad "$_d (it succeeded)"
+    elif cp "$T/out" "$T/refused"; grep -q -- "$_p" "$T/out"; then ok "$_d"
+    else bad "$_d (no \"$_p\" in the output)"; fi
+}
+section() { printf '\n%s\n' "== $*"; }
+rv() { "$ROVER" --root "$R" "$@"; }
+hello() { LD_LIBRARY_PATH=$R/usr/lib "$R/usr/bin/hello" "$@"; }
+gen_of() { basename "$(readlink "$R/run/qxd/booted")"; }
+cur_gen() { readlink "$R/qxd/gens/current"; }
+set_version() { # recipe version: copy a fixture recipe with another version
+    rm -rf "$T/recipes/$1"; mkdir -p "$T/recipes"; cp -a "$FX/$1" "$T/recipes/$1"
+    sed -i "s/^version=.*/version=$2/" "$T/recipes/$1/QBUILD"
+}
+publish() { "$ROVER" index "$REPO" --key "$T/keys/test.key" >"$T/out" 2>&1; }
+contains() { grep -q -- "$2" "$1"; }
+
+section "build and publish"
+check "key pair" "$ROVER" keygen "$T/keys" test
+mkdir -p "$REPO/pkgs"
+check "build fixtures" "$ROVER" build -o "$REPO/pkgs" "$FX/hostlibc" "$FX/libgreet" "$FX/qxd-base" \
+    "$FX/linux" "$FX/limine" "$FX/qxd-profiles" "$FX/cachegen" "$FX/extra-parts" "$FX/evil"
+check "auto split: libgreet1, libgreet-dev, libgreet-doc" \
+    test -f "$REPO/pkgs/libgreet1-1.0-1.x86-64.qpkg" -a -f "$REPO/pkgs/libgreet-dev-1.0-1.x86-64.qpkg" \
+    -a -f "$REPO/pkgs/libgreet-doc-1.0-1.x86-64.qpkg" -a ! -f "$REPO/pkgs/libgreet-1.0-1.x86-64.qpkg"
+check "first index" publish
+check "build against binary packages (makedepends)" "$ROVER" build -o "$REPO/pkgs" --repo "$REPO" "$FX/hello"
+check "second index" publish
+check "auto dependencies so:/cmd:" grep -qx 'depends=cmd:sh so:libc.so.6 so:libgreet.so.1' "$REPO/index"
+check "auto provides so:" grep -qx 'provides=so:libgreet.so.1' "$REPO/index"
+check "/etc moved to etc-defaults" sh -c "zstd -dcq '$REPO/pkgs/qxd-base-1-1.x86-64.qpkg' | tar -tf - | grep -qx usr/share/qxd/etc-defaults/motd"
+cp "$REPO/pkgs/hello-1.0-1.x86-64.qpkg" "$T/hello.a"
+"$ROVER" build -o "$T/rebuild" --repo "$REPO" "$FX/hello" >/dev/null 2>&1
+check "reproducible build (same bytes twice)" cmp "$T/hello.a" "$T/rebuild/hello-1.0-1.x86-64.qpkg"
+
+section "install a system"
+check "init root" rv init --repo "$REPO" --key "$T/keys/test.pub"
+cat >"$R/etc/qxd/system.toml" <<EOF
+# test system
+[system]
+hostname = "mars"
+timezone = "Europe/Moscow"
+locale = "ru_RU.UTF-8"
+kernel = "linux"
+kernel_cmdline = ["quiet"]
+generations_keep = 3
+
+[boot]
+loader = "limine"
+timeout = 2
+
+[storage]
+filesystem = "ext4"
+
+[hardware]
+gpu = ["virtio"]
+
+[desktop]
+profile = "tiny"
+
+[packages]
+install = []
+remove = []
+
+[users.alex]
+full_name = "Alex"
+groups = ["wheel", "audio"]
+
+[repo]
+url = ["$REPO"]
+keys = ["/etc/qxd/keys/test.pub"]
+EOF
+printf 'UUID=1234-root / btrfs rw,noatime,subvol=@ 0 1\n' >"$R/etc/fstab"
+check "rover check" rv check
+check "switch: generation 1" rv switch
+check "booted = current = 1" test "$(gen_of)" = 1 -a "$(cur_gen)" = 1
+check "/usr -> run/qxd/booted/usr" test "$(readlink "$R/usr")" = run/qxd/booted/usr
+check "program runs from the generation" sh -c "LD_LIBRARY_PATH='$R/usr/lib' '$R/usr/bin/hello' | grep -qx 'Hello, Mars, from libgreet 1.0'"
+check "farm is hard links into the store" test "$(stat -c %h "$R/qxd/gens/1/usr/bin/hello")" -ge 2
+check "/etc/hostname is a managed link" test "$(cat "$R/etc/hostname")" = mars -a -L "$R/etc/hostname"
+check "package /etc default (motd)" grep -qx 'Welcome to Qxd' "$R/etc/motd"
+check "localtime" test "$(readlink "$R/qxd/gens/1/etc/localtime")" = /usr/share/zoneinfo/Europe/Moscow
+check "system user from metadata" grep -q '^demo-daemon:x:999:' "$R/etc/passwd"
+check "user from system.toml" grep -q '^alex:x:1000:1000:Alex:/home/alex:' "$R/etc/passwd"
+check "user groups" grep -qx 'wheel:x:10:alex' "$R/etc/group"
+check "home with skeleton" test -f "$R/home/alex/.profile" -a "$(stat -c %u "$R/home/alex")" = 1000
+check "tmpfiles: /var/lib/demo" test "$(stat -c %a:%u "$R/var/lib/demo")" = 750:999
+check "service enabled" test "$(readlink "$R/var/service/getty-demo")" = ../lib/qxd/sv/getty-demo
+check "stable service dir" test "$(readlink "$R/var/lib/qxd/sv/getty-demo/run")" = /usr/share/qxd/sv/getty-demo/run
+check "trigger output" grep -qx part-a "$R/usr/share/demo/parts.cache"
+check "boot entry" grep -q 'cmdline: root=UUID=1234-root rw rootflags=subvol=@ init=/qxd/gens/1/usr/lib/qxd/qxd-boot qxd.gen=1 quiet' "$R/boot/limine.conf"
+check "kernel copied to the ESP" grep -q 'fake kernel 7.3.2' "$R/boot/qxd/7.3.2-qxd/vmlinuz"
+check "nothing to do the second time" sh -c "'$ROVER' --root '$R' switch 2>&1 | grep -q 'nothing to do'"
+check "rover owns" sh -c "'$ROVER' --root '$R' owns /bin/hello | grep -q 'hello 1.0'"
+check "rover why" sh -c "'$ROVER' --root '$R' why libgreet1 | grep -q 'hello -> libgreet1'"
+check "rover search" sh -c "'$ROVER' --root '$R' search greet | grep -q '\[i\] libgreet1'"
+check "rover verify" rv verify
+
+section "upgrade and roll back"
+set_version libgreet 2.0
+check "build libgreet 2.0" "$ROVER" build -o "$REPO/pkgs" "$T/recipes/libgreet"
+check "publish" publish
+H1=$(readlink -f "$R/usr/bin/hello")
+check "switch: generation 2" rv switch
+check "live: booted = 2" test "$(gen_of)" = 2
+check "new library in use" sh -c "LD_LIBRARY_PATH='$R/usr/lib' '$R/usr/bin/hello' | grep -q 'libgreet 2.0'"
+check "unchanged package keeps its store inode" test "$(stat -c %i "$R/qxd/gens/1/usr/bin/hello")" = "$(stat -c %i "$R/qxd/gens/2/usr/bin/hello")"
+check "diff 1 2" sh -c "'$ROVER' --root '$R' diff 1 2 | grep -qx '~ libgreet1 1.0-1 -> 2.0-1'"
+check "rollback" rv rollback
+check "back on generation 1" test "$(gen_of)" = 1 -a "$(cur_gen)" = 1
+check "old library again" sh -c "LD_LIBRARY_PATH='$R/usr/lib' '$R/usr/bin/hello' | grep -q 'libgreet 1.0'"
+check "switch --gen 2" rv switch --gen 2
+check "on generation 2" test "$(gen_of)" = 2
+
+section "config changes"
+sed -i 's/^hostname = .*/hostname = "phobos"/' "$R/etc/qxd/system.toml"
+check "hostname change makes generation 3" rv switch
+check "/etc/hostname follows" test "$(cat "$R/etc/hostname")" = phobos -a "$(gen_of)" = 3
+echo "my own motd" >"$T/motd"; rm "$R/etc/motd"; cp "$T/motd" "$R/etc/motd"
+check "install extra-parts" rv install extra-parts
+check "install edits system.toml" grep -q '^install = \["extra-parts"\]' "$R/etc/qxd/system.toml"
+check "trigger re-ran with the new input" sh -c "tr '\n' ' ' <'$R/usr/share/demo/parts.cache' | grep -qx 'part-a part-b '"
+check "store copy of the trigger output untouched" sh -c "! find '$R/qxd/store' -name parts.cache | grep -q ."
+check "admin override of /etc/motd kept" grep -qx 'my own motd' "$R/etc/motd"
+check "remove extra-parts" rv remove extra-parts
+check "trigger output without it" grep -qx part-a "$R/usr/share/demo/parts.cache"
+check "remove a profile package" rv remove cachegen
+check "... it goes into [packages].remove" grep -q '^remove = \["cachegen"\]' "$R/etc/qxd/system.toml"
+check "... and out of the system" test ! -e "$R/usr/share/demo/parts/a"
+
+section "refusals"
+cp "$R/etc/qxd/system.toml" "$T/system.toml.before"
+G=$(cur_gen)
+refuse "file conflict is refused" "conflict over files" rv install evil
+check "... system.toml restored" cmp "$R/etc/qxd/system.toml" "$T/system.toml.before"
+check "... no generation was made" test "$(cur_gen)" = "$G" -a -z "$(ls -d "$R"/qxd/gens/.build-* 2>/dev/null)"
+refuse "unknown package" "nothing provides no-such-pkg" rv install no-such-pkg
+refuse "unknown profile" 'unknown profile "kde-moon"' sh -c "sed 's/^profile = .*/profile = \"kde-moon\"/' '$R/etc/qxd/system.toml' >'$T/bad.toml' && '$ROVER' --root '$R' --config '$T/bad.toml' switch"
+refuse "hardware map: missing driver package" "nothing provides no-such-intel-driver" \
+    sh -c "sed 's/^gpu = .*/gpu = [\"intel\"]/' '$R/etc/qxd/system.toml' >'$T/bad.toml' && '$ROVER' --root '$R' --config '$T/bad.toml' switch"
+cat >"$T/bad.toml" <<'EOF'
+[system]
+hostname = 42
+colour = "red"
+channel = "nightly"
+[repo]
+url = ["x"]
+EOF
+refuse "schema: wrong type" '"system.hostname" must be str' rv --config "$T/bad.toml" check
+check "schema: all errors at once" sh -c "grep -q 'unknown key \"system.colour\"' '$T/refused' && grep -q 'stable testing bleeding' '$T/refused'"
+printf '[system]\nhostname = { a = 1 }\n' >"$T/bad.toml"
+refuse "toml: inline tables are rejected" "inline tables are not supported" rv --config "$T/bad.toml" check
+
+cp "$REPO/index" "$T/index.good"; cp "$REPO/index.sig" "$T/index.sig.good"
+echo "name=injected" >>"$REPO/index"
+refuse "tampered index" "signature is NOT valid" rv switch --force
+cp "$T/index.good" "$REPO/index"
+OLDSNAP=$(ls "$REPO"/index-* | grep -v '\.sig$' | sort | head -n 1)
+cp "$OLDSNAP" "$REPO/index"; cp "$OLDSNAP.sig" "$REPO/index.sig"
+refuse "older snapshot (freeze attack)" "older than" rv switch --force
+cp "$T/index.good" "$REPO/index"; cp "$T/index.sig.good" "$REPO/index.sig"
+Q=$REPO/pkgs/extra-parts-1-1.x86-64.qpkg
+cp "$Q" "$T/q.good"; printf 'x' >>"$Q"
+rm -rf "$R"/qxd/store/*-extra-parts-* "$R"/qxd/cache/pkgs/extra-parts-*
+refuse "tampered package" "checksum mismatch" rv install extra-parts
+cp "$T/q.good" "$Q"
+
+section "crashes"
+sed -i 's/^hostname = .*/hostname = "deimos"/' "$R/etc/qxd/system.toml"
+G=$(cur_gen)
+ROVER_CRASH_AT=BUILD rv switch >"$T/out" 2>&1
+check "crash during BUILD leaves a journal" test -f "$R/qxd/state/journal"
+check "recover discards it" sh -c "'$ROVER' --root '$R' recover 2>&1 | grep -q discarded"
+check "... system unchanged" test "$(cur_gen)" = "$G" -a "$(cat "$R/etc/hostname")" = phobos
+ROVER_CRASH_AT=ACTIVATE rv switch >"$T/out" 2>&1
+check "crash during ACTIVATE: recover completes it" sh -c "'$ROVER' --root '$R' recover 2>&1 | grep -q 'completing the interrupted activation'"
+check "... new generation active" test "$(cat "$R/etc/hostname")" = deimos -a "$(cur_gen)" != "$G"
+
+section "activation policy"
+B=$(gen_of)
+LIB=$R/qxd/gens/$B/usr/lib/libgreet.so.1.0.0
+printf '7f00-7f01 r-xp 0 08:01 1 %s\n' "$LIB" >"$T/maps"
+set_version libgreet 3.0
+check "build libgreet 3.0" "$ROVER" build -o "$REPO/pkgs" "$T/recipes/libgreet"
+check "publish" publish
+ROVER_MAPS=$T/maps rv switch >"$T/sw.out" 2>&1
+cp "$T/sw.out" "$T/sw1.out"
+check "library in use -> activation at next boot" grep -q "after a reboot" "$T/sw.out"
+check "... running system untouched, default moved" test "$(gen_of)" = "$B" -a "$(cur_gen)" != "$B"
+check "boot menu lists the new generation first" sh -c "grep '^/' '$R/boot/limine.conf' | head -n 1 | grep -q 'generation $(cur_gen) '"
+set_version linux 7.3.3
+sed -i 's/^kernel=.*/kernel=7.3.3-qxd/' "$T/recipes/linux/QBUILD"
+check "build linux 7.3.3" "$ROVER" build -o "$REPO/pkgs" "$T/recipes/linux"
+check "publish" publish
+rv switch --gen "$B" --live >/dev/null 2>&1
+rv switch >"$T/sw.out" 2>&1
+check "kernel change (activation=boot) -> next boot" grep -q "after a reboot" "$T/sw.out"
+check "both kernels on the ESP" test -f "$R/boot/qxd/7.3.2-qxd/vmlinuz" -a -f "$R/boot/qxd/7.3.3-qxd/vmlinuz"
+
+section "garbage collection"
+N=$(ls "$R/qxd/gens" | grep -c '^[0-9]*$')
+check "gc --keep 2" rv gc --keep 2
+check "old generations removed" test "$(ls "$R/qxd/gens" | grep -c '^[0-9]*$')" -lt "$N"
+check "booted and current kept" test -d "$R/qxd/gens/$(gen_of)" -a -d "$R/qxd/gens/$(cur_gen)"
+check "unreferenced store entries removed" sh -c "! ls '$R/qxd/store' | grep -q -- '-libgreet1-1.0-'"
+check "store verifies" rv verify
+F=$(find "$R/qxd/store" -path '*-hello-*/usr/bin/hello-sh' | head -n 1)
+cp "$F" "$T/hello-sh"; chmod u+w "$F"; echo "# evil" >>"$F"
+refuse "corrupted store file detected" "BROKEN" rv verify
+cat "$T/hello-sh" >"$F"
+
+printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ]

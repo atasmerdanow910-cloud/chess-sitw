@@ -1,0 +1,12 @@
+name=extra-parts
+version=1
+rev=1
+summary="More input for the trigger (fixture)"
+license=MIT
+build_style=custom
+depends="cachegen"
+
+do_install() {
+    mkdir -p "$destdir/usr/share/demo/parts"
+    echo part-b >"$destdir/usr/share/demo/parts/b"
+}

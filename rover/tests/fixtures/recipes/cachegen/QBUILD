@@ -1,0 +1,17 @@
+# Owns a generation trigger: a cache built from files of several packages.
+name=cachegen
+version=1
+rev=1
+summary="Trigger test (fixture)"
+license=MIT
+build_style=custom
+
+do_install() {
+    mkdir -p "$destdir/usr/share/demo/parts" "$destdir/usr/share/qxd/triggers"
+    echo part-a >"$destdir/usr/share/demo/parts/a"
+    cat >"$destdir/usr/share/qxd/triggers/demo-cache" <<'EOT'
+watch=usr/share/demo/parts
+output=usr/share/demo/parts.cache
+exec=cat "$QXD_GEN_ROOT"/usr/share/demo/parts/* >"$QXD_GEN_ROOT"/usr/share/demo/parts.cache
+EOT
+}

@@ -1,0 +1,11 @@
+name=limine
+version=9.0
+rev=1
+summary="Limine boot loader (test fixture)"
+license=BSD-2-Clause
+build_style=custom
+
+do_install() {
+    mkdir -p "$destdir/usr/share/limine"
+    echo "fake EFI binary" >"$destdir/usr/share/limine/BOOTX64.EFI"
+}
