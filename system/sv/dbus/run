@@ -1,0 +1,5 @@
+#!/bin/sh
+# System message bus (ships with the dbus package).
+[ -s /etc/machine-id ] || dbus-uuidgen >/etc/machine-id
+mkdir -p /run/dbus
+exec dbus-daemon --system --nofork --nopidfile

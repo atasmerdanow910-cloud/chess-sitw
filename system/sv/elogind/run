@@ -1,0 +1,4 @@
+#!/bin/sh
+# Seats and sessions (the logind API) without systemd (elogind package).
+qxd-sv-wait dbus || exit 1
+exec /usr/lib/elogind/elogind

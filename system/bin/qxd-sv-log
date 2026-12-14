@@ -1,0 +1,8 @@
+#!/bin/sh
+# log/run of a service: svlogd into /var/log/sv/<service>, rotated at 1 MB,
+# 5 old files kept (few writes to the disk).
+_s=${PWD%/log}
+_s=${_s##*/}
+mkdir -p "/var/log/sv/$_s"
+[ -f "/var/log/sv/$_s/config" ] || printf 's1000000\nn5\n' >"/var/log/sv/$_s/config"
+exec svlogd -tt "/var/log/sv/$_s"

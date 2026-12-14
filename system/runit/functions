@@ -1,0 +1,80 @@
+# Helpers of the runit stages (sourced). QXD_ROOT prefixes every path they
+# touch, so the tests can run them on a fake tree.
+# shellcheck shell=sh
+
+R=${QXD_ROOT:-}
+
+warn() { printf 'qxd: %s\n' "$*" >&2; }
+
+# mount_once TYPE DIR SOURCE OPTIONS
+mount_once() {
+    mountpoint -q "$2" || mount -t "$1" -o "$4" "$3" "$2" || warn "cannot mount $2 ($1)"
+}
+
+# trim TEXT -> TEXT without leading and trailing blanks, in $_trim.
+trim() {
+    _trim=${1#"${1%%[! 	]*}"}
+    _trim=${_trim%"${_trim##*[! 	]}"}
+}
+
+# conf_files DIR...: the *.conf files of the DIRs in name order. A name in
+# an earlier DIR hides the same name in the later ones (/etc over /usr/lib).
+conf_files() {
+    for _d in "$@"; do
+        for _f in "$R$_d"/*.conf; do
+            [ -f "$_f" ] && printf '%s %s\n' "${_f##*/}" "$_f"
+        done
+    done | LC_ALL=C sort -s -u -k1,1 | cut -d' ' -f2-
+}
+
+# sysctl.d(5): "key = value" lines; "#" and ";" start comments; a key with a
+# leading "-" may fail silently; dots in a key are path separators unless the
+# key already uses slashes. Unknown keys are reported, never created.
+sysctl_apply() {
+    conf_files /etc/sysctl.d /run/sysctl.d /usr/lib/sysctl.d | while IFS= read -r _f; do
+        while IFS= read -r _l || [ -n "$_l" ]; do
+            trim "$_l"; _l=$_trim
+            case $_l in '' | '#'* | ';'*) continue ;; esac
+            case $_l in *=*) ;; *) warn "$_f: not a key = value line: $_l"; continue ;; esac
+            trim "${_l%%=*}"; _k=$_trim
+            trim "${_l#*=}"; _v=$_trim
+            _ign=
+            case $_k in -*) _ign=1 _k=${_k#-} ;; esac
+            case $_k in */*) ;; *) _k=$(printf '%s' "$_k" | tr . /) ;; esac
+            if [ -e "$R/proc/sys/$_k" ] && printf '%s\n' "$_v" 2>/dev/null >"$R/proc/sys/$_k"; then
+                continue
+            fi
+            [ -n "$_ign" ] || warn "sysctl ${_k} = $_v: failed"
+        done <"$_f"
+    done
+}
+
+# modules-load.d(5): one module per line.
+modules_load() {
+    _m=$(conf_files /etc/modules-load.d /run/modules-load.d /usr/lib/modules-load.d |
+        while IFS= read -r _f; do sed 's/[#;].*//' "$_f"; done | tr -s ' \t\n' '   ')
+    trim "$_m"
+    # shellcheck disable=SC2086 # one word per module
+    [ -z "$_trim" ] || modprobe -ab $_trim || warn "some modules did not load: $_trim"
+}
+
+hostname_set() {
+    _h=
+    [ ! -s "$R/etc/hostname" ] || read -r _h <"$R/etc/hostname"
+    printf '%s\n' "${_h:-qxd}" >"$R/proc/sys/kernel/hostname" || warn "cannot set the host name"
+}
+
+# The console keymap from /etc/vconsole.conf (KEYMAP=us or KEYMAP=us,ru: the
+# console takes the first one).
+keymap_set() {
+    [ -r "$R/etc/vconsole.conf" ] && command -v loadkeys >/dev/null || return 0
+    _km=$(sed -n 's/^KEYMAP=//p' "$R/etc/vconsole.conf")
+    [ -z "$_km" ] || loadkeys -q "${_km%%,*}" 2>/dev/null || warn "cannot load keymap ${_km%%,*}"
+}
+
+SEED=/var/lib/qxd/random-seed
+random_seed_load() { [ ! -f "$R$SEED" ] || cat "$R$SEED" >/dev/urandom 2>/dev/null || true; }
+random_seed_save() {
+    mkdir -p "${R}${SEED%/*}"
+    (umask 077 && dd if=/dev/urandom of="$R$SEED" bs=512 count=1 2>/dev/null) || warn "cannot save the random seed"
+}

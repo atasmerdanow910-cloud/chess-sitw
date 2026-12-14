@@ -1,0 +1,18 @@
+#!/bin/sh
+# runit stage 3: stop everything and leave the disks clean. runit halts or
+# reboots afterwards, as /run/runit/reboot says.
+PATH=/usr/bin
+. /usr/lib/qxd/runit/functions
+
+# TERM, then KILL after 10 s; then the runsv processes themselves.
+sv -w 10 force-stop /var/service/* >/dev/null 2>&1
+sv exit /var/service/* >/dev/null 2>&1
+
+random_seed_save
+swapoff -a 2>/dev/null
+# Everything but the pseudo file systems; what stays busy is remounted
+# read-only. The root last.
+umount -a -r -t nosysfs,noproc,nodevtmpfs,nodevpts,notmpfs,nocgroup2,noefivarfs 2>/dev/null
+mount -o remount,ro / 2>/dev/null || warn "cannot remount / read-only"
+sync
+exit 0

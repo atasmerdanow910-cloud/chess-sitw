@@ -1,0 +1,14 @@
+#!/bin/sh
+# Cold plug, once per boot: replay the "add" events of the devices present
+# at boot, so that udevd loads their modules and applies the rules. Getty
+# and the display manager do not wait for it; a service that needs settled
+# devices says: qxd-sv-wait udev-coldplug.
+exec 2>&1
+qxd-sv-wait udevd || exit 1
+if [ ! -e /run/udev/coldplug-done ]; then
+    udevadm trigger --action=add --type=subsystems
+    udevadm trigger --action=add --type=devices
+    udevadm settle --timeout=30 || echo "udev-coldplug: some events are still being processed"
+    : >/run/udev/coldplug-done
+fi
+exec sleep infinity

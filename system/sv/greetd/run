@@ -1,0 +1,5 @@
+#!/bin/sh
+# Display manager for every desktop (greetd package).
+exec 2>&1
+qxd-sv-wait dbus elogind || exit 1
+exec greetd

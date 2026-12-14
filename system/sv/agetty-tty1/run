@@ -1,0 +1,6 @@
+#!/bin/sh
+# Login prompt on a virtual console; the directory name says which one
+# (agetty-tty1 ... agetty-tty6 share this script). GETTY_ARGS in ./conf.
+_tty=${PWD##*-}
+[ ! -r ./conf ] || . ./conf
+exec setsid agetty ${GETTY_ARGS:---noclear} "$_tty" 38400 linux
