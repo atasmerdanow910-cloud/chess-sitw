@@ -130,7 +130,6 @@ section "upgrade and roll back"
 set_version libgreet 2.0
 check "build libgreet 2.0" "$ROVER" build -o "$REPO/pkgs" "$T/recipes/libgreet"
 check "publish" publish
-H1=$(readlink -f "$R/usr/bin/hello")
 check "switch: generation 2" rv switch
 check "live: booted = 2" test "$(gen_of)" = 2
 check "new library in use" sh -c "LD_LIBRARY_PATH='$R/usr/lib' '$R/usr/bin/hello' | grep -q 'libgreet 2.0'"
@@ -165,6 +164,18 @@ refuse "file conflict is refused" "conflict over files" rv install evil
 check "... system.toml restored" cmp "$R/etc/qxd/system.toml" "$T/system.toml.before"
 check "... no generation was made" test "$(cur_gen)" = "$G" -a -z "$(ls -d "$R"/qxd/gens/.build-* 2>/dev/null)"
 refuse "unknown package" "nothing provides no-such-pkg" rv install no-such-pkg
+# A signed package with an entry named "usr<newline>.qxd" next to usr/: a
+# line-based check (ls | grep) would see only "usr" and ".qxd".
+mkdir -p "$T/sneaky" && zstd -dcq "$(ls "$REPO"/pkgs/hello-*.qpkg | head -n 1)" | tar -C "$T/sneaky" -xf -
+sed -i 's/^name=hello$/name=sneaky/' "$T/sneaky/.qxd/meta"
+NL='
+'
+mkdir "$T/sneaky/usr$NL.qxd" && echo boo >"$T/sneaky/usr$NL.qxd/x"
+(cd "$T/sneaky" && tar -cf - .qxd/meta .qxd/files usr "usr$NL.qxd") | zstd -q >"$REPO/pkgs/sneaky-1.0-1.x86-64.qpkg"
+publish
+refuse "files outside /usr are refused, whatever their names" "files outside /usr" rv install sneaky
+check "... no generation was made" test "$(cur_gen)" = "$G"
+rm "$REPO/pkgs/sneaky-1.0-1.x86-64.qpkg"; publish
 refuse "unknown profile" 'unknown profile "kde-moon"' sh -c "sed 's/^profile = .*/profile = \"kde-moon\"/' '$R/etc/qxd/system.toml' >'$T/bad.toml' && '$ROVER' --root '$R' --config '$T/bad.toml' switch"
 refuse "hardware map: missing driver package" "nothing provides no-such-intel-driver" \
     sh -c "sed 's/^gpu = .*/gpu = [\"intel\"]/' '$R/etc/qxd/system.toml' >'$T/bad.toml' && '$ROVER' --root '$R' --config '$T/bad.toml' switch"
@@ -178,12 +189,17 @@ url = ["x"]
 EOF
 refuse "schema: wrong type" '"system.hostname" must be str' rv --config "$T/bad.toml" check
 check "schema: all errors at once" sh -c "grep -q 'unknown key \"system.colour\"' '$T/refused' && grep -q 'stable testing bleeding' '$T/refused'"
+sed 's|^timezone = .*|timezone = "../../etc/shadow"|; s|^hostname = .*|hostname = "mars/../evil"|' "$R/etc/qxd/system.toml" >"$T/bad.toml"
+refuse "schema: timezone must be a zone name" '"system.timezone" = "../../etc/shadow" is not a valid value' rv --config "$T/bad.toml" check
+check "... and the host name" grep -q '"system.hostname" = "mars/../evil" is not a valid value' "$T/refused"
 printf '[system]\nhostname = { a = 1 }\n' >"$T/bad.toml"
 refuse "toml: inline tables are rejected" "inline tables are not supported" rv --config "$T/bad.toml" check
 
 cp "$REPO/index" "$T/index.good"; cp "$REPO/index.sig" "$T/index.sig.good"
 echo "name=injected" >>"$REPO/index"
 refuse "tampered index" "signature is NOT valid" rv switch --force
+sed 's|keys/test.pub|keys/lost.pub|' "$R/etc/qxd/system.toml" >"$T/nokey.toml"
+refuse "missing key file is named" "no repository key file: $R/etc/qxd/keys/lost.pub" rv --config "$T/nokey.toml" switch --dry-run
 cp "$T/index.good" "$REPO/index"
 OLDSNAP=$(ls "$REPO"/index-* | grep -v '\.sig$' | sort | head -n 1)
 cp "$OLDSNAP" "$REPO/index"; cp "$OLDSNAP.sig" "$REPO/index.sig"
@@ -238,6 +254,20 @@ F=$(find "$R/qxd/store" -path '*-hello-*/usr/bin/hello-sh' | head -n 1)
 cp "$F" "$T/hello-sh"; chmod u+w "$F"; echo "# evil" >>"$F"
 refuse "corrupted store file detected" "BROKEN" rv verify
 cat "$T/hello-sh" >"$F"
+
+section "machine facts in the boot menu"
+cp "$R/etc/fstab" "$T/fstab.saved"
+fallocate -l 4M "$R/swapfile" && sync "$R/swapfile"
+OFF=$(filefrag -v "$R/swapfile" | awk '$1 == "0:" { sub(/\.\..*/, "", $4); print $4; exit }')
+printf 'UUID=1234-root / ext4 rw,noatime 0 1\n/swapfile none swap defaults 0 0\n' >"$R/etc/fstab"
+printf '# <name> <device> <key> <options>\nqxdroot UUID=abcd-luks none luks,discard,x-initrd.attach\ndata UUID=ef01 /etc/keys/data luks\n' >"$R/etc/crypttab"
+check "rover boot" rv boot
+check "LUKS root from /etc/crypttab (x-initrd.attach only)" sh -c "grep -q 'cmdline: root=UUID=1234-root rw qxd.luks=qxdroot:UUID=abcd-luks resume=' '$R/boot/limine.conf' && ! grep -q 'qxd.luks=data' '$R/boot/limine.conf'"
+check "hibernation: resume= and the swap file offset from /etc/fstab" grep -q "resume=UUID=1234-root resume_offset=$OFF init=" "$R/boot/limine.conf"
+rm "$R/swapfile"
+rv boot >"$T/sw.out" 2>&1
+check "a missing swap file is named, resume= left out" sh -c "grep -q 'cannot find where /swapfile starts' '$T/sw.out' && ! grep -q 'resume=' '$R/boot/limine.conf'"
+cp "$T/fstab.saved" "$R/etc/fstab"; rm "$R/etc/crypttab"
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

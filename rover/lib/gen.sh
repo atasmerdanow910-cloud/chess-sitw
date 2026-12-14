@@ -449,6 +449,32 @@ kernel_install() { # gen kver esp
     fi
 }
 
+# Machine facts for the kernel command line come from the standard files, as
+# root= comes from /etc/fstab, so system.toml stays the same on every machine:
+#   /etc/crypttab entries with x-initrd.attach -> qxd.luks=NAME:DEVICE
+#   the first swap file in /etc/fstab          -> resume=ROOT resume_offset=N
+boot_machine_args() {
+    local _root _sw _fs _off
+    _root=$1
+    [ ! -f "$RR/etc/crypttab" ] ||
+        awk '$1 !~ /^#/ && NF >= 4 && $4 ~ /(^|,)x-initrd\.attach(,|$)/ { printf " qxd.luks=%s:%s", $1, $2 }' "$RR/etc/crypttab"
+    _sw=$(awk '$1 !~ /^#/ && $3 == "swap" && $1 ~ /^\// { print $1; exit }' "$RR/etc/fstab" 2>/dev/null || true)
+    [ -n "$_sw" ] && [ -n "$_root" ] || return 0
+    _fs=$(awk '$1 !~ /^#/ && $2 == "/" { print $3; exit }' "$RR/etc/fstab")
+    # The offset of the file's first block, in pages (4 KiB blocks = pages).
+    case $_fs in
+    btrfs) _off=$(btrfs inspect-internal map-swapfile -r "$RR$_sw" 2>/dev/null || true) ;;
+    *) _off=$(filefrag -v "$RR$_sw" 2>/dev/null | awk '$1 == "0:" { sub(/\.\..*/, "", $4); print $4; exit }' || true) ;;
+    esac
+    case $_off in
+    '' | 0 | *[!0-9]*) # 0: not allocated yet (delayed allocation)
+        warn "$(t "hibernation: cannot find where $_sw starts on the disk; resume= left out" \
+                  "гибернация: не удалось найти начало $_sw на диске; resume= не добавлен")"
+        return 0 ;;
+    esac
+    printf ' resume=%s resume_offset=%s' "$_root" "$_off"
+}
+
 boot_update() {
     local _esp _root _ropt _cmd _sv _extra _cur _n _k
     [ "$(cfg_get boot.loader limine)" = limine ] || return 0
@@ -460,6 +486,7 @@ boot_update() {
     _cmd="${_root:+root=$_root }rw"
     _sv=$(printf '%s' "$_ropt" | tr , '\n' | sed -n 's/^subvol=//p' | head -n 1)
     [ -z "$_sv" ] || _cmd="$_cmd rootflags=subvol=$_sv"
+    _cmd=$_cmd$(boot_machine_args "$_root")
     _extra=$(cfg_list system.kernel_cmdline | tr '\n' ' ')
     [ "$(cfg_get boot.auto_rollback true)" = true ] || _extra="$_extra qxd.autorollback=0"
     _cur=$(gen_current)

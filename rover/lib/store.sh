@@ -38,7 +38,7 @@ pkg_meta() { zstd -dcq "$1" | tar -xOf - --occurrence=1 .qxd/meta; }
 # Unpack a .qpkg into the store after full verification. Prints the store id.
 # $2 (optional): the id the signed repository index promises.
 store_add() {
-    local _q _want _t _id _extra
+    local _q _want _t _id _extra _f
     _q=$1 _want=${2:-}
     if [ -n "$_want" ] && [ -d "$STORE/$_want" ]; then
         printf '%s\n' "$_want"; return 0
@@ -57,7 +57,12 @@ store_add() {
                  "$_q: идентификатор содержимого $_id не совпадает с индексом ($_want)")"
     fi
     # Anything outside usr/ and .qxd/ is a policy violation.
-    _extra=$(cd "$_t" && ls -A | grep -vx -e usr -e .qxd || true)
+    # (a glob, not ls: a name with a newline in it cannot hide)
+    _extra=
+    for _f in "$_t"/* "$_t"/.[!.]* "$_t"/..?*; do
+        [ -e "$_f" ] || [ -L "$_f" ] || continue
+        case ${_f##*/} in usr | .qxd) ;; *) _extra="$_extra ${_f##*/}" ;; esac
+    done
     [ -z "$_extra" ] || { rm -rf "$_t"; die "$_q: $(t 'files outside /usr' 'файлы вне /usr'): $_extra"; }
     manifest_gen "$_t" >"$ROVER_TMP/manifest.check"
     if ! cmp -s "$ROVER_TMP/manifest.check" "$_t/.qxd/files"; then
@@ -101,7 +106,7 @@ store_gc() {
         [ -d "$_d" ] || continue
         _id=$(basename "$_d")
         if ! grep -qxF "$_id" "$ROVER_TMP/referenced"; then
-            rm -rf "$STORE/$_id"; _n=$((_n + 1))
+            rm -rf "${STORE:?}/$_id"; _n=$((_n + 1))
         fi
     done
     rm -rf "$STORE"/.tmp-* 2>/dev/null || true

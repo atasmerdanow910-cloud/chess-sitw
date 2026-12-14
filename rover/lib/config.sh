@@ -17,12 +17,13 @@ config_load() {
 # Strict schema check: unknown keys, wrong types and values outside the
 # allowed set are all errors, reported together.
 config_validate() {
-    awk -F'\t' -v SCHEMA="$ROVER_SHARE/schema" -v FNAME="$2" '
+    awk -F'\t' -v SCHEMA="${CFG_SCHEMA:-$ROVER_SHARE/schema}" -v FNAME="$2" '
     BEGIN {
         while ((getline l < SCHEMA) > 0) {
             if (l ~ /^[ \t]*(#|$)/) continue
             m = split(l, f, /[ \t]+/)
-            n++; pat[n] = f[1]; typ[n] = f[2]; allow[n] = ""
+            n++; pat[n] = f[1]; typ[n] = f[2]; allow[n] = ""; like[n] = ""
+            if (f[3] ~ /^~/) { like[n] = "^(" substr(f[3], 2) ")$"; m = 2 }
             for (i = 3; i <= m; i++) allow[n] = allow[n] " " f[i]
             if (allow[n] != "") allow[n] = allow[n] " "
             re = f[1]; gsub(/\./, "\\.", re); gsub(/\*/, "[^.]+", re)
@@ -37,6 +38,8 @@ config_validate() {
         if ($2 != typ[hit]) {
             err = err sprintf("%s: \"%s\" must be %s, not %s\n", FNAME, $1, typ[hit], $2); next
         }
+        if (like[hit] != "" && $3 !~ like[hit])
+            err = err sprintf("%s: \"%s\" = \"%s\" is not a valid value\n", FNAME, $1, $3)
         if (allow[hit] != "" && index(allow[hit], " " $3 " ") == 0)
             err = err sprintf("%s: \"%s\" = \"%s\"; allowed:%s\n", FNAME, $1, $3, substr(allow[hit], 1, length(allow[hit]) - 1))
     }

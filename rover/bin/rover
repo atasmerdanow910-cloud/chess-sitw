@@ -50,6 +50,7 @@ rover — менеджер пакетов и системы Qxd Linux
   gens                    список поколений        diff [A [B]]   разница поколений
   gc [--keep N]           удалить старые поколения и неиспользуемые пакеты
   check                   проверить конфигурацию   recover   завершить прерванную транзакцию
+  boot                    пересобрать меню загрузки (после правки /etc/fstab, /etc/crypttab)
   boot-ok                 отметить загрузку успешной (сервис qxd-boot-ok)
 Пакеты:
   search СЛОВО   info ПАКЕТ   files ПАКЕТ   owns ПУТЬ   why ПАКЕТ   verify [ПАКЕТ...]
@@ -72,6 +73,7 @@ System:
   gens                    list generations        diff [A [B]]   compare generations
   gc [--keep N]           delete old generations and unused packages
   check                   validate the config      recover   finish an interrupted transaction
+  boot                    rebuild the boot menu (after editing /etc/fstab, /etc/crypttab)
   boot-ok                 mark the running boot as good (qxd-boot-ok service)
 Packages:
   search WORD   info PKG   files PKG   owns PATH   why PKG   verify [PKG...]
@@ -516,6 +518,17 @@ cmd_index() {
 
 cmd_keygen() { [ $# -ge 1 ] || die "rover keygen DIR [NAME]"; repo_keygen "$@"; }
 cmd_boot_ok() { need_qxd_root; rover_tmp; rover_lock; boot_ok; }
+# Rebuild the boot menu from the generations and the machine facts in
+# /etc/fstab and /etc/crypttab (after editing them, or a new initramfs).
+cmd_boot() {
+    local _cur
+    need_qxd_root; rover_tmp; rover_lock
+    _cur=$(gen_current)
+    [ -n "$_cur" ] || die "$(t "no generation yet: run rover switch" "поколений ещё нет: выполните rover switch")"
+    config_load "$GENS/$_cur/config.toml"
+    boot_update
+    say "$(t "boot menu rebuilt: $(cfg_get boot.esp /boot)/limine.conf" "меню загрузки обновлено: $(cfg_get boot.esp /boot)/limine.conf")"
+}
 cmd_recover() { need_qxd_root; rover_tmp; rover_lock; rover_recover; }
 
 _cmd=${1:-help}
@@ -524,6 +537,7 @@ case $_cmd in
 init | check | switch | rollback | gens | diff | gc | install | remove | search | info | files | owns | why | verify | build | index | keygen | recover)
     "cmd_$_cmd" "$@" ;;
 boot-ok) cmd_boot_ok "$@" ;;
+boot) cmd_boot "$@" ;;
 version) echo "rover $ROVER_VERSION" ;;
 help) usage ;;
 *) usage >&2; die "$(t "unknown command $_cmd" "неизвестная команда $_cmd")" ;;

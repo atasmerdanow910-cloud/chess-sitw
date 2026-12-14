@@ -109,7 +109,7 @@ repo_get() {
 # REPO_INDEX. Refuses an index older than the last one seen (freeze attack),
 # unless the config pins a snapshot.
 repo_sync() {
-    local _keys _kp _k _pin _iname _new _old
+    local _keys _kp _k _have _pin _iname _new _old
     REPO_URL=$(cfg_list repo.url | head -n 1)
     [ -n "$REPO_URL" ] || die "$(t 'no [repo].url in the config' 'в конфиге нет [repo].url')"
     _keys=$(cfg_list repo.keys)
@@ -122,8 +122,9 @@ repo_sync() {
         repo_get "$REPO_URL/$_iname.sig" "$REPO_INDEX.new.sig" ||
         die "$(t "cannot download $_iname from $REPO_URL" "не удалось скачать $_iname с $REPO_URL")"
     # Keys are paths inside the target system.
-    _kp=
-    for _k in $_keys; do _kp="$_kp $RR$_k"; done
+    _kp= _have=
+    for _k in $_keys; do _kp="$_kp $RR$_k"; [ ! -f "$RR$_k" ] || _have=1; done
+    [ -n "$_have" ] || die "$(t "no repository key file:$_kp" "нет файла ключа репозитория:$_kp")"
     # shellcheck disable=SC2086
     repo_verify "$REPO_INDEX.new" $_kp ||
         die "$(t 'repository index signature is NOT valid - refusing to use it' \
