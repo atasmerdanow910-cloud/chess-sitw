@@ -237,6 +237,13 @@ build_recipe() {
     # 7. Metadata, automatic dependencies, archives.
     _input=$({
         cat "$recipedir/QBUILD"; cat "$recipedir"/patches/*.patch 2>/dev/null || true
+        # In-tree sources (no URL) count with their content, not their SKIP.
+        for _s in $source; do
+            case $_s in *://*) continue ;; esac
+            (cd "$recipedir" && find "$_s" \( -type f -o -type l \) | LC_ALL=C sort | while IFS= read -r _x; do
+                if [ -L "$_x" ]; then echo "$_x -> $(readlink "$_x")"; else sha256sum "$_x"; fi
+            done)
+        done
         echo "$sha256 $ISA $CFLAGS $LDFLAGS ${ROVER_OPTIONS:-} $ROVER_VERSION" | sed "s|$W|@W@|g"
         cat "$W/bplan" 2>/dev/null | cut -f1 || true
         "$CC" --version 2>/dev/null | head -n 1

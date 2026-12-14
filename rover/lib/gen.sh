@@ -436,6 +436,25 @@ runtime_switch() {
     users_sync "$1"
     tmpfiles_sync "$1"
     services_sync "$1" "$_prev"
+    echo "$1" | atomic_write "$STATE/activated"
+}
+
+# At every boot (runit stage 1): the generation qxd-boot picked may not be the
+# one whose /etc links, users, tmpfiles and services were synced last (after
+# switch --boot, a fallback to the last good generation, or a pick in the boot
+# menu). /usr already follows /run/qxd/booted; this brings the rest along.
+gen_activate_booted() {
+    local _b
+    _b=$(gen_booted)
+    [ -n "$_b" ] && [ -d "$GENS/$_b" ] || die "$(t 'no booted generation' 'нет загруженного поколения')"
+    if [ "$(cat "$STATE/activated" 2>/dev/null || true)" = "$_b" ]; then return 0; fi
+    config_load "$GENS/$_b/config.toml"
+    etc_sync "$_b"
+    users_sync "$_b"
+    tmpfiles_sync "$_b"
+    services_sync "$_b" ""
+    echo "$_b" | atomic_write "$STATE/activated"
+    say "$(t "generation $_b activated" "поколение $_b активировано")"
 }
 
 # --- boot menu (Limine) ----------------------------------------------------------------

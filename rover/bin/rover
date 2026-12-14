@@ -50,6 +50,8 @@ rover — менеджер пакетов и системы Qxd Linux
   gens                    список поколений        diff [A [B]]   разница поколений
   gc [--keep N]           удалить старые поколения и неиспользуемые пакеты
   check                   проверить конфигурацию   recover   завершить прерванную транзакцию
+  activate                применить /etc, пользователей и сервисы загруженного поколения
+                          (выполняется при каждой загрузке, runit stage 1)
   boot                    пересобрать меню загрузки (после правки /etc/fstab, /etc/crypttab)
   boot-ok                 отметить загрузку успешной (сервис qxd-boot-ok)
 Пакеты:
@@ -73,6 +75,8 @@ System:
   gens                    list generations        diff [A [B]]   compare generations
   gc [--keep N]           delete old generations and unused packages
   check                   validate the config      recover   finish an interrupted transaction
+  activate                bring /etc, users and services to the booted generation
+                          (run at every boot by runit stage 1)
   boot                    rebuild the boot menu (after editing /etc/fstab, /etc/crypttab)
   boot-ok                 mark the running boot as good (qxd-boot-ok service)
 Packages:
@@ -530,11 +534,12 @@ cmd_boot() {
     say "$(t "boot menu rebuilt: $(cfg_get boot.esp /boot)/limine.conf" "меню загрузки обновлено: $(cfg_get boot.esp /boot)/limine.conf")"
 }
 cmd_recover() { need_qxd_root; rover_tmp; rover_lock; rover_recover; }
+cmd_activate() { need_qxd_root; rover_tmp; rover_lock; gen_activate_booted; }
 
 _cmd=${1:-help}
 [ $# -eq 0 ] || shift
 case $_cmd in
-init | check | switch | rollback | gens | diff | gc | install | remove | search | info | files | owns | why | verify | build | index | keygen | recover)
+init | check | switch | rollback | gens | diff | gc | install | remove | search | info | files | owns | why | verify | build | index | keygen | recover | activate)
     "cmd_$_cmd" "$@" ;;
 boot-ok) cmd_boot_ok "$@" ;;
 boot) cmd_boot "$@" ;;

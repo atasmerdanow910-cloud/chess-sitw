@@ -239,9 +239,18 @@ sed -i 's/^kernel=.*/kernel=7.3.3-qxd/' "$T/recipes/linux/QBUILD"
 check "build linux 7.3.3" "$ROVER" build -o "$REPO/pkgs" "$T/recipes/linux"
 check "publish" publish
 rv switch --gen "$B" --live >/dev/null 2>&1
+printf '\n[users.bob]\nfull_name = "Bob"\n' >>"$R/etc/qxd/system.toml"
 rv switch >"$T/sw.out" 2>&1
 check "kernel change (activation=boot) -> next boot" grep -q "after a reboot" "$T/sw.out"
 check "both kernels on the ESP" test -f "$R/boot/qxd/7.3.2-qxd/vmlinuz" -a -f "$R/boot/qxd/7.3.3-qxd/vmlinuz"
+check "... the new user waits for the reboot" sh -c "! grep -q '^bob:' '$R/etc/passwd'"
+# Reboot: qxd-boot points /run/qxd/booted at the default generation, then
+# runit stage 1 runs rover activate.
+ln -sfn "../../qxd/gens/$(cur_gen)" "$R/run/qxd/booted"
+check "rover activate after the reboot" rv activate
+check "... the new user exists now" grep -q '^bob:x:' "$R/etc/passwd"
+check "... and is recorded" test "$(cat "$R/qxd/state/activated")" = "$(cur_gen)"
+check "... a second run has nothing to do" sh -c "test -z \"\$('$ROVER' --root '$R' activate 2>&1)\""
 
 section "garbage collection"
 N=$(ls "$R/qxd/gens" | grep -c '^[0-9]*$')
