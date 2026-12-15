@@ -1,0 +1,4 @@
+node_modules/
+package-lock.json
+# temporary files of scripts/build.sh
+output/.*

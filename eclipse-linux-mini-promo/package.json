@@ -1,0 +1,12 @@
+{
+  "name": "eclipse-linux-mini-promo",
+  "private": true,
+  "description": "Promo video for Eclipse Linux Mini: HTML/SVG animation rendered frame by frame to MP4",
+  "scripts": {
+    "build": "./scripts/build.sh",
+    "preview": "python3 -m http.server 8000"
+  },
+  "devDependencies": {
+    "playwright": "^1.50.0"
+  }
+}

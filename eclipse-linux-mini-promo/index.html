@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Eclipse Linux Mini — promo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="assets/fonts/fonts.css">
+<style>
+  :root {
+    --beige: #ECE5D4;       /* light beige background            */
+    --cream: #F5F0E5;       /* lighter beige (plastic, windows)   */
+    --sand:  #D8CDB4;       /* darker beige (details)             */
+    --green: #234D30;       /* brand green, sampled from the logo */
+    --ink:   #141414;       /* black                              */
+  }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body { display: grid; place-items: center; }
+  #viewport { width: 1920px; height: 1080px; position: relative; transform-origin: 0 0; }
+  #stage {
+    position: absolute; inset: 0; overflow: hidden; background: var(--beige); color: var(--ink);
+    font-family: 'Jost', sans-serif; text-rendering: geometricPrecision;
+    -webkit-font-smoothing: antialiased; font-kerning: normal;
+  }
+  .abs { position: absolute; top: 0; left: 0; }
+  .center-x { left: 0; right: 0; text-align: center; }
+  .logo { display: block; }
+
+  /* typography */
+  .title { font-weight: 500; font-size: 70px; line-height: 1; letter-spacing: .3em; padding-left: .3em; white-space: nowrap; }
+  .title .ch { display: inline-block; white-space: pre; }
+  .kicker { font-family: 'IBM Plex Mono', monospace; font-weight: 400; font-size: 28px; line-height: 1;
+            letter-spacing: .38em; padding-left: .38em; color: var(--green); white-space: nowrap; }
+  .headline { font-weight: 400; font-size: 70px; line-height: 1.12; white-space: nowrap; }
+  .headline .line { display: block; }
+  .rule { height: 4px; background: var(--green); transform-origin: 0 50%; }
+  .facts { width: 700px; }
+  .fact { position: absolute; left: 0; width: 700px; height: 112px; }
+  .fact .hair { position: absolute; left: 0; top: 0; width: 100%; height: 2px; background: rgba(20,20,20,.28); transform-origin: 0 50%; }
+  .fact .idx { position: absolute; left: 0; top: 50px; font-family: 'IBM Plex Mono', monospace; font-weight: 500;
+               font-size: 24px; line-height: 1; letter-spacing: .08em; color: var(--green); }
+  .fact .txt { position: absolute; left: 84px; top: 30px; font-size: 52px; line-height: 1; white-space: nowrap; }
+  .fact.closing { height: 2px; }
+  .slogan { font-weight: 400; font-size: 44px; line-height: 1; letter-spacing: .01em; white-space: nowrap; color: #262626; }
+  .slogan span { display: inline-block; }
+  .soon { display: flex; align-items: center; justify-content: center; gap: 26px; }
+  .soon .bar { width: 90px; height: 2px; background: var(--green); }
+  .soon .bar.l { transform-origin: 100% 50%; }
+  .soon .bar.r { transform-origin: 0 50%; }
+  .soon .label { font-family: 'IBM Plex Mono', monospace; font-weight: 500; font-size: 30px; line-height: 1;
+                 letter-spacing: .14em; padding-left: .14em; color: var(--green); white-space: nowrap; }
+  #curtain { position: absolute; inset: 0; background: #000; }
+</style>
+</head>
+<body>
+<div id="viewport">
+<div id="stage">
+
+  <!-- ===== Scene 1 / 5: logo, title, kicker =========================== -->
+  <!-- the logo is drawn inline from assets/logo.svg (exact vector, uniform scale only) -->
+  <svg id="logoDefs" width="0" height="0" style="position:absolute"><defs></defs></svg>
+  <svg id="logo" class="abs logo" role="img" aria-label="Eclipse Linux Mini" overflow="visible"><use href="#logoSym"/></svg>
+  <div id="title1" class="abs center-x title">ECLIPSE LINUX MINI</div>
+  <div id="kicker1" class="abs center-x kicker">BEYOND THE FAMILIAR</div>
+
+  <!-- ===== Scene 2 / 3: the computer ================================== -->
+  <svg id="pc" class="abs" width="640" height="620" viewBox="0 0 640 620" overflow="visible">
+    <defs>
+      <clipPath id="screenClip"><rect x="120" y="40" width="400" height="300" rx="22"/></clipPath>
+      <clipPath id="crtClip"><rect id="crtRect" x="320" y="190" width="0" height="0"/></clipPath>
+    </defs>
+    <g id="pcArt" stroke="#141414" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+      <!-- monitor -->
+      <rect x="80" y="2" width="480" height="402" rx="30" fill="#F5F0E5"/>
+      <rect x="120" y="40" width="400" height="300" rx="22" fill="#1B1E1B"/>
+      <g clip-path="url(#screenClip)" stroke="none">
+        <g clip-path="url(#crtClip)">
+          <rect x="120" y="40" width="400" height="300" fill="#234D30"/>
+          <!-- top panel -->
+          <g id="dPanel">
+            <rect x="120" y="40" width="400" height="22" fill="#141414"/>
+            <circle cx="138" cy="51" r="5.5" fill="#ECE5D4"/>
+            <rect x="154" y="48" width="38" height="6" rx="3" fill="#ECE5D4" opacity=".55"/>
+            <rect x="466" y="47" width="38" height="8" rx="4" fill="#ECE5D4" opacity=".85"/>
+          </g>
+          <!-- terminal -->
+          <g id="dTerm">
+            <rect x="146" y="84" width="214" height="146" rx="6" fill="#141414"/>
+            <rect x="146" y="84" width="214" height="22" rx="6" fill="#ECE5D4"/>
+            <rect x="146" y="98" width="214" height="8" fill="#ECE5D4"/>
+            <rect x="156" y="91" width="9" height="9" rx="2" fill="#141414"/>
+            <rect x="173" y="92" width="44" height="6" rx="3" fill="#141414" opacity=".35"/>
+            <text x="160" y="132" font-family="IBM Plex Mono" font-weight="500" font-size="15" fill="#8FC09D">$</text>
+            <rect x="176" y="122" width="96" height="7" rx="3.5" fill="#ECE5D4" opacity=".85"/>
+            <rect x="160" y="142" width="170" height="7" rx="3.5" fill="#ECE5D4" opacity=".38"/>
+            <rect x="160" y="158" width="134" height="7" rx="3.5" fill="#ECE5D4" opacity=".38"/>
+            <rect x="160" y="174" width="152" height="7" rx="3.5" fill="#ECE5D4" opacity=".38"/>
+            <text x="160" y="205" font-family="IBM Plex Mono" font-weight="500" font-size="15" fill="#8FC09D">$</text>
+            <rect id="cursor" x="176" y="193" width="10" height="15" fill="#ECE5D4"/>
+          </g>
+          <!-- "about" window -->
+          <g id="dAbout">
+            <rect x="314" y="142" width="182" height="152" rx="6" fill="#F5F0E5"/>
+            <rect x="314" y="142" width="182" height="22" rx="6" fill="#D8CDB4"/>
+            <rect x="314" y="156" width="182" height="8" fill="#D8CDB4"/>
+            <rect x="324" y="149" width="9" height="9" rx="2" fill="#141414"/>
+            <use id="aboutLogo" href="#logoSym" x="385" y="178" width="40" height="40"/>
+            <rect x="351" y="234" width="108" height="8" rx="4" fill="#141414" opacity=".8"/>
+            <rect x="366" y="252" width="78" height="6" rx="3" fill="#141414" opacity=".3"/>
+            <rect x="374" y="268" width="62" height="6" rx="3" fill="#234D30" opacity=".55"/>
+          </g>
+          <!-- dock -->
+          <g id="dDock">
+            <rect x="242" y="302" width="156" height="28" rx="8" fill="#141414" opacity=".88"/>
+            <rect x="254" y="309" width="14" height="14" rx="3" fill="#ECE5D4"/>
+            <rect x="282" y="309" width="14" height="14" rx="3" fill="#8FC09D"/>
+            <rect x="310" y="309" width="14" height="14" rx="3" fill="#D8CDB4"/>
+            <rect x="338" y="309" width="14" height="14" rx="3" fill="#ECE5D4"/>
+            <rect x="366" y="309" width="14" height="14" rx="3" fill="#8FC09D"/>
+          </g>
+        </g>
+        <!-- CRT power-on line -->
+        <rect id="crtLine" x="120" y="188" width="400" height="4" fill="#ECE5D4" opacity="0"/>
+      </g>
+      <rect x="120" y="40" width="400" height="300" rx="22" fill="none"/>
+      <!-- bezel details -->
+      <rect x="120" y="366" width="70" height="8" rx="4" fill="#D8CDB4" stroke="none"/>
+      <rect x="452" y="366" width="26" height="8" rx="4" fill="#D8CDB4" stroke="none"/>
+      <circle id="led" cx="506" cy="370" r="7" fill="#D8CDB4" stroke-width="3"/>
+      <!-- stand -->
+      <path d="M248 404 H392 L414 430 H226 Z" fill="#D8CDB4"/>
+      <!-- system unit -->
+      <rect x="22" y="430" width="596" height="100" rx="12" fill="#F5F0E5"/>
+      <rect x="64" y="456" width="196" height="48" rx="6" fill="#ECE5D4" stroke-width="3"/>
+      <rect x="86" y="476" width="132" height="8" rx="4" fill="#141414" stroke="none"/>
+      <rect x="228" y="474" width="18" height="12" rx="3" fill="#D8CDB4" stroke-width="2.5"/>
+      <g stroke-width="3">
+        <line x1="404" y1="462" x2="404" y2="498"/><line x1="420" y1="462" x2="420" y2="498"/>
+        <line x1="436" y1="462" x2="436" y2="498"/><line x1="452" y1="462" x2="452" y2="498"/>
+        <line x1="468" y1="462" x2="468" y2="498"/>
+      </g>
+      <circle cx="566" cy="480" r="13" fill="#D8CDB4" stroke-width="3"/>
+      <!-- keyboard -->
+      <path d="M72 548 H568 L606 612 H34 Z" fill="#F5F0E5"/>
+      <g stroke="none" fill="#D8CDB4">
+        <rect x="88"  y="558" width="464" height="12" rx="4"/>
+        <rect x="74"  y="576" width="492" height="12" rx="4"/>
+        <rect x="190" y="594" width="260" height="11" rx="4"/>
+      </g>
+      <g stroke="#F5F0E5" stroke-width="3">
+        <line x1="127" y1="556" x2="127" y2="572"/><line x1="166" y1="556" x2="166" y2="572"/>
+        <line x1="205" y1="556" x2="205" y2="572"/><line x1="244" y1="556" x2="244" y2="572"/>
+        <line x1="283" y1="556" x2="283" y2="572"/><line x1="322" y1="556" x2="322" y2="572"/>
+        <line x1="361" y1="556" x2="361" y2="572"/><line x1="400" y1="556" x2="400" y2="572"/>
+        <line x1="439" y1="556" x2="439" y2="572"/><line x1="478" y1="556" x2="478" y2="572"/>
+        <line x1="517" y1="556" x2="517" y2="572"/>
+        <line x1="115" y1="574" x2="115" y2="590"/><line x1="156" y1="574" x2="156" y2="590"/>
+        <line x1="197" y1="574" x2="197" y2="590"/><line x1="238" y1="574" x2="238" y2="590"/>
+        <line x1="279" y1="574" x2="279" y2="590"/><line x1="320" y1="574" x2="320" y2="590"/>
+        <line x1="361" y1="574" x2="361" y2="590"/><line x1="402" y1="574" x2="402" y2="590"/>
+        <line x1="443" y1="574" x2="443" y2="590"/><line x1="484" y1="574" x2="484" y2="590"/>
+        <line x1="525" y1="574" x2="525" y2="590"/>
+      </g>
+    </g>
+    <!-- silhouette: the same outer shapes, solid black -->
+    <g id="pcSil" fill="#141414" stroke="#141414" stroke-width="4" stroke-linejoin="round">
+      <rect x="80" y="2" width="480" height="402" rx="30"/>
+      <path d="M248 404 H392 L414 430 H226 Z"/>
+      <rect x="22" y="430" width="596" height="100" rx="12"/>
+      <path d="M72 548 H568 L606 612 H34 Z"/>
+    </g>
+  </svg>
+
+  <div id="rLines" class="abs headline" style="left:1010px; top:440px">
+    <div id="rRule" class="rule" style="width:64px; margin-bottom:34px"></div>
+    <span class="line" id="rL1">Новая жизнь</span>
+    <span class="line" id="rL2">старого оборудования.</span>
+  </div>
+
+  <div id="facts" class="abs facts" style="left:1010px; top:372px">
+    <div class="fact" id="f1" style="top:0"><div class="hair"></div><div class="idx">01</div><div class="txt">Based on Tiny Core Linux</div></div>
+    <div class="fact" id="f2" style="top:112px"><div class="hair"></div><div class="idx">02</div><div class="txt">BusyBox Init</div></div>
+    <div class="fact" id="f3" style="top:224px"><div class="hair"></div><div class="idx">03</div><div class="txt">Designed for older PCs</div></div>
+    <div class="fact closing" id="f4" style="top:336px"><div class="hair"></div></div>
+  </div>
+
+  <!-- ===== Scene 5: final card ======================================== -->
+  <div id="title2" class="abs center-x title">ECLIPSE LINUX MINI</div>
+  <div id="slogan" class="abs center-x slogan"><span>Лёгкость.</span> <span>Простота.</span> <span>Независимость.</span></div>
+  <div id="soon" class="abs center-x soon"><div class="bar l"></div><div class="label">Coming Soon</div><div class="bar r"></div></div>
+
+  <div id="curtain"></div>
+</div>
+</div>
+
+<script>
+/* ------------------------------------------------------------------------
+   Deterministic timeline: renderFrame(t) draws the frame at time t (seconds).
+   Open the page normally to watch it in real time; the renderer calls
+   window.renderFrame(t) for every video frame.
+   ------------------------------------------------------------------------ */
+const DURATION = 29.6;
+const $ = id => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const mix = (a, b, k) => a + (b - a) * k;
+const E = {
+  lin: x => x,
+  sine: x => -(Math.cos(Math.PI * x) - 1) / 2,                       // in-out
+  cubic: x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2, // in-out
+  quint: x => x < .5 ? 16 * x ** 5 : 1 - Math.pow(-2 * x + 2, 5) / 2,  // in-out
+  out3: x => 1 - Math.pow(1 - x, 3),
+  out4: x => 1 - Math.pow(1 - x, 4),
+};
+/* progress of an animation that starts at t0 and lasts d seconds */
+const P = (t, t0, d, e = 'out3') => E[e](clamp((t - t0) / d));
+
+/* Logo: assets/logo.svg is loaded once and drawn inline as vectors through <use>,
+   so it is only ever moved and scaled uniformly - its own aspect ratio is kept. */
+let LOGO_AR = 1;
+const LOGO_H = 240;                                   // layout height, never scaled up
+const logo = $('logo');
+async function loadLogo() {
+  const txt = await (await fetch('assets/logo.svg')).text();
+  const src = new DOMParser().parseFromString(txt, 'image/svg+xml').documentElement;
+  const vb = src.getAttribute('viewBox').trim().split(/[\s,]+/).map(Number);
+  LOGO_AR = vb[2] / vb[3];
+  const sym = document.createElementNS('http://www.w3.org/2000/svg', 'symbol');
+  sym.id = 'logoSym';
+  sym.setAttribute('viewBox', vb.join(' '));
+  for (const n of [...src.childNodes]) if (n.nodeType === 1 && n.localName !== 'title') sym.appendChild(document.importNode(n, true));
+  $('logoDefs').querySelector('defs').appendChild(sym);
+  logo.setAttribute('width', LOGO_H * LOGO_AR);
+  logo.setAttribute('height', LOGO_H);
+  logo.setAttribute('viewBox', `0 0 ${LOGO_H * LOGO_AR} ${LOGO_H}`);
+  logo.querySelector('use').setAttribute('width', LOGO_H * LOGO_AR);
+  logo.querySelector('use').setAttribute('height', LOGO_H);
+}
+/* place the logo by its centre (cx, cy) and uniform scale s */
+function placeLogo(cx, cy, s, o) {
+  const w = LOGO_H * LOGO_AR;
+  logo.style.transform = `translate(${cx - w / 2}px, ${cy - LOGO_H / 2}px) scale(${s})`;
+  logo.style.transformOrigin = '50% 50%';
+  logo.style.opacity = o;
+}
+
+/* split tracked titles into letters, so they can settle in without re-layout */
+function splitChars(el) {
+  const text = el.textContent; el.textContent = '';
+  for (const c of text) { const s = document.createElement('span'); s.className = 'ch'; s.textContent = c; el.appendChild(s); }
+}
+['title1', 'title2'].forEach(id => splitChars($(id)));
+let letterCenters = {};
+function measure() {
+  for (const id of ['title1', 'title2']) {
+    const el = $(id), box = el.getBoundingClientRect();
+    const spans = [...el.children];
+    const mid = box.left + box.width / 2;
+    letterCenters[id] = spans.map(s => { const r = s.getBoundingClientRect(); return (r.left + r.width / 2) - mid; });
+  }
+}
+
+function setT(el, x, y, s = 1, o = 1) {
+  el.style.transform = `translate(${x}px, ${y}px)` + (s !== 1 ? ` scale(${s})` : '');
+  el.style.opacity = o;
+}
+/* tracked title: letters drift together while fading in */
+function titleFrame(id, t, t0, top, outT) {
+  const el = $(id);
+  const p = P(t, t0, 1.9, 'out4');
+  const o = P(t, t0, 1.2, 'sine') * (1 - P(t, outT, 0.8, 'sine'));
+  const yOut = -14 * P(t, outT, 0.8, 'sine');
+  setT(el, 0, top + (1 - p) * 10 + yOut, 1, o);
+  const spread = 0.085 * (1 - p);
+  [...el.children].forEach((s, i) => {
+    s.style.transform = `translateX(${(letterCenters[id][i] * spread).toFixed(3)}px)`;
+  });
+}
+
+/* ---------- timeline (seconds) ---------- */
+const T = {
+  fadeIn: 0.5,                     // black -> beige
+  logoIn: 1.9,
+  logoUp: 3.85,
+  title1: 4.6,
+  kicker1: 5.55,
+  s1Out: 8.15,
+  pcIn: 8.9,                       // silhouette of the old computer
+  glide: 10.3,                     // computer moves left
+  silOff: 10.45,                   // silhouette dissolves into the illustration
+  crt: 11.9,                       // screen powers on
+  desk: 12.6,                      // desktop elements
+  ruText: 12.7,
+  ruOut: 15.9,
+  facts: 16.35,                    // + i * 1.15
+  s3Out: 21.1,
+  logo2In: 21.9,
+  logo2Up: 23.45,
+  title2: 24.2,
+  slogan: 24.95,
+  soon: 26.1,
+  end: 28.6,                       // fade to black
+};
+
+function renderFrame(t) {
+  /* curtain: black at the start, beige in, black again at the very end */
+  const cIn = P(t, T.fadeIn, 2.0, 'sine');
+  const cOut = P(t, T.end, DURATION - T.end, 'sine');
+  $('curtain').style.opacity = (1 - cIn) + cOut;
+
+  /* ---- logo (scene 1 and scene 4/5) ---- */
+  if (t < 15) {
+    const a = P(t, T.logoIn, 1.6, 'out3');
+    const up = P(t, T.logoUp, 1.5, 'cubic');
+    const out = P(t, T.s1Out, 0.8, 'sine');
+    const s = mix(0.94, 1, a) * mix(1, 0.72, up);
+    placeLogo(960, mix(540, 424, up) - 14 * out, s, E.sine(clamp((t - T.logoIn) / 1.3)) * (1 - out));
+  } else {
+    const a = P(t, T.logo2In, 1.6, 'out3');
+    const up = P(t, T.logo2Up, 1.5, 'cubic');
+    const s = mix(0.94, 1, a) * mix(1, 0.62, up);
+    placeLogo(960, mix(540, 364, up), s, E.sine(clamp((t - T.logo2In) / 1.3)));
+  }
+
+  /* ---- scene 1 texts ---- */
+  titleFrame('title1', t, T.title1, 574, T.s1Out);
+  {
+    const p = P(t, T.kicker1, 1.3, 'out3'), out = P(t, T.s1Out, 0.8, 'sine');
+    setT($('kicker1'), 0, 682 + (1 - p) * 10 - 14 * out, 1, E.sine(clamp((t - T.kicker1) / 1.1)) * (1 - out));
+  }
+
+  /* ---- computer ---- */
+  {
+    const pc = $('pc');
+    const inP = P(t, T.pcIn, 1.4, 'out3');
+    const glide = P(t, T.glide, 1.8, 'cubic');
+    const out = P(t, T.s3Out, 0.9, 'sine');
+    const S = 0.86, W = 640 * S, H = 620 * S;
+    const cx = mix(960, 596, glide), cy = 548;
+    pc.style.transformOrigin = '0 0';
+    pc.style.transform = `translate(${cx - W / 2}px, ${cy - H / 2 + (1 - inP) * 22 - 14 * out}px) scale(${S})`;
+    pc.style.opacity = E.sine(clamp((t - T.pcIn) / 1.2)) * (1 - out);
+    $('pcSil').style.opacity = 1 - P(t, T.silOff, 1.5, 'sine');
+    // CRT power-on: a line spreads across, then opens vertically
+    const lx = P(t, T.crt, 0.38, 'cubic');
+    const ly = P(t, T.crt + 0.32, 0.62, 'cubic');
+    const r = $('crtRect');
+    const rw = 400 * lx, rh = mix(4, 300, ly);
+    r.setAttribute('x', 320 - rw / 2); r.setAttribute('width', rw);
+    r.setAttribute('y', 190 - rh / 2); r.setAttribute('height', rh);
+    const line = $('crtLine');
+    line.setAttribute('x', 320 - rw / 2); line.setAttribute('width', rw);
+    line.setAttribute('opacity', t < T.crt ? 0 : (1 - ly));
+    // LED
+    const led = P(t, T.crt, 0.5, 'sine');
+    $('led').setAttribute('fill', lerpColor('#D8CDB4', '#4E9A66', led));
+    // desktop elements
+    [['dPanel', 0], ['dTerm', 0.18], ['dAbout', 0.36], ['dDock', 0.54]].forEach(([id, d]) => {
+      const p = P(t, T.desk + d, 0.7, 'out3');
+      const g = $(id);
+      g.setAttribute('opacity', E.sine(clamp((t - T.desk - d) / 0.6)));
+      g.setAttribute('transform', `translate(0 ${((1 - p) * 8).toFixed(3)})`);
+    });
+    // soft cursor blink
+    const ph = ((t - T.desk) % 1.1 + 1.1) % 1.1;
+    $('cursor').setAttribute('opacity', 0.15 + 0.85 * (ph < 0.55 ? E.sine(clamp(ph / 0.12)) : 1 - E.sine(clamp((ph - 0.55) / 0.12))));
+  }
+
+  /* ---- Russian headline ---- */
+  {
+    const out = P(t, T.ruOut, 0.8, 'sine');
+    const rule = P(t, T.ruText - 0.2, 1.0, 'cubic');
+    $('rRule').style.transform = `scaleX(${rule})`;
+    $('rRule').style.opacity = 1 - out;
+    [['rL1', 0], ['rL2', 0.2]].forEach(([id, d]) => {
+      const p = P(t, T.ruText + d, 1.3, 'out4');
+      setT($(id), 0, (1 - p) * 18 - 16 * out, 1, E.sine(clamp((t - T.ruText - d) / 1.0)) * (1 - out));
+    });
+  }
+
+  /* ---- facts ---- */
+  {
+    const out = P(t, T.s3Out, 0.9, 'sine');
+    $('facts').style.opacity = 1 - out;
+    $('facts').style.transform = `translateY(${-14 * out}px)`;
+    ['f1', 'f2', 'f3', 'f4'].forEach((id, i) => {
+      const t0 = T.facts + Math.min(i, 2) * 1.15 + (i === 3 ? 0.25 : 0);
+      const f = $(id);
+      f.querySelector('.hair').style.transform = `scaleX(${P(t, t0, 1.0, 'cubic')})`;
+      for (const sel of ['.idx', '.txt']) {
+        const el = f.querySelector(sel); if (!el) continue;
+        const d = sel === '.idx' ? 0.12 : 0.22;
+        const p = P(t, t0 + d, 1.1, 'out4');
+        setT(el, 0, (1 - p) * 14, 1, E.sine(clamp((t - t0 - d) / 0.8)));
+      }
+    });
+  }
+
+  /* ---- final card ---- */
+  titleFrame('title2', t, T.title2, 494, 99);
+  [...$('slogan').children].forEach((s, i) => {
+    const t0 = T.slogan + i * 0.32;
+    const p = P(t, t0, 1.2, 'out4');
+    setT(s, 0, (1 - p) * 12, 1, E.sine(clamp((t - t0) / 0.9)));
+  });
+  $('slogan').style.transform = 'translateY(603px)';
+  {
+    const p = P(t, T.soon, 1.2, 'cubic');
+    const soon = $('soon');
+    soon.style.transform = 'translateY(714px)';
+    soon.querySelector('.bar.l').style.transform = `scaleX(${p})`;
+    soon.querySelector('.bar.r').style.transform = `scaleX(${p})`;
+    const lp = P(t, T.soon + 0.2, 1.1, 'out3');
+    const label = soon.querySelector('.label');
+    label.style.opacity = E.sine(clamp((t - T.soon - 0.2) / 0.9));
+    label.style.transform = `translateY(${(1 - lp) * 8}px)`;
+  }
+}
+
+function lerpColor(a, b, k) {
+  const pa = [1, 3, 5].map(i => parseInt(a.substr(i, 2), 16));
+  const pb = [1, 3, 5].map(i => parseInt(b.substr(i, 2), 16));
+  return '#' + pa.map((v, i) => Math.round(mix(v, pb[i], k)).toString(16).padStart(2, '0')).join('');
+}
+
+/* fit the 1920x1080 stage into the window when previewing */
+function fit() {
+  if (window.__RENDER__) return;
+  const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+  const vp = $('viewport');
+  vp.style.transform = `scale(${s})`;
+  vp.style.width = '1920px'; vp.style.height = '1080px';
+  document.body.style.display = 'block';
+  vp.style.position = 'absolute';
+  vp.style.left = ((innerWidth - 1920 * s) / 2) + 'px';
+  vp.style.top = ((innerHeight - 1080 * s) / 2) + 'px';
+}
+
+window.ready = (async () => {
+  await document.fonts.load('500 64px Jost', 'ECLIPSE');
+  await document.fonts.load('400 64px Jost', 'Ёё');
+  await document.fonts.load('400 21px "IBM Plex Mono"', 'BEYOND');
+  await document.fonts.load('500 21px "IBM Plex Mono"', 'Coming');
+  await document.fonts.ready;
+  await loadLogo();
+  measure();
+  window.renderFrame = renderFrame;
+  window.DURATION = DURATION;
+  const q = new URLSearchParams(location.search);
+  if (q.has('t')) { renderFrame(parseFloat(q.get('t'))); return true; }
+  if (!window.__RENDER__) {
+    fit(); addEventListener('resize', fit);
+    let start = null;
+    const loop = now => {
+      if (start === null) start = now;
+      const t = ((now - start) / 1000) % (DURATION + 1.5);
+      renderFrame(Math.min(t, DURATION));
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  }
+  return true;
+})();
+</script>
+</body>
+</html>
