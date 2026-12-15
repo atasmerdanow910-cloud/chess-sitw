@@ -39,6 +39,9 @@ rover activate || warn "rover activate failed: /etc and services may lag behind 
 
 hostname_set
 sysctl_apply
+# MGLRU keeps what was used in the last second resident: under memory
+# pressure earlyoom or the OOM killer acts instead of the system thrashing.
+[ ! -w /sys/kernel/mm/lru_gen/min_ttl_ms ] || echo 1000 >/sys/kernel/mm/lru_gen/min_ttl_ms
 keymap_set
 random_seed_load
 [ ! -x /usr/bin/ip ] || ip link set lo up || warn "cannot bring up lo"

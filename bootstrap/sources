@@ -1,0 +1,24 @@
+# What the bootstrap downloads, and how each download is checked.
+# One line per source: NAME KIND CHECK URL
+#
+#   KIND tar   a release tarball; CHECK is its sha256
+#   KIND git   a tag of a git repository (URL#TAG); CHECK is the commit id the
+#              tag must point at
+#
+# CHECK "-" means not recorded yet: fetch.sh refuses that source until someone
+# has checked the upstream signature and written the value here. A value is
+# only ever copied from a check, never typed from memory.
+#
+# How the values below were obtained (December 2026, in a build sandbox whose
+# network allows GitHub but not kernel.org, musl.libc.org or the hosts that
+# publish the release keys):
+# - llvm-project: sha256 of the release tarball as downloaded from GitHub. Its
+#   detached signature (.sig) is not checked yet: check it against the LLVM
+#   release keys before the first release.
+# - linux: shallow clone of gregkh/linux (the stable tree's GitHub mirror),
+#   tag v7.3.9 = tag object a4f8e73382b6758ab356bb445ba5c7a509889f1b, signed
+#   by Greg Kroah-Hartman; the tag signature is not checked yet either.
+# - musl: not downloaded; nothing recorded.
+llvm-project-23.1.7.src.tar.xz tar dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/llvm-project-23.1.7.src.tar.xz
+linux-7.3.9 git d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5 https://github.com/gregkh/linux.git#v7.3.9
+musl-1.2.5.tar.gz tar - https://musl.libc.org/releases/musl-1.2.5.tar.gz

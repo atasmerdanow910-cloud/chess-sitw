@@ -2,7 +2,7 @@
 #
 #   QXD_ROOT     target root filesystem, also the sysroot of the cross toolchain
 #   QXD_TOOLS    stage-1 toolchain (host binaries: clang, lld, llvm-*), removed after stage 2
-#   QXD_SOURCES  downloaded source tarballs (verified against bootstrap/sources.sha256)
+#   QXD_SOURCES  downloaded sources, checked by bootstrap/fetch.sh against bootstrap/sources
 #   QXD_WORK     build trees, outside the target root
 #   QXD_TARGET   target triple: x86_64, musl libc, vendor "qxd"
 
