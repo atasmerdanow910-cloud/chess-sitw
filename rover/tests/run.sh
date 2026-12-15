@@ -62,6 +62,80 @@ check "/etc moved to etc-defaults" sh -c "zstd -dcq '$REPO/pkgs/qxd-base-1-1.x86
 cp "$REPO/pkgs/hello-1.0-1.x86-64.qpkg" "$T/hello.a"
 "$ROVER" build -o "$T/rebuild" --repo "$REPO" "$FX/hello" >/dev/null 2>&1
 check "reproducible build (same bytes twice)" cmp "$T/hello.a" "$T/rebuild/hello-1.0-1.x86-64.qpkg"
+mkdir -p "$T/recipes/unsure"
+cat >"$T/recipes/unsure/QBUILD" <<'EOF'
+name=unsure
+version=1.0
+rev=1
+summary="upstream tarball without a checksum"
+license=MIT
+source="https://example.invalid/unsure-1.0.tar.gz"
+EOF
+refuse "a download without sha256 is refused" "no sha256 for https://example.invalid/unsure-1.0.tar.gz" \
+    "$ROVER" build -o "$T/unsure" "$T/recipes/unsure"
+check "... before anything is downloaded" sh -c "! grep -q 'fetching' '$T/refused'"
+
+section "lint (packaging policy)"
+check "every package rover built passes lint" "$ROVER" lint "$REPO"/pkgs/*.qpkg
+cp "$T/out" "$T/lint.out"
+check "... with an ok line for each" test "$(grep -c '^    ok ' "$T/lint.out")" -eq "$(ls "$REPO"/pkgs/*.qpkg | wc -l)"
+# Hand-made packages: unpack a built one, break one rule, pack it again the way
+# rover build does (manifest regenerated unless KEEP_MANIFEST is set).
+mkdir -p "$T/lint"
+unpack() { rm -rf "$T/lp"; mkdir -p "$T/lp"; zstd -dcq "$REPO/pkgs/$1" | tar -C "$T/lp" -xpf -; P=$1; }
+repack() {
+    [ -n "${KEEP_MANIFEST:-}" ] || (ROVER_TMP=$T; . "$HERE/../lib/store.sh"; manifest_gen "$T/lp" >"$T/lp/.qxd/files")
+    # shellcheck disable=SC2086
+    tar -C "$T/lp" --sort=name --owner="${OWNER:-0}" --group="${OWNER:-0}" --numeric-owner --format=gnu \
+        -cf - ${ORDER:-.qxd/meta .qxd/files usr} | zstd -q -f -o "$T/lint/$P"
+}
+lint_refuses() { refuse "$1" "^$P: $2" "$ROVER" lint "$T/lint/$P"; }
+unpack hello-1.0-1.x86-64.qpkg; repack
+check "a package repacked by the test passes (control)" "$ROVER" lint "$T/lint/$P"
+chmod 4755 "$T/lp/usr/bin/hello"; repack
+lint_refuses "setuid" "setuid/setgid (use caps= in meta): usr/bin/hello"
+unpack "$P"; chmod 666 "$T/lp/usr/bin/hello-sh"; repack
+lint_refuses "world-writable file" "writable by everyone: usr/bin/hello-sh"
+unpack "$P"; mkfifo "$T/lp/usr/bin/pipe"; repack
+lint_refuses "FIFO (the manifest has no line for it)" "device nodes or FIFOs: usr/bin/pipe"
+unpack "$P"; mkdir -p "$T/lp/usr/lib"; : >"$T/lp/usr/lib/libhello.la"; repack
+lint_refuses "libtool archive" "libtool archives: usr/lib/libhello.la"
+unpack "$P"; mkdir "$T/lp/usr/sbin"; mv "$T/lp/usr/bin/hello-sh" "$T/lp/usr/sbin/"; repack
+lint_refuses "/usr/sbin (merged /usr)" "/usr/sbin in the package"
+unpack "$P"; mkdir "$T/lp/usr/include"; : >"$T/lp/usr/include/hello.h"; repack
+lint_refuses "headers outside -dev" "development files outside a -dev package: usr/include"
+printf 'int main(void) { return 0; }\n' >"$T/rp.c"
+unpack "$P"; "$ROVER_CC" "$T/rp.c" -o "$T/lp/usr/bin/rp" '-Wl,-rpath,$ORIGIN/../lib:/opt/evil/lib'; repack
+lint_refuses "RPATH outside \$ORIGIN" "usr/bin/rp: RPATH outside .ORIGIN: /opt/evil/lib$"
+unpack libgreet1-1.0-1.x86-64.qpkg; cp "$T/lp/usr/lib/libgreet.so.1.0.0" "$T/lib.so"
+unpack hello-1.0-1.x86-64.qpkg; mkdir -p "$T/lp/usr/lib"; cp "$T/lib.so" "$T/lp/usr/lib/libgreet.so.1.0.0"; repack
+lint_refuses "a library outside its SONAME package" "usr/lib/libgreet.so.1.0.0: library libgreet.so.1 belongs in package libgreet1"
+unpack "$P"; echo changed >"$T/lp/usr/bin/hello-sh"; KEEP_MANIFEST=1 repack
+lint_refuses "payload changed after the manifest" "payload does not match .qxd/files"
+unpack "$P"; sed -i '/^license=/d' "$T/lp/.qxd/meta"; repack
+lint_refuses "meta without license" "meta: no license="
+unpack "$P"; ORDER="usr .qxd/meta .qxd/files" repack
+lint_refuses "meta not first in the archive" "the first entry is 'usr/', not .qxd/meta"
+unpack "$P"; OWNER=1000 repack
+lint_refuses "files owned by a build user" "entries not owned by 0/0"
+unpack "$P"; mkdir "$T/lp/etc"; : >"$T/lp/etc/hello.conf"; ORDER=".qxd/meta .qxd/files usr etc" repack
+lint_refuses "files outside /usr" "files outside /usr: etc"
+cp "$REPO/pkgs/hello-1.0-1.x86-64.qpkg" "$T/lint/hello-latest.qpkg"; P=hello-latest.qpkg
+lint_refuses "file name that does not match meta" "file name does not match meta (expected hello-1.0-1.x86-64.qpkg)"
+unpack qxd-base-1-1.x86-64.qpkg; chmod 644 "$T/lp/usr/share/qxd/sv/getty-demo/run"
+: >"$T/lp/usr/share/qxd/sv/getty-demo/down"; repack
+lint_refuses "service without an executable run" "sv/getty-demo: no executable run"
+check "... and a file activation would ignore" grep -q "sv/getty-demo/down: not part of the service template" "$T/refused"
+unpack cachegen-1-1.x86-64.qpkg; echo stale >"$T/lp/usr/share/demo/parts.cache"; repack
+lint_refuses "shipped output of its own trigger" "usr/share/demo/parts.cache: output of a generation trigger"
+unpack linux-7.3.2-1.x86-64.qpkg; : >"$T/lp/usr/lib/modules/7.3.2-qxd/modules.dep"; repack
+lint_refuses "shipped modules.dep (depmod runs per generation)" "usr/lib/modules/7.3.2-qxd/modules.dep: a cache that a generation trigger rebuilds"
+echo 'not a package' >"$T/lint/junk.qpkg"; P=junk.qpkg
+lint_refuses "not an archive" "not a zstd-compressed tar archive"
+refuse "a missing file" "nope.qpkg: no such file" "$ROVER" lint "$T/lint/nope.qpkg"
+refuse "one bad package fails the run" "junk.qpkg: not a zstd" "$ROVER" lint "$REPO/pkgs/hello-1.0-1.x86-64.qpkg" "$T/lint/junk.qpkg"
+check "... and the good one is still reported ok" grep -q '^    ok      hello-1.0-1.x86-64.qpkg$' "$T/refused"
+refuse "messages in Russian" "junk.qpkg: не tar-архив, сжатый zstd" env LANG=ru_RU.UTF-8 "$ROVER" lint "$T/lint/junk.qpkg"
 
 section "install a system"
 check "init root" rv init --repo "$REPO" --key "$T/keys/test.pub"
@@ -121,6 +195,35 @@ check "trigger output" grep -qx part-a "$R/usr/share/demo/parts.cache"
 check "boot entry" grep -q 'cmdline: root=UUID=1234-root rw rootflags=subvol=@ init=/qxd/gens/1/usr/lib/qxd/qxd-boot qxd.gen=1 quiet' "$R/boot/limine.conf"
 check "kernel copied to the ESP" grep -q 'fake kernel 7.3.2' "$R/boot/qxd/7.3.2-qxd/vmlinuz"
 check "nothing to do the second time" sh -c "'$ROVER' --root '$R' switch 2>&1 | grep -q 'nothing to do'"
+
+section "seed store (offline installation from a live medium)"
+# A second machine installed from the store of the first one, as qxd-install
+# does from the live medium: the packages directory of the mirror is gone.
+R2=$T/root2 R3=$T/root3
+for _r in "$R2" "$R3"; do
+    "$ROVER" --root "$_r" init --repo "$REPO" --key "$T/keys/test.pub" >/dev/null 2>&1
+    cp "$R/etc/qxd/system.toml" "$_r/etc/qxd/system.toml"
+done
+mv "$REPO/pkgs" "$REPO/pkgs.away"
+refuse "without a seed nothing can be fetched" "download failed" "$ROVER" --root "$R2" switch
+check "offline dry run: everything is in the seed" "$ROVER" --root "$R2" --seed "$R/qxd/store" switch --dry-run --offline
+cp "$T/out" "$T/seed.out"
+check "... and it says so" grep -q 'to download: 0 packages, 0 KiB; from the seed store: [1-9]' "$T/seed.out"
+check "install from the seed, no package downloaded" "$ROVER" --root "$R2" --seed "$R/qxd/store" switch
+check "... the program runs" sh -c "LD_LIBRARY_PATH='$R2/usr/lib' '$R2/usr/bin/hello' | grep -qx 'Hello, Mars, from libgreet 1.0'"
+check "... the same store ids as the seed" cmp "$R/qxd/gens/1/packages" "$R2/qxd/gens/1/packages"
+check "... every entry verifies" "$ROVER" --root "$R2" verify
+rm -rf "$T/seed"; cp -a "$R/qxd/store" "$T/seed"
+echo tampered >>"$(ls -d "$T"/seed/*-hello-1.0-1)/usr/bin/hello-sh"
+refuse "a damaged seed entry is not used" "download failed: pkgs/hello-1.0-1" "$ROVER" --root "$R3" --seed "$T/seed" switch
+check "... the warning names it" grep -q 'hello-1.0-1 in the seed store does not match the signed index' "$T/refused"
+rm -rf "$T/seed2"; cp -a "$R/qxd/store" "$T/seed2"; rm -rf "$T"/seed2/*-hello-1.0-1
+refuse "--offline: what the seed lacks fails before anything changes" "offline: 1 package(s) above are not in the seed store" \
+    "$ROVER" --root "$R3" --seed "$T/seed2" switch --offline
+check "... it is named" grep -qx '    hello 1.0-1' "$T/refused"
+mv "$REPO/pkgs.away" "$REPO/pkgs"
+check "with the mirror back, the damaged entry is downloaded instead" "$ROVER" --root "$R3" --seed "$T/seed" switch
+check "... the installed copy is the good one" sh -c "! grep -q tampered '$R3/usr/bin/hello-sh'"
 check "rover owns" sh -c "'$ROVER' --root '$R' owns /bin/hello | grep -q 'hello 1.0'"
 check "rover why" sh -c "'$ROVER' --root '$R' why libgreet1 | grep -q 'hello -> libgreet1'"
 check "rover search" sh -c "'$ROVER' --root '$R' search greet | grep -q '\[i\] libgreet1'"
@@ -176,6 +279,18 @@ publish
 refuse "files outside /usr are refused, whatever their names" "files outside /usr" rv install sneaky
 check "... no generation was made" test "$(cur_gen)" = "$G"
 rm "$REPO/pkgs/sneaky-1.0-1.x86-64.qpkg"; publish
+# Signed, with a setuid program: the store refuses it from the listing,
+# before anything is unpacked.
+rm -rf "$T/suid"; mkdir -p "$T/suid" && zstd -dcq "$REPO/pkgs/hello-1.0-1.x86-64.qpkg" | tar -C "$T/suid" -xpf -
+sed -i 's/^name=hello$/name=suid/' "$T/suid/.qxd/meta"
+rm "$T/suid/usr/bin/hello-sh"; mv "$T/suid/usr/bin/hello" "$T/suid/usr/bin/suid-demo"; chmod 4755 "$T/suid/usr/bin/suid-demo"
+(ROVER_TMP=$T; . "$HERE/../lib/store.sh"; manifest_gen "$T/suid" >"$T/suid/.qxd/files")
+(cd "$T/suid" && tar -cf - .qxd/meta .qxd/files usr) | zstd -q >"$REPO/pkgs/suid-1.0-1.x86-64.qpkg"
+publish
+refuse "setuid files are refused by the store, even when signed" "device nodes, FIFOs or setuid/setgid files: usr/bin/suid-demo" rv install suid
+check "... no generation was made" test "$(cur_gen)" = "$G"
+check "... and nothing was unpacked" sh -c "! ls -d '$R'/qxd/store/*-suid-* '$R'/qxd/store/.tmp-* 2>/dev/null | grep -q ."
+rm "$REPO/pkgs/suid-1.0-1.x86-64.qpkg"; publish
 refuse "unknown profile" 'unknown profile "kde-moon"' sh -c "sed 's/^profile = .*/profile = \"kde-moon\"/' '$R/etc/qxd/system.toml' >'$T/bad.toml' && '$ROVER' --root '$R' --config '$T/bad.toml' switch"
 refuse "hardware map: missing driver package" "nothing provides no-such-intel-driver" \
     sh -c "sed 's/^gpu = .*/gpu = [\"intel\"]/' '$R/etc/qxd/system.toml' >'$T/bad.toml' && '$ROVER' --root '$R' --config '$T/bad.toml' switch"

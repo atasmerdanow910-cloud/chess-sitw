@@ -44,6 +44,15 @@ store_add() {
         printf '%s\n' "$_want"; return 0
     fi
     mkdir -p "$STORE"
+    # Refused from the listing, before anything is unpacked: device nodes and
+    # FIFOs (the manifest has no line for them, so its check cannot see them)
+    # and setuid/setgid bits. No package may carry them, whoever built and
+    # signed it (§2.4: privileges come from activation's wrappers).
+    _extra=$(zstd -dcq "$_q" | tar --numeric-owner -tvf - 2>/dev/null | awk '
+        $1 !~ /^[-dlh]/ || substr($1, 4, 1) ~ /[sS]/ || substr($1, 7, 1) ~ /[sS]/ {
+            for (i = 0; i < 5; i++) sub(/^[^ ]+ +/, ""); print }' | head -n 3 | tr '\n' ' ')
+    [ -z "$_extra" ] ||
+        die "$_q: $(t 'device nodes, FIFOs or setuid/setgid files' 'файлы устройств, FIFO или setuid/setgid'): $_extra"
     _t=$STORE/.tmp-$$-$(basename "$_q")
     rm -rf "$_t"; mkdir -p "$_t"
     zstd -dcq "$_q" | tar -C "$_t" -xpf - --no-same-owner ||
@@ -72,6 +81,34 @@ store_add() {
     fi
     if [ -d "$STORE/$_id" ]; then rm -rf "$_t"; else mv "$_t" "$STORE/$_id"; fi
     printf '%s\n' "$_id"
+}
+
+# Copy store entry $1 from the seed store ($ROVER_SEED, e.g. the store of the
+# live medium) instead of downloading its package. The id comes from the
+# signed index, and the copy is kept only if its files match its manifest and
+# meta + manifest hash to that same id: a seed is trusted no more than a
+# download. The policy of store_add holds too (no special files, no
+# setuid/setgid). Status 1: not in the seed, or damaged there (then the
+# package is downloaded as usual).
+store_seed() {
+    local _t _bad
+    [ -n "${ROVER_SEED:-}" ] && [ -f "$ROVER_SEED/$1/.qxd/meta" ] && [ -f "$ROVER_SEED/$1/.qxd/files" ] || return 1
+    mkdir -p "$STORE"
+    _t=$STORE/.tmp-$$-seed-$1
+    rm -rf "$_t"
+    if ! cp -a --reflink=auto "$ROVER_SEED/$1" "$_t" 2>/dev/null; then
+        rm -rf "$_t"; warn "$(t "cannot copy $1 from the seed store" "не удалось скопировать $1 из хранилища-источника")"
+        return 1
+    fi
+    _bad=$(cd "$_t" && find . \( ! -type d ! -type f ! -type l \) -o \( ! -type l \( -perm -4000 -o -perm -2000 \) \) 2>/dev/null | head -n 1)
+    manifest_gen "$_t" >"$ROVER_TMP/seed.check"
+    if [ -n "$_bad" ] || ! cmp -s "$ROVER_TMP/seed.check" "$_t/.qxd/files" || [ "$(pkg_id_dir "$_t")" != "$1" ]; then
+        rm -rf "$_t"
+        warn "$(t "$1 in the seed store does not match the signed index; downloading it" \
+                  "$1 в хранилище-источнике не совпадает с подписанным индексом; загружаю")"
+        return 1
+    fi
+    mv "$_t" "$STORE/$1"
 }
 
 # Re-hash store entries against their manifests.

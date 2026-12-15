@@ -96,13 +96,15 @@ build_recipe() {
         _want=$(printf '%s\n' "$sha256" | awk -v i="$_i" '{ print $i }')
         case $_s in
         *://*)
+            # Nothing is downloaded that cannot be checked.
+            [ -n "$_want" ] && [ "$_want" != SKIP ] ||
+                die "QBUILD: $(t "no sha256 for $_s" "нет sha256 для $_s")"
             _f=$SRCCACHE/${_s##*/}
             if [ ! -f "$_f" ]; then
                 say "$(t fetching скачиваю) $_s"
-                curl -fL --retry 3 -o "$_f.part" "$_s" && mv "$_f.part" "$_f"
-            fi
-            [ -n "$_want" ] && [ "$_want" != SKIP ] ||
-                die "QBUILD: $(t "no sha256 for $_s" "нет sha256 для $_s")" ;;
+                { curl -fL --retry 3 -o "$_f.part" "$_s" && mv "$_f.part" "$_f"; } ||
+                    die "$(t "cannot download" "не удалось скачать") $_s"
+            fi ;;
         *) _f=$recipedir/$_s ;;
         esac
         if [ -n "$_want" ] && [ "$_want" != SKIP ] && [ "$(sha256 "$_f")" != "$_want" ]; then

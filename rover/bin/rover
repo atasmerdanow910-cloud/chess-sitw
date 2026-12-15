@@ -18,7 +18,7 @@ else
 fi
 # shellcheck source=../lib/common.sh
 . "$ROVER_LIB/common.sh"
-for _m in config store repo eval gen build; do
+for _m in config store repo eval gen build lint; do
     # shellcheck disable=SC1090
     . "$ROVER_LIB/$_m.sh"
 done
@@ -38,11 +38,17 @@ usage() {
     if [ -n "$ROVER_RU" ]; then cat <<'EOF'
 rover — менеджер пакетов и системы Qxd Linux
 
-  rover [--root DIR] [--config FILE] [--profiles DIR] КОМАНДА ...
+  rover [--root DIR] [--config FILE] [--profiles DIR] [--seed ХРАНИЛИЩЕ] КОМАНДА ...
+
+  --seed ХРАНИЛИЩЕ        брать пакеты из другого хранилища (live-носитель) вместо загрузки;
+                          каждая копия сверяется с подписанным индексом
+  --repo-url URL          на этот запуск взять индекс отсюда, а не из [repo].url
+                          (индекс на установочном носителе; подпись проверяется так же)
 
 Система:
-  switch [--dry-run] [--live|--boot] [--force] [--gen N]
-                          привести систему к /etc/qxd/system.toml (новое поколение)
+  switch [--dry-run] [--live|--boot] [--force] [--offline] [--gen N]
+                          привести систему к /etc/qxd/system.toml (новое поколение);
+                          --offline: ошибка, если чего-то нет в хранилище-источнике
   install ПАКЕТ...        добавить в [packages].install и выполнить switch
   remove ПАКЕТ...         убрать из системы и выполнить switch
   rollback [--boot|--live] [--keep-config] [N]
@@ -58,16 +64,23 @@ rover — менеджер пакетов и системы Qxd Linux
   search СЛОВО   info ПАКЕТ   files ПАКЕТ   owns ПУТЬ   why ПАКЕТ   verify [ПАКЕТ...]
 Сборка и репозиторий:
   build [-o КАТАЛОГ] [--isa x86-64|x86-64-v3] [--repo РЕПО] РЕЦЕПТ...
+  lint ПАКЕТ.qpkg...      проверить пакеты по правилам упаковки (docs, §4.3)
   index РЕПО --key КЛЮЧ   keygen КАТАЛОГ [ИМЯ]   init [--repo URL --key PUB]
 EOF
     else cat <<'EOF'
 rover - the package and system manager of Qxd Linux
 
-  rover [--root DIR] [--config FILE] [--profiles DIR] COMMAND ...
+  rover [--root DIR] [--config FILE] [--profiles DIR] [--seed STORE] COMMAND ...
+
+  --seed STORE            take packages from another store (a live medium) instead of
+                          downloading them; every copy is checked against the signed index
+  --repo-url URL          for this run, read the index from URL instead of [repo].url
+                          (the index on an installation medium; its signature is checked as usual)
 
 System:
-  switch [--dry-run] [--live|--boot] [--force] [--gen N]
-                          make the system match /etc/qxd/system.toml (new generation)
+  switch [--dry-run] [--live|--boot] [--force] [--offline] [--gen N]
+                          make the system match /etc/qxd/system.toml (new generation);
+                          --offline: fail if anything is missing from the seed store
   install PKG...          add to [packages].install, then switch
   remove PKG...           take out of the system, then switch
   rollback [--boot|--live] [--keep-config] [N]
@@ -83,6 +96,7 @@ Packages:
   search WORD   info PKG   files PKG   owns PATH   why PKG   verify [PKG...]
 Build and repository:
   build [-o DIR] [--isa x86-64|x86-64-v3] [--repo REPO] RECIPE...
+  lint PKG.qpkg...        check packages against the packaging policy (docs, §4.3)
   index REPO --key KEY    keygen DIR [NAME]       init [--repo URL --key PUB]
 EOF
     fi
@@ -96,6 +110,10 @@ while [ $# -gt 0 ]; do
     --config=*) ROVER_CONFIG=${1#*=}; shift ;;
     --profiles) ROVER_PROFILES=$2; shift 2 ;;
     --profiles=*) ROVER_PROFILES=${1#*=}; shift ;;
+    --seed) ROVER_SEED=$2; shift 2 ;;
+    --seed=*) ROVER_SEED=${1#*=}; shift ;;
+    --repo-url) ROVER_REPO_URL=$2; shift 2 ;;
+    --repo-url=*) ROVER_REPO_URL=${1#*=}; shift ;;
     -h | --help) usage; exit 0 ;;
     -V | --version) echo "rover $ROVER_VERSION"; exit 0 ;;
     -*) die "$(t "unknown option $1" "неизвестный параметр $1")" ;;
@@ -107,6 +125,12 @@ if [ -n "${ROVER_ROOT:-}" ] && [ "$ROVER_ROOT" != / ]; then
     ROVER_ROOT=$(cd "$ROVER_ROOT" && pwd)
 fi
 [ -z "${ROVER_PROFILES:-}" ] || ROVER_PROFILES=$(cd "$ROVER_PROFILES" && pwd)
+# A store to copy verified entries from instead of downloading them (the store
+# of the live medium during an installation): see store_seed.
+if [ -n "${ROVER_SEED:-}" ]; then
+    [ -d "$ROVER_SEED" ] || die "$(t "no seed store $ROVER_SEED" "нет хранилища-источника $ROVER_SEED")"
+    ROVER_SEED=$(cd "$ROVER_SEED" && pwd)
+fi
 rover_paths
 
 # Refuse to treat a foreign host as a Qxd root.
@@ -137,7 +161,7 @@ profiles_resolve() {
     printf 'qxd-profiles\trover\n' >"$ROVER_TMP/pworld"
     awk -f "$ROVER_LIB/solve.awk" -v INDEX="$REPO_INDEX" -v WORLD="$ROVER_TMP/pworld" >"$ROVER_TMP/pplan"
     IFS="$TAB" read -r _pid _n _v _file _sum _rest <"$ROVER_TMP/pplan"
-    if [ ! -d "$STORE/$_pid" ]; then
+    if [ ! -d "$STORE/$_pid" ] && ! store_seed "$_pid"; then
         _q=$(repo_fetch_pkg "$_file" "$_sum")
         store_add "$_q" "$_pid" >/dev/null
     fi
@@ -215,8 +239,8 @@ cmd_check() {
 }
 
 cmd_switch() {
-    local _dry _mode _force _gen _old _r _same _n _fetch _id _v _file _sum _size _act _q _new _why
-    _dry= _mode= _force= _gen=
+    local _dry _mode _force _gen _old _r _same _n _fetch _id _v _file _sum _size _act _q _new _why _offline _kib _seeded
+    _dry= _mode= _force= _gen= _offline=
     while [ $# -gt 0 ]; do
         case $1 in
         --dry-run | -n) _dry=1 ;;
@@ -224,6 +248,7 @@ cmd_switch() {
         --boot) _mode=boot ;;
         --force) _force=1 ;;
         --gen) _gen=$2; shift ;;
+        --offline) _offline=1 ;;
         *) die "$(t "unknown argument $1" "неизвестный аргумент $1")" ;;
         esac
         shift
@@ -278,16 +303,30 @@ cmd_switch() {
               for (n in a) if (!(n in b)) printf "    - %s %s\n", n, a[n]
               for (n in b) if ((n in a) && a[n] != b[n]) printf "    ~ %s %s -> %s\n", n, a[n], b[n] }' \
         "$ROVER_TMP/a" "$ROVER_TMP/b" | LC_ALL=C sort -k2 >"$ROVER_TMP/changes"
-    _fetch=$(awk -F'\t' -v S="$STORE" '{ if (system("test -d \"" S "/" $1 "\"") != 0) { n++; s += $6 } }
-        END { printf "%d %d", n, s / 1024 }' "$ROVER_TMP/plan")
-    say "$(t changes изменения): $(wc -l <"$ROVER_TMP/changes" | tr -d ' ') ($(t "to download" "загрузить"): ${_fetch% *} $(t packages пакетов), ${_fetch#* } KiB)"
+    # Where each missing store entry comes from: the seed, or a download.
+    : >"$ROVER_TMP/download"
+    _fetch=0 _kib=0 _seeded=0
+    while IFS="$TAB" read -r _id _n _v _file _sum _size _act; do
+        [ ! -d "$STORE/$_id" ] || continue
+        if [ -n "${ROVER_SEED:-}" ] && [ -f "$ROVER_SEED/$_id/.qxd/meta" ]; then _seeded=$((_seeded + 1)); continue; fi
+        _fetch=$((_fetch + 1)) _kib=$((_kib + _size / 1024))
+        printf '%s %s\n' "$_n" "$_v" >>"$ROVER_TMP/download"
+    done <"$ROVER_TMP/plan"
+    say "$(t changes изменения): $(wc -l <"$ROVER_TMP/changes" | tr -d ' ') ($(t "to download" "загрузить"): $_fetch $(t packages пакетов), $_kib KiB${ROVER_SEED:+; $(t "from the seed store" "из хранилища-источника"): $_seeded})"
     cat "$ROVER_TMP/changes" >&2
+    if [ -n "$_offline" ] && [ "$_fetch" -gt 0 ]; then
+        sed 's/^/    /' "$ROVER_TMP/download" >&2
+        die "$(t "offline: $_fetch package(s) above are not in the seed store; nothing was changed" \
+                 "без сети: $_fetch пакет(ов) выше нет в хранилище-источнике; ничего не изменено")"
+    fi
     if [ -n "$_dry" ]; then journal_end dry-run; TX_OPEN=; return 0; fi
 
     journal_set phase FETCH
     while IFS="$TAB" read -r _id _n _v _file _sum _size _act; do
         [ ! -d "$STORE/$_id" ] || continue
+        if store_seed "$_id"; then continue; fi
         _q=$(repo_fetch_pkg "$_file" "$_sum")
+        journal_set phase STORE
         journal_set phase STORE
         store_add "$_q" "$_id" >/dev/null
     done <"$ROVER_TMP/plan"
@@ -515,6 +554,12 @@ cmd_build() {
     build_main "$@"
 }
 
+cmd_lint() {
+    [ $# -gt 0 ] || die "$(t 'usage: rover lint PKG.qpkg...' 'использование: rover lint ПАКЕТ.qpkg...')"
+    rover_tmp
+    lint_main "$@"
+}
+
 cmd_index() {
     [ $# -eq 3 ] && [ "$2" = --key ] || die "$(t 'usage: rover index REPO --key KEY' 'использование: rover index РЕПО --key КЛЮЧ')"
     repo_index "$1" "$3"
@@ -539,7 +584,7 @@ cmd_activate() { need_qxd_root; rover_tmp; rover_lock; gen_activate_booted; }
 _cmd=${1:-help}
 [ $# -eq 0 ] || shift
 case $_cmd in
-init | check | switch | rollback | gens | diff | gc | install | remove | search | info | files | owns | why | verify | build | index | keygen | recover | activate)
+init | check | switch | rollback | gens | diff | gc | install | remove | search | info | files | owns | why | verify | build | lint | index | keygen | recover | activate)
     "cmd_$_cmd" "$@" ;;
 boot-ok) cmd_boot_ok "$@" ;;
 boot) cmd_boot "$@" ;;

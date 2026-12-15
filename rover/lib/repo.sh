@@ -110,7 +110,7 @@ repo_get() {
 # unless the config pins a snapshot.
 repo_sync() {
     local _keys _kp _k _have _pin _iname _new _old
-    REPO_URL=$(cfg_list repo.url | head -n 1)
+    REPO_URL=${ROVER_REPO_URL:-$(cfg_list repo.url | head -n 1)}
     [ -n "$REPO_URL" ] || die "$(t 'no [repo].url in the config' 'в конфиге нет [repo].url')"
     _keys=$(cfg_list repo.keys)
     [ -n "$_keys" ] || die "$(t 'no [repo].keys in the config' 'в конфиге нет [repo].keys')"
