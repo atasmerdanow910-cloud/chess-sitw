@@ -194,7 +194,7 @@ step_fstab() {
         xfs) echo "UUID=$_ru  /  xfs  $ROOT_OPTS  0 0" ;;
         esac
         echo "UUID=$_eu  /boot  vfat  umask=0077,noatime  0 2"
-        echo "tmpfs  /tmp  tmpfs  nosuid,nodev,mode=1777  0 0"
+        echo "tmpfs  /tmp  tmpfs  nosuid,nodev,mode=1777,size=25%  0 0"
         [ "$(pget install.swap zram)" != zram+file ] || echo "/var/swap/swapfile  none  swap  defaults,pri=-2  0 0"
     } >"$QI_WORK/fstab"
     run mkdir -p "$T/etc"
@@ -205,16 +205,19 @@ step_fstab() {
     fi
 }
 
-# Run a program of the new system inside it, with fresh /proc, /sys, /dev
-# and /run (new mounts, not binds: nothing propagates back to the host).
-# umount -R of the target takes them down with the rest.
-in_target() {
-    local _m
-    for _m in proc:proc sysfs:sys devtmpfs:dev tmpfs:run; do
-        mountpoint -q "$T/${_m#*:}" 2>/dev/null ||
-            run mount -t "${_m%%:*}" "qxd-${_m#*:}" "$T/${_m#*:}"
-    done
-    run chroot "$T" "$@"
+# Run a program of the new system inside it: qxd-chroot gives it fresh
+# /proc, /sys, /dev and a /run with /run/qxd/booted (without which /usr of a
+# Qxd system does not resolve), in a mount namespace of its own: nothing is
+# left mounted afterwards, whatever happens inside.
+in_target() { run "$QI_CHROOT" "$T" "$@"; }
+
+# Where rover takes the packages from. "medium": the signed index on the live
+# medium, packages copied from the live store (--seed), nothing downloaded;
+# the installed system.toml still names the network mirror. "network": the
+# mirror of the plan; the live store still saves every download it can.
+rover_src() {
+    if [ -n "$QI_SEED" ]; then printf '%s\n' --seed "$QI_SEED"; fi
+    if [ "$(pget install.source network)" = medium ]; then printf '%s\n' --repo-url "$QI_MEDIUM_REPO"; fi
 }
 
 # Before the disk is touched: is the repository there, is its index signed by
@@ -223,18 +226,21 @@ in_target() {
 # index and the qxd-profiles package), so a typo in "extra packages" or a dead
 # mirror costs nothing.
 step_preflight() {
-    local _p _key
+    local _p _key _off
     _p=$QI_WORK/preflight _key=$(pget repo.key)
     step preflight "$(t "checking the repository and the package set" "проверка репозитория и набора пакетов")"
     [ -n "${QI_SYSTEM_TOML:-}" ] || plan_system_toml >"$QI_WORK/system.toml"
+    _off=; [ "$(pget install.source network)" != medium ] || _off=--offline
+    # shellcheck disable=SC2046
+    set -- $(rover_src)
     if [ -n "$QI_DRY" ]; then
-        run "$ROVER" --root "$_p" switch --dry-run
+        run "$ROVER" --root "$_p" "$@" switch --dry-run $_off
         return 0
     fi
     mkdir -p "$_p/etc/qxd/keys"
     cp "$QI_WORK/system.toml" "$_p/etc/qxd/system.toml"
     cp "$_key" "$_p/etc/qxd/keys/${_key##*/}"
-    if ! "$ROVER" --root "$_p" switch --dry-run >"$QI_WORK/preflight.out" 2>&1; then
+    if ! "$ROVER" --root "$_p" "$@" switch --dry-run $_off >"$QI_WORK/preflight.out" 2>&1; then
         cat "$QI_WORK/preflight.out" >>"$QI_LOG"
         grep -v 'nothing was changed' "$QI_WORK/preflight.out" >&2 || true
         fail "$(t "this system cannot be installed (see above); the disk was not touched" \
@@ -255,11 +261,13 @@ step_bootstrap() {
     run mkdir -p "$T/etc/qxd/keys"
     run install -m 644 "$QI_WORK/system.toml" "$T/etc/qxd/system.toml"
     run install -m 644 "$_key" "$T/etc/qxd/keys/${_key##*/}"
+    # shellcheck disable=SC2046
+    set -- $(rover_src)
     if [ -n "$QI_DRY" ]; then
-        run "$ROVER" --root "$T" switch
+        run "$ROVER" --root "$T" "$@" switch
     else
         # rover's own progress goes to the terminal; its errors end the install.
-        "$ROVER" --root "$T" switch 2>&1 | tee -a "$QI_LOG" >&2
+        "$ROVER" --root "$T" "$@" switch 2>&1 | tee -a "$QI_LOG" >&2
         [ -d "$T/qxd/gens/1" ] || fail "$(t "rover could not install the system" "rover не смог установить систему")"
     fi
 }
@@ -269,7 +277,7 @@ step_users() {
     _u=$(pget user.name) _h=$(pget user.password_hash) _r=$(pget user.root_password_hash)
     step users "$(t "setting passwords" "установка паролей")"
     [ -n "$QI_DRY" ] && return 0
-    grep -q "^$_u:" "$T/etc/shadow" || fail "$(t "rover did not create user $_u" "rover не создал пользователя $_u")"
+    [ -z "$_u" ] || grep -q "^$_u:" "$T/etc/shadow" || fail "$(t "rover did not create user $_u" "rover не создал пользователя $_u")"
     awk -F: -v OFS=: -v u="$_u" -v h="$_h" -v r="$_r" '
         $1 == u { $2 = h } $1 == "root" && r != "" { $2 = r } { print }' "$T/etc/shadow" >"$T/etc/shadow.new"
     chmod 600 "$T/etc/shadow.new"
@@ -311,7 +319,12 @@ step_finalize() {
         run_sh "cd '$T/boot' && MTOOLS_SKIP_CHECK=1 mcopy -s -o -m -i '$ESP_DEV' * ::/"
     [ -n "$QI_DRY" ] || { mkdir -p "$T/var/log"; cp "$QI_LOG" "$T/var/log/qxd-install.log"; chmod 600 "$T/var/log/qxd-install.log"; }
     run sync
-    if [ -n "${QI_KEEP_MOUNTED:-}" ]; then return 0; fi
+    [ -n "${QI_KEEP_MOUNTED:-}" ] || unmount_target
+}
+
+# Take the new system down: unmount, close LUKS, detach the test loops.
+unmount_target() {
+    local _l
     run umount -R "$T"
     [ "$(pget install.encrypt false)" = false ] || run cryptsetup close qxdroot
     if [ -s "$QI_WORK/loops" ]; then

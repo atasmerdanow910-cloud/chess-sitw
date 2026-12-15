@@ -1,7 +1,9 @@
-# Pro install: LUKS2 (cipher chosen by CPU), ext4 with custom options,
-# LTS kernel, Sway, zram plus a swap file for hibernation, extra services.
+# "Build it yourself" ("2" on the start screen) as a plan: LUKS2 (cipher
+# chosen by the CPU), ext4 with custom options, LTS kernel, Sway, zram plus a
+# swap file for hibernation, extra services; packages from the network.
 [install]
-mode = "pro"
+mode = "base"
+source = "network"
 disk = "/dev/sda"
 wipe = true
 firmware = "auto"

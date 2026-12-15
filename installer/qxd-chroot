@@ -1,0 +1,48 @@
+#!/bin/sh
+# qxd-chroot - run a command inside an installed Qxd system (a login shell if
+# no command is given), e.g. right after the installer or for repairs:
+#
+#   qxd-chroot /mnt                    qxd-chroot /mnt rover install sway
+#
+# The command gets fresh /proc, /sys, /dev, /dev/pts and a /run with
+# /run/qxd/booted -> the current generation (without it /usr of a Qxd system
+# does not resolve). They are mounted in a mount namespace of its own, so
+# nothing stays mounted after it ends - not even when it is killed - and
+# nothing propagates back to the live system. DNS comes from the live system.
+set -eu
+
+case ${LC_ALL:-${LC_MESSAGES:-${LANG:-}}} in ru*) _ru=1 ;; *) _ru= ;; esac
+msg() { if [ -n "$_ru" ]; then printf 'qxd-chroot: %s\n' "$2" >&2; else printf 'qxd-chroot: %s\n' "$1" >&2; fi; }
+
+[ $# -ge 1 ] || { msg "usage: qxd-chroot DIR [COMMAND...]" "использование: qxd-chroot КАТАЛОГ [КОМАНДА...]"; exit 2; }
+root=$(cd "$1" 2>/dev/null && pwd) || { msg "no directory $1" "нет каталога $1"; exit 1; }
+shift
+[ "$(id -u)" = 0 ] || { msg "needs root" "нужны права root"; exit 1; }
+gen=$(readlink "$root/qxd/gens/current" 2>/dev/null) ||
+    { msg "$root is not an installed Qxd system (no qxd/gens/current)" "$root — не установленная Qxd (нет qxd/gens/current)"; exit 1; }
+[ $# -gt 0 ] || set -- /usr/bin/sh -l
+
+exec unshare --mount --propagation private sh -c '
+    set -e
+    r=$1 g=$2; shift 2
+    mount -t proc -o nosuid,nodev,noexec proc "$r/proc"
+    mount -t sysfs -o nosuid,nodev,noexec sys "$r/sys"
+    mount -t devtmpfs -o mode=0755,nosuid dev "$r/dev"
+    mkdir -p "$r/dev/pts" "$r/dev/shm"
+    mount -t devpts -o mode=0620,gid=5,nosuid,noexec devpts "$r/dev/pts"
+    mount -t tmpfs -o mode=1777,nosuid,nodev shm "$r/dev/shm"
+    mount -t tmpfs -o mode=0755,nosuid,nodev run "$r/run"
+    mkdir -p "$r/run/qxd"
+    ln -s "../../qxd/gens/$g" "$r/run/qxd/booted"
+    # Name resolution of the live system, for rover downloads inside. A file
+    # made only to bind over is removed again afterwards.
+    made=
+    if [ -f /etc/resolv.conf ] && [ -d "$r/etc" ] && [ ! -L "$r/etc/resolv.conf" ]; then
+        [ -e "$r/etc/resolv.conf" ] || { : >"$r/etc/resolv.conf"; made=1; }
+        mount --bind /etc/resolv.conf "$r/etc/resolv.conf"
+    fi
+    st=0
+    chroot "$r" "$@" || st=$?
+    if [ -n "$made" ]; then umount "$r/etc/resolv.conf"; rm -f "$r/etc/resolv.conf"; fi
+    exit $st
+' qxd-chroot "$root" "$gen" "$@"

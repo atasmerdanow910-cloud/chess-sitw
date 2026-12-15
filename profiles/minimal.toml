@@ -1,8 +1,8 @@
 [profile]
 name = "minimal"
 title = "Console"
-summary = "Без графики: консоль и сеть. Для серверов и очень старого железа"
-summary_en = "No graphics: console and network. For servers and very old hardware"
+summary = "Без графики: консоль и сеть (серверы, старое железо)"
+summary_en = "No graphics: console and network (servers, old hardware)"
 kind = "console"
 weight = "light"
 order = 99

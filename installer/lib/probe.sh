@@ -74,7 +74,7 @@ probe_laptop() { if ls -d "$QI_SYS"/class/power_supply/BAT* >/dev/null 2>&1; the
 probe_disks() {
     if [ -n "${QI_DISKS:-}" ]; then printf '%s\n' "$QI_DISKS"; return 0; fi
     local _live
-    _live=$(findmnt -no SOURCE /run/qxd/media 2>/dev/null | xargs -r lsblk -no PKNAME 2>/dev/null | head -n 1)
+    _live=$(findmnt -no SOURCE /run/qxd/live/medium 2>/dev/null | xargs -r lsblk -no PKNAME 2>/dev/null | head -n 1)
     lsblk -dnbpo NAME,SIZE,TYPE,RO,MODEL 2>/dev/null | awk -v live="/dev/$_live" '
         $3 == "disk" && $4 == 0 && $1 != live && $1 !~ /\/(zram|loop)/ {
             m = ""; for (i = 5; i <= NF; i++) m = m (m == "" ? "" : " ") $i

@@ -14,6 +14,8 @@ EX=$HERE/../examples
 T=$(mktemp -d "${TMPDIR:-/tmp}/qxd-install-test.XXXXXX")
 export QI_SYS=$HERE/machine/sys QI_PROC=$HERE/machine/proc NO_COLOR=1 LANG=C QI_LOG=$T/install.log
 export QI_DISKS="/dev/vda 21474836480 QEMU HARDDISK" DIALOG=$HERE/fake-dialog QI_TEST=1
+# No live session, live medium or seed store unless a test makes one.
+export QI_SEED= QI_LIVE_CONFIG=$T/live/config.toml QI_MEDIUM_REPO=file://$T/medium/repo
 export ROVER_CC="${ROVER_CC:-clang}" ROVER_NOCHECK=1 ROVER_ZSTD_LEVEL=3 ROVER_NO_CHROOT=1 SOURCE_DATE_EPOCH=1765700000
 export ROVER_SRCCACHE=$T/src
 
@@ -55,24 +57,26 @@ QI_SYS=$T/old/sys QI_PROC=$T/old/proc "$QI" --probe >"$T/probe.old" 2>&1
 check "old CPU: x86-64 baseline, BIOS, no AES" sh -c "grep -q '^isa=x86-64$' '$T/probe.old' && grep -q '^boot=bios$' '$T/probe.old' && grep -q '^aes=0$' '$T/probe.old'"
 
 section "plans and system.toml"
-"$QI" --plan "$EX/beginner.toml" --dry-run --print-system >"$T/sys1" 2>&1
+"$QI" --plan "$EX/desktop.toml" --dry-run --print-system >"$T/sys1" 2>&1
 check "system.toml: detected hardware" sh -c "grep -qx 'gpu = \[\"intel\"\]' '$T/sys1' && grep -qx 'firmware = \[\"intel-wifi\", \"intel-sof\"\]' '$T/sys1' && grep -qx 'laptop = true' '$T/sys1'"
 check "system.toml: ISA and profile" sh -c "grep -qx 'isa = \"x86-64-v3\"' '$T/sys1' && grep -qx 'profile = \"plasma\"' '$T/sys1'"
+check "system.toml: the mirror of the plan, not the medium" grep -qx 'url = \["https://repo.example/qxd"\]' "$T/sys1"
 check "system.toml passes rover check" "$ROVER" --config "$T/sys1" --profiles "$HERE/../../profiles" check
-"$QI" --plan "$EX/pro-luks-ext4.toml" --dry-run --print-system >"$T/sys2" 2>&1
-check "pro: kernel, channel, services, packages" sh -c "grep -qx 'kernel = \"linux-lts\"' '$T/sys2' && grep -qx 'channel = \"testing\"' '$T/sys2' && grep -qx 'enable = \[\"sshd\", \"chronyd\"\]' '$T/sys2' && grep -qx 'install = \[\"git\", \"neovim\", \"htop\"\]' '$T/sys2'"
-"$QI" --plan "$EX/pro-luks-ext4.toml" --dry-run >"$T/dry2" 2>&1
-check "pro dry run: AES-XTS with AES-NI" has "$T/dry2" 'luksFormat .*--cipher aes-xts-plain64 --key-size 512'
-check "pro dry run: swap file, mount options" sh -c "grep -q 'fallocate -l 8192M' '$T/dry2' && grep -q 'mount -o noatime,commit=60 /dev/mapper/qxdroot' '$T/dry2'"
+"$QI" --plan "$EX/base-luks-ext4.toml" --dry-run --print-system >"$T/sys2" 2>&1
+check "base: kernel, channel, services, packages" sh -c "grep -qx 'kernel = \"linux-lts\"' '$T/sys2' && grep -qx 'channel = \"testing\"' '$T/sys2' && grep -qx 'enable = \[\"sshd\", \"chronyd\"\]' '$T/sys2' && grep -qx 'install = \[\"git\", \"neovim\", \"htop\"\]' '$T/sys2'"
+"$QI" --plan "$EX/base-luks-ext4.toml" --dry-run >"$T/dry2" 2>&1
+check "base dry run: AES-XTS with AES-NI" has "$T/dry2" 'luksFormat .*--cipher aes-xts-plain64 --key-size 512'
+check "base dry run: swap file, mount options" sh -c "grep -q 'fallocate -l 8192M' '$T/dry2' && grep -q 'mount -o noatime,commit=60 /dev/mapper/qxdroot' '$T/dry2'"
 check "dry run changes nothing" has "$T/dry2" 'dry run finished'
-QI_SYS=$T/old/sys QI_PROC=$T/old/proc "$QI" --plan "$EX/pro-luks-ext4.toml" --dry-run >"$T/dry3" 2>&1
+QI_SYS=$T/old/sys QI_PROC=$T/old/proc "$QI" --plan "$EX/base-luks-ext4.toml" --dry-run >"$T/dry3" 2>&1
 check "no AES-NI: Adiantum" has "$T/dry3" '--cipher xchacha12,aes-adiantum-plain64 --key-size 256'
 check "BIOS machine: limine bios-install" has "$T/dry3" 'limine bios-install /dev/sda'
-"$QI" --plan "$EX/beginner.toml" --dry-run >"$T/dry1" 2>&1
-check "beginner dry run: btrfs subvolumes" sh -c "grep -c 'btrfs -q subvolume create' '$T/dry1' | grep -qx 5"
-check "beginner dry run: ESP and root partitions" sh -c "grep -q 'mkfs.fat -F 32 -n QXD-ESP /dev/nvme0n1p2' '$T/dry1' && grep -q 'mkfs.btrfs -q -f -L qxd-root /dev/nvme0n1p3' '$T/dry1'"
+"$QI" --plan "$EX/desktop.toml" --dry-run >"$T/dry1" 2>&1
+check "desktop dry run: btrfs subvolumes" sh -c "grep -c 'btrfs -q subvolume create' '$T/dry1' | grep -qx 5"
+check "desktop dry run: ESP and root partitions" sh -c "grep -q 'mkfs.fat -F 32 -n QXD-ESP /dev/nvme0n1p2' '$T/dry1' && grep -q 'mkfs.btrfs -q -f -L qxd-root /dev/nvme0n1p3' '$T/dry1'"
+check "desktop dry run: packages from the medium, checked offline first" sh -c "grep -q -- '--repo-url file://$T/medium/repo switch --dry-run --offline' '$T/dry1' && grep -q -- '--repo-url file://$T/medium/repo switch$' '$T/dry1'"
 
-bad_plan() { sed "$1" "$EX/beginner.toml" >"$T/bad.toml"; }
+bad_plan() { sed "$1" "$EX/desktop.toml" >"$T/bad.toml"; }
 bad_plan 's/^name = "alex"/name = "Alex!"/'
 refuse "bad user name" "user.name" "$QI" --plan "$T/bad.toml" --dry-run
 bad_plan 's/^password_hash = .*/password_hash = "secret"/'
@@ -88,89 +92,161 @@ bad_plan 's/^wipe = true/wipe = false/'
 refuse "existing partitions need root_partition" "install.root_partition" "$QI" --plan "$T/bad.toml" --dry-run
 bad_plan 's/^filesystem = .*/filesystem = "ntfs"/'
 refuse "schema: file system" "allowed: btrfs ext4 xfs" "$QI" --plan "$T/bad.toml" --dry-run
+bad_plan 's/^source = .*/source = "floppy"/'
+refuse "schema: package source" "allowed: medium network" "$QI" --plan "$T/bad.toml" --dry-run
+bad_plan 's|^disk = .*|disk = "/dev/qxd-test-no-such-disk"|'
+refuse "source = medium without a medium (real run)" "install.source" "$QI" --plan "$T/bad.toml" --yes
 
-section "text UI (replayed answers)"
-cat >"$T/answers.beginner" <<'EOF'
-ru
-beginner
-ru
-Europe/Moscow
+section "manual installation (--guide, 3 on the start screen)"
+# The paths of a live system: the long work paths of this test would not fit.
+QI_MEDIUM_REPO=file:///run/qxd/live/medium/repo "$QI" --guide >"$T/guide.en" 2>&1
+QI_MEDIUM_REPO=file:///run/qxd/live/medium/repo LANG=ru_RU.UTF-8 "$QI" --guide >"$T/guide.ru" 2>&1
+check "8 steps, in English and in Russian" sh -c "for l in en ru; do test \$(grep -c '^[1-8]\. ' '$T/guide.'\$l) -eq 8 || exit 1; done"
+check "fits a text console of 80 columns" sh -c "for l in en ru; do test \$(LC_ALL=C.UTF-8 wc -L <'$T/guide.'\$l) -le 80 || exit 1; done"
+check "the same tools as the installer: genfstab, rover with the seed, chroot" sh -c "grep -q 'qxd-genfstab /mnt > /mnt/etc/fstab' '$T/guide.en' && grep -q 'rover --root /mnt --seed /qxd/store switch' '$T/guide.en' && grep -q '^     qxd-chroot /mnt' '$T/guide.en'"
+check "Cyrillic names give latin logins" test "$(printf 'Алексей Ёжиков Щукина' | LC_ALL=C sed -f "$HERE/../share/translit.sed")" = "Aleksey Yozhikov Shchukina"
+
+section "text UI: start screen and the ready system (replayed answers)"
+# tags of the menus whose title is $2, from the fake dialog's log $1
+tags() { awk -F'\t' -v t="$2" '$1 == "menu" && $2 == t { print $3 }' "$1"; }
+cat >"$T/answers.desktop" <<'EOF'
+L
+1
 /dev/vda
-btrfs
-no
-xfce
 Алексей Тест
 alex
 secret1
 secret2
 secret
 secret
+encrypt
 mars
-yes
+mars
+desktop
+lxqt
+install
 EOF
-FAKE_DIALOG_ANSWERS=$T/answers.beginner FAKE_DIALOG_LOG=$T/dialog.log \
-    "$QI" --dry-run --save-plan "$T/plan.beginner" >"$T/tui1" 2>&1
-check "beginner flow completes (dry run)" has "$T/tui1" 'пробный прогон завершён'
-check "four numbered screens" sh -c "for s in 1/4 2/4 3/4 4/4; do grep -q \"\$s\" '$T/dialog.log' || exit 1; done"
+FAKE_DIALOG_ANSWERS=$T/answers.desktop FAKE_DIALOG_LOG=$T/dialog.log \
+    "$QI" --dry-run --save-plan "$T/plan.desktop" >"$T/tui1" 2>&1
+cp "$T/tui1" "$T/out"
+check "L switches to Russian; the ready system completes (dry run)" has "$T/tui1" 'пробный прогон завершён'
+check "start screen: ready system, build it yourself, by hand, language" sh -c "awk -F'\t' '\$3 == \"1 2 3 L\"' '$T/dialog.log' | wc -l | grep -qx 2"
+check "three numbered screens" sh -c "for s in 1/3 2/3 3/3; do grep -q \"\$s\" '$T/dialog.log' || exit 1; done"
 check "password mismatch is caught" sh -c "grep -c '^msgbox' '$T/dialog.log' | grep -qx 1"
-check "weak machine (3 GiB): light desktops first" sh -c "grep '3/4' '$T/dialog.log' | cut -f3 | grep -q '^xfce lxqt mate .* plasma gnome$'"
-check "plan: disk, fs, desktop, keymap" sh -c "grep -qx 'disk = \"/dev/vda\"' '$T/plan.beginner' && grep -qx 'filesystem = \"btrfs\"' '$T/plan.beginner' && grep -qx 'profile = \"xfce\"' '$T/plan.beginner' && grep -qx 'keymap = \"ru\"' '$T/plan.beginner'"
-H=$(sed -n 's/^password_hash = "\(.*\)"$/\1/p' "$T/plan.beginner")
+tags "$T/dialog.log" 'Рабочий стол' >"$T/tags"
+check "weak machine (3 GiB): light desktops first" grep -q '^xfce lxqt mate .* plasma gnome$' "$T/tags"
+check "plan: mode, disk, fs, desktop, keymap" sh -c "grep -qx 'mode = \"desktop\"' '$T/plan.desktop' && grep -qx 'disk = \"/dev/vda\"' '$T/plan.desktop' && grep -qx 'filesystem = \"btrfs\"' '$T/plan.desktop' && grep -qx 'profile = \"lxqt\"' '$T/plan.desktop' && grep -qx 'keymap = \"ru\"' '$T/plan.desktop'"
+check "plan: encryption on, the computer named after the user" sh -c "grep -qx 'encrypt = true' '$T/plan.desktop' && grep -qx 'hostname = \"alex-pc\"' '$T/plan.desktop'"
+H=$(sed -n 's/^password_hash = "\(.*\)"$/\1/p' "$T/plan.desktop")
 S=$(printf '%s' "$H" | cut -d'$' -f3)
 check "plan: password stored only as a SHA-512 crypt hash" test "$(printf 'secret\n' | openssl passwd -6 -salt "$S" -stdin)" = "$H"
-check "plan: no plain password" sh -c "! grep -q 'secret' '$T/plan.beginner'"
-check "plan: release key of the live medium" grep -qx 'key = "/usr/share/qxd/keys/qxd.pub"' "$T/plan.beginner"
-check "saved plan replays" "$QI" --plan "$T/plan.beginner" --dry-run
+check "plan: no plain password or passphrase" sh -c "! grep -q 'secret\|mars' '$T/plan.desktop'"
+check "plan: release key of the live medium" grep -qx 'key = "/usr/share/qxd/keys/qxd.pub"' "$T/plan.desktop"
+check "the disk passphrase goes to cryptsetup as a key file" has "$T/tui1" 'luksFormat .*--key-file .*/luks.key /dev/vda3'
+check "saved plan replays" "$QI" --plan "$T/plan.desktop" --dry-run
 
-cat >"$T/answers.pro" <<'EOF'
-en
-pro
-us
-UTC
+# A live session (its system.toml) and a live medium (a repository index).
+mkdir -p "$T/live" "$T/medium/repo"
+: >"$T/medium/repo/index"
+cat >"$T/live/config.toml" <<'EOF'
+[desktop]
+profile = "plasma"
+
+[packages]
+install = ["qxd-live", "firefox"]
+
+[repo]
+url = ["https://mirror.example/qxd"]
+EOF
+printf '1\n/dev/vda\nAda Lovelace\nada\npw\npw\ninstall\n' >"$T/answers.live"
+rm -f "$T/dialog.log" "$T/dialog.log.n"
+FAKE_DIALOG_ANSWERS=$T/answers.live FAKE_DIALOG_LOG=$T/dialog.log \
+    "$QI" --dry-run --save-plan "$T/plan.live" >"$T/tui.live" 2>&1
+cp "$T/tui.live" "$T/out"
+check "live session: its desktop and packages are the defaults (not qxd-live)" sh -c "grep -qx 'profile = \"plasma\"' '$T/plan.live' && grep -qx 'install = \[\"firefox\"\]' '$T/plan.live'"
+check "live medium: the packages come from it, checked offline first" sh -c "grep -qx 'source = \"medium\"' '$T/plan.live' && grep -q -- '--repo-url file://$T/medium/repo switch --dry-run --offline' '$T/tui.live'"
+check "the new system keeps the mirror of the live session" grep -qx 'url = "https://mirror.example/qxd"' "$T/plan.live"
+rm -rf "$T/live" "$T/medium"
+
+printf 'L\n<cancel>\n' >"$T/answers.cancel"
+rm -f "$T/dialog.log" "$T/dialog.log.n"
+FAKE_DIALOG_ANSWERS=$T/answers.cancel FAKE_DIALOG_LOG=$T/dialog.log "$QI" >"$T/out.c" 2>&1
+check "cancel leaves everything untouched" sh -c "grep -q 'ничего не изменено' '$T/out.c'"
+printf '3\n' >"$T/answers.shell"
+rm -f "$T/dialog.log" "$T/dialog.log.n"
+FAKE_DIALOG_ANSWERS=$T/answers.shell FAKE_DIALOG_LOG=$T/dialog.log "$QI" >"$T/out.s" 2>&1
+check "3 (by hand) prints the guide and leaves" sh -c "grep -q 'manual installation' '$T/out.s' && grep -q 'qxd-install --guide | less' '$T/out.s'"
+
+section "text UI: build it yourself (Base, replayed answers)"
+cat >"$T/answers.base" <<'EOF'
+2
+Install
+Disk
 /dev/vda
 manual
 /dev/vda3
 /dev/vda1
 no
+Filesystem
 ext4
-yes
+zram+file
+Encryption
 diskpass
 diskpass
+Desktop
 sway
+UserAccount
 Dev Eloper
 dev
 pw
 pw
+Hostname
 devbox
+Kernel
 linux-lts
 bleeding
 x86-64
-zram+file
+Packages
 git htop
+Services
 sshd
-no
+Install
 no
 yes
+Chroot
+Finish
 EOF
 rm -f "$T/dialog.log" "$T/dialog.log.n"
-FAKE_DIALOG_ANSWERS=$T/answers.pro FAKE_DIALOG_LOG=$T/dialog.log \
-    "$QI" --dry-run --save-plan "$T/plan.pro" >"$T/tui2" 2>&1
-check "pro flow completes (dry run)" has "$T/tui2" 'dry run finished'
-check "pro plan: existing partitions" sh -c "grep -qx 'wipe = false' '$T/plan.pro' && grep -qx 'root_partition = \"/dev/vda3\"' '$T/plan.pro' && grep -qx 'format_esp = false' '$T/plan.pro'"
-check "pro plan: kernel, channel, ISA, swap" sh -c "grep -qx 'kernel = \"linux-lts\"' '$T/plan.pro' && grep -qx 'channel = \"bleeding\"' '$T/plan.pro' && grep -qx 'isa = \"x86-64\"' '$T/plan.pro' && grep -qx 'swap = \"zram+file\"' '$T/plan.pro'"
-check "pro: existing ESP is kept" sh -c "! grep -q 'mkfs.fat' '$T/tui2'"
-check "pro: encryption with the entered passphrase file" has "$T/tui2" 'luksFormat .*--key-file .*/luks.key /dev/vda3'
-printf 'ru\nbeginner\nru\nEurope/Moscow\n<cancel>\n' >"$T/answers.cancel"
+FAKE_DIALOG_ANSWERS=$T/answers.base FAKE_DIALOG_LOG=$T/dialog.log \
+    "$QI" --dry-run --save-plan "$T/plan.base" >"$T/tui2" 2>&1
+cp "$T/tui2" "$T/out"
+check "base flow completes (dry run)" has "$T/tui2" 'dry run finished'
+tags "$T/dialog.log" 'Qxd Base: build it yourself' | head -n 1 >"$T/tags"
+check "the menu of void-installer's kind, any order" grep -qx 'Keyboard Network Source Hostname Locale Timezone RootPassword UserAccount Disk Filesystem Encryption Kernel Desktop Packages Services Install Exit' "$T/tags"
+check "Install before a disk and a login is explained, not done" grep -q '^msgbox	Not yet' "$T/dialog.log"
+check "plan: mode base, existing partitions" sh -c "grep -qx 'mode = \"base\"' '$T/plan.base' && grep -qx 'wipe = false' '$T/plan.base' && grep -qx 'root_partition = \"/dev/vda3\"' '$T/plan.base' && grep -qx 'format_esp = false' '$T/plan.base'"
+check "plan: kernel, channel, ISA, swap, desktop, packages, services" sh -c "grep -qx 'kernel = \"linux-lts\"' '$T/plan.base' && grep -qx 'channel = \"bleeding\"' '$T/plan.base' && grep -qx 'isa = \"x86-64\"' '$T/plan.base' && grep -qx 'swap = \"zram+file\"' '$T/plan.base' && grep -qx 'profile = \"sway\"' '$T/plan.base' && grep -qx 'install = \[\"git\", \"htop\"\]' '$T/plan.base' && grep -qx 'enable = \[\"sshd\"\]' '$T/plan.base'"
+check "the existing ESP is kept" sh -c "! grep -q 'mkfs.fat' '$T/tui2'"
+check "encryption with the entered passphrase as a key file" has "$T/tui2" 'luksFormat .*--key-file .*/luks.key /dev/vda3'
+check "after the install: a shell inside the new system, then unmount" sh -c "awk '/qxd-chroot \/mnt\/qxd\$/ { c = NR } /umount -R \/mnt\/qxd/ { u = NR } END { exit !(c && u > c) }' '$T/tui2'"
+
+printf 'RootPassword\nrootpw\nrootpw\nDisk\n/dev/vda\nauto\nInstall\nno\nyes\nFinish\n' >"$T/answers.root"
 rm -f "$T/dialog.log" "$T/dialog.log.n"
-FAKE_DIALOG_ANSWERS=$T/answers.cancel FAKE_DIALOG_LOG=$T/dialog.log "$QI" >"$T/out.c" 2>&1
-check "cancel leaves everything untouched" sh -c "grep -q 'ничего не изменено' '$T/out.c'"
+FAKE_DIALOG_ANSWERS=$T/answers.root FAKE_DIALOG_LOG=$T/dialog.log \
+    "$QI" --base --dry-run --save-plan "$T/plan.root" >"$T/tui3" 2>&1
+cp "$T/tui3" "$T/out"
+check "--base starts at the Base menu; only a root password: completes" sh -c "! awk -F'\t' '\$3 == \"1 2 3 L\"' '$T/dialog.log' | grep -q . && grep -q 'dry run finished' '$T/tui3'"
+check "... no user, the root password as a hash, a console system" sh -c "grep -qx 'name = \"\"' '$T/plan.root' && grep -q '^root_password_hash = \"[\$]6[\$]' '$T/plan.root' && grep -qx 'profile = \"minimal\"' '$T/plan.root'"
+check "... and no [users] in its system.toml" sh -c "'$QI' --plan '$T/plan.root' --dry-run --print-system >'$T/sys.root' && ! grep -q '^\[users\.' '$T/sys.root'"
 
 section "text UI with the real dialog(1) in a terminal"
 PY=${TEST_PYTHON:-python3}
 if command -v dialog >/dev/null && "$PY" -c 'import pyte' 2>/dev/null; then
-    DIALOG=dialog "$PY" "$HERE/tui-pty.py" "$QI" --dry-run >"$T/pty.out" 2>&1
-    cp "$T/pty.out" "$T/out"
-    check "15 screens typed like a person, dry run finished" sh -c "grep -q '^== exit status 0' '$T/pty.out' && grep -c '^   screen' '$T/pty.out' | grep -qx 15 && grep -q 'dry run finished' '$T/pty.out'"
+    for s in desktop-ru base-ru; do
+        LANG=C.UTF-8 DIALOG=dialog "$PY" "$HERE/screens.py" "$T/screens" "$s" "$QI" --dry-run >"$T/pty.out" 2>&1
+        cp "$T/pty.out" "$T/out"
+        check "$s: every screen appears and is answered by keys; dry run finished" has "$T/pty.out" "^   $s: exit status 0"
+    done
 else
     echo "  skip  (needs dialog and the Python module pyte; TEST_PYTHON=/path/to/python)"
 fi
@@ -197,7 +273,7 @@ else
     HASH=$(printf 'mars\n' | openssl passwd -6 -stdin)
     cat >"$T/plan.real" <<EOF
 [install]
-mode = "beginner"
+mode = "desktop"
 disk = "$L"
 filesystem = "btrfs"
 esp_size_mib = 128
@@ -244,6 +320,7 @@ EOF
     check "ESP is FAT32 with label QXD-ESP" test "$(blkid -s LABEL -o value "$ESP")" = QXD-ESP
     OFF=$(btrfs inspect-internal map-swapfile -r "$R/var/swap/swapfile")
     check "swap file for hibernation in /etc/fstab" grep -q '^/var/swap/swapfile  none  swap' "$R/etc/fstab"
+    check "/tmp is a tmpfs of at most 25% of RAM" grep -qx 'tmpfs  /tmp  tmpfs  nosuid,nodev,mode=1777,size=25%  0 0' "$R/etc/fstab"
     check "boot menu in the ESP, with resume= at the swap file" sh -c "mtype -i '$ESP' ::/limine.conf | grep -q 'root=UUID=$RU rw rootflags=subvol=@ resume=UUID=$RU resume_offset=$OFF init=/qxd/gens/1/usr/lib/qxd/qxd-boot qxd.gen=1'"
     check "kernel in the ESP" mdir -b -i "$ESP" ::/qxd/7.3.2-qxd/vmlinuz
     check "UEFI fallback loader in the ESP" mdir -b -i "$ESP" ::/EFI/BOOT/BOOTX64.EFI
@@ -251,6 +328,53 @@ EOF
     check "root stays locked" grep -q '^root:!:' "$R/etc/shadow"
     check "hostname" test "$(cat "$R/etc/hostname")" = phobos
     check "install log kept in the system" test -s "$R/var/log/qxd-install.log"
+
+    # qxd-genfstab (the manual installation) lists what the installer wrote.
+    "$HERE/../qxd-genfstab" "$R" >"$T/genfstab" 2>"$T/out"
+    noboot=; [ -z "${QI_ESP_MTOOLS:-}" ] || noboot=/boot # an ESP written by mtools is not mounted
+    awk -v nb="$noboot" '!/^#/ && $2 != "none" && $2 != nb { print $1, $2, $3 }' "$R/etc/fstab" | sort >"$T/fstab.1"
+    awk '!/^#/ { print $1, $2, $3 }' "$T/genfstab" | sort >"$T/fstab.2"
+    diff "$T/fstab.1" "$T/fstab.2" >>"$T/out" 2>&1
+    check "qxd-genfstab: the mounts of the installer's fstab, by UUID" cmp -s "$T/fstab.1" "$T/fstab.2"
+
+    # qxd-chroot: a static program shows what it sees inside.
+    cat >"$T/chk.c" <<'EOF'
+#include <stdio.h>
+#include <unistd.h>
+int main(void)
+{
+    char b[4096];
+    ssize_t n;
+    FILE *f = fopen("/proc/self/mounts", "r");
+    if (!f)
+        return 2;
+    while (fgets(b, sizeof b, f))
+        fputs(b, stdout);
+    n = readlink("/run/qxd/booted", b, sizeof b - 1);
+    if (n < 0)
+        return 3;
+    b[n] = 0;
+    printf("booted=%s\nusr=%s\n", b, access("/usr/bin/hello", X_OK) == 0 ? "yes" : "no");
+    return 0;
+}
+EOF
+    if "$ROVER_CC" -static -O2 -o "$R/qxd-chk" "$T/chk.c" >"$T/out" 2>&1; then
+        "$HERE/../qxd-chroot" "$R" /qxd-chk >"$T/chroot.out" 2>&1
+        st=$?
+        cp "$T/chroot.out" "$T/out"
+        check "qxd-chroot runs a command inside the new system" test "$st" = 0
+        check "... with its own /proc, /sys, /dev, /dev/pts and /run" sh -c "for m in ' /proc proc ' ' /sys sysfs ' ' /dev devtmpfs ' ' /dev/pts devpts ' ' /run tmpfs '; do grep -q \"\$m\" '$T/chroot.out' || exit 1; done"
+        check "... /run/qxd/booted is the current generation, so /usr resolves" sh -c "grep -qx 'booted=../../qxd/gens/1' '$T/chroot.out' && grep -qx 'usr=yes' '$T/chroot.out'"
+        check "... and nothing stays mounted after it" sh -c "! grep -q ' $R/\(proc\|sys\|dev\|run\)' /proc/self/mounts"
+        "$HERE/../qxd-chroot" "$R" /no-such-command >"$T/out" 2>&1
+        check "... its exit status is the command's" test $? = 127
+        rm -f "$R/qxd-chk"
+    else
+        echo "  skip  qxd-chroot (no static $ROVER_CC)"
+    fi
+    # The store of this system is the seed of the offline installation below
+    # (on a live medium: the store of the live system).
+    cp -a "$R/qxd/store" "$T/seed"
     umount -R "$R"
     for _l in $(losetup -j "$T/disk.img" | cut -d: -f1); do [ "$_l" = "$L" ] || losetup -d "$_l"; done
 
@@ -266,6 +390,45 @@ EOF
     check "failure after partitioning says the disk was erased" has "$T/fail.out" "$L was already erased"
     check "... and undoes its mounts" sh -c "! mountpoint -q '$T/target'"
     check "... and its loop devices" test "$(losetup -j "$T/disk.img" | wc -l)" -eq 1
+
+    # As from a live medium: its repository and the live store as the seed;
+    # the packages directory is moved away, so not one package can be
+    # downloaded. Base, ext4, only a root password.
+    HASH_R=$(printf 'root\n' | openssl passwd -6 -stdin)
+    cat >"$T/plan.medium" <<EOF
+[install]
+mode = "base"
+source = "medium"
+disk = "$L"
+filesystem = "ext4"
+esp_size_mib = 128
+
+[system]
+hostname = "deimos"
+
+[desktop]
+profile = "tiny"
+
+[user]
+root_password_hash = "$HASH_R"
+
+[repo]
+url = "https://mirror.example/qxd"
+key = "$T/keys/test.pub"
+EOF
+    mv "$REPO/pkgs" "$REPO/pkgs.away"
+    QI_KEEP_MOUNTED=1 QI_SEED=$T/seed QI_MEDIUM_REPO=file://$REPO \
+        "$QI" --plan "$T/plan.medium" --yes --profiles "$FX/qxd-profiles/profiles" >"$T/medium.out" 2>&1
+    mv "$REPO/pkgs.away" "$REPO/pkgs"
+    cp "$T/medium.out" "$T/out"
+    check "offline from the medium: installed without downloading a package" has "$T/medium.out" 'Qxd Linux is installed'
+    check "... the program of the new generation runs" sh -c "LD_LIBRARY_PATH='$R/usr/lib' '$R/usr/bin/hello' Deimos | grep -qx 'Hello, Deimos, from libgreet 1.0'"
+    check "... the system updates from the network mirror later" grep -qx 'url = \["https://mirror.example/qxd"\]' "$R/etc/qxd/system.toml"
+    check "... root has the password, there is no other user" sh -c "grep -q '^root:$HASH_R:' '$R/etc/shadow' && ! grep -q '^tester:' '$R/etc/shadow'"
+    RU=$(blkid -s UUID -o value "$(findmnt -no SOURCE "$R")")
+    check "... ext4 root in fstab" grep -q "^UUID=$RU  /  ext4  " "$R/etc/fstab"
+    umount -R "$R"
+    for _l in $(losetup -j "$T/disk.img" | cut -d: -f1); do [ "$_l" = "$L" ] || losetup -d "$_l"; done
     losetup -d "$L"
 fi
 

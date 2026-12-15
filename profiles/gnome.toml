@@ -1,8 +1,8 @@
 [profile]
 name = "gnome"
 title = "GNOME"
-summary = "GNOME без systemd через прослойку qxd-gsession (экспериментально)"
-summary_en = "GNOME without systemd through the qxd-gsession shim (experimental)"
+summary = "GNOME без systemd через прослойку qxd-gsession"
+summary_en = "GNOME without systemd, through the qxd-gsession shim"
 kind = "de"
 weight = "heavy"
 order = 2

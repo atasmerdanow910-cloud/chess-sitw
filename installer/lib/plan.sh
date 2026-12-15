@@ -51,14 +51,17 @@ plan_check() {
         [ -n "$(pget install.esp_partition)" ] ||
             _e="$_e$QI_NL  install.esp_partition: $(t "required when wipe = false" "обязателен при wipe = false")"
     fi
-    printf '%s' "$_u" | grep -Eqx '[a-z_][a-z0-9_-]{0,30}' ||
-        _e="$_e$QI_NL  user.name: $(t "lower-case latin letters, digits, - and _" "строчные латинские буквы, цифры, - и _")"
-    case $_u in root | bin | daemon | nobody) _e="$_e$QI_NL  user.name: $(t "reserved name" "зарезервированное имя")" ;; esac
+    # A user, or (Base) only a root password: someone must be able to log in.
+    if [ -n "$_u" ] || [ -z "$(pget user.root_password_hash)" ]; then
+        printf '%s' "$_u" | grep -Eqx '[a-z_][a-z0-9_-]{0,30}' ||
+            _e="$_e$QI_NL  user.name: $(t "lower-case latin letters, digits, - and _ (or only a root password)" "строчные латинские буквы, цифры, - и _ (или только пароль root)")"
+        case $_u in root | bin | daemon | nobody) _e="$_e$QI_NL  user.name: $(t "reserved name" "зарезервированное имя")" ;; esac
+    fi
     printf '%s' "$_h" | grep -Eqx '[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?' ||
         _e="$_e$QI_NL  system.hostname: $(t "letters, digits and -" "буквы, цифры и -")"
     # A crypt(3) hash goes into /etc/shadow as is: only its own alphabet is
     # allowed (a ":" or a newline would break the file).
-    printf '%s' "$(pget user.password_hash)" | grep -Eqx '\$(6|5|y)\$[./0-9A-Za-z$=]+' ||
+    [ -z "$_u" ] || printf '%s' "$(pget user.password_hash)" | grep -Eqx '\$(6|5|y)\$[./0-9A-Za-z$=]+' ||
         _e="$_e$QI_NL  user.password_hash: $(t "a crypt(3) hash is required (openssl passwd -6)" "нужен хеш crypt(3) (openssl passwd -6)")"
     [ -z "$(pget user.root_password_hash)" ] ||
         printf '%s' "$(pget user.root_password_hash)" | grep -Eqx '\$(6|5|y)\$[./0-9A-Za-z$=]+' ||
@@ -68,6 +71,10 @@ plan_check() {
     fi
     if [ "$(pget install.encrypt false)" = true ] && [ -z "$QI_DRY" ] && [ ! -s "${QI_LUKS_KEYFILE:-}" ]; then
         _e="$_e$QI_NL  install.encrypt: $(t "no passphrase (QI_LUKS_KEYFILE)" "нет пароля шифрования (QI_LUKS_KEYFILE)")"
+    fi
+    if [ "$(pget install.source network)" = medium ] && [ -z "$QI_MEDIUM_OK" ] && [ -z "$QI_DRY" ]; then
+        _e="$_e$QI_NL  install.source: $(t "\"medium\", but there is no repository at $QI_MEDIUM_REPO" \
+                                          "\"medium\", но репозитория нет: $QI_MEDIUM_REPO")"
     fi
     [ -n "$(pget repo.url)" ] || _e="$_e$QI_NL  repo.url: $(t required обязателен)"
     if [ -z "$(pget repo.key)" ]; then
@@ -129,7 +136,7 @@ laptop = $F_LAPTOP
 
 [desktop]
 profile = $(tq "$(pget desktop.profile none)")
-autologin = $([ "$(pget desktop.autologin false)" = true ] && tq "$_u" || echo '""')
+autologin = $([ "$(pget desktop.autologin false)" = true ] && [ -n "$_u" ] && tq "$_u" || echo '""')
 
 [services]
 enable = $(plist services.enable | tarr)
@@ -138,10 +145,7 @@ disable = $(plist services.disable | tarr)
 [packages]
 install = $(plist packages.install | tarr)
 remove = []
-
-[users.$_u]
-full_name = $(tq "$(pget user.full_name "$_u")")
-groups = ["wheel", "audio", "video", "input"]
+$([ -z "$_u" ] || printf '\n[users.%s]\nfull_name = %s\ngroups = ["wheel", "audio", "video", "input"]\n' "$_u" "$(tq "$(pget user.full_name "$_u")")")
 
 [repo]
 url = [$(tq "$(pget repo.url)")]
@@ -157,6 +161,7 @@ plan_write() {
 
 [install]
 mode = $(tq "$A_MODE")
+source = $(tq "${A_SOURCE:-network}")
 disk = $(tq "$A_DISK")
 wipe = true
 firmware = "auto"
@@ -181,9 +186,10 @@ profile = $(tq "$A_PROFILE")
 autologin = ${A_AUTOLOGIN:-false}
 
 [user]
-name = $(tq "$A_USER")
-full_name = $(tq "$A_FULLNAME")
-password_hash = $(tq "$A_HASH")
+name = $(tq "${A_USER:-}")
+full_name = $(tq "${A_FULLNAME:-}")
+password_hash = $(tq "${A_HASH:-}")
+root_password_hash = $(tq "${A_ROOT_HASH:-}")
 
 [packages]
 install = $(words "${A_PACKAGES:-}" | tarr)

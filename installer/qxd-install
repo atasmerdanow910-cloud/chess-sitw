@@ -1,7 +1,10 @@
 #!/bin/sh
 # qxd-install - the installer of Qxd Linux.
 #
-#   qxd-install                      text UI (dialog): Beginner or Pro mode
+#   qxd-install                      start screen: 1 Ready system  2 Build it yourself
+#   qxd-install --desktop            1: disk, name, password; the rest is the live session
+#   qxd-install --base               2: Base menu (like void-installer), then chroot
+#   qxd-install --guide              the manual installation, command by command
 #   qxd-install --plan plan.toml     unattended (test lab, mass installs)
 #   qxd-install --dry-run ...        print every command, change nothing
 #   qxd-install --probe              show the detected hardware
@@ -27,15 +30,19 @@ ROVER_SHARE=$(cd "$(dirname "$ROVER")/../share" 2>/dev/null && pwd) || ROVER_SHA
 # shellcheck disable=SC1091
 . "$ROVER_LIB/common.sh"
 . "$ROVER_LIB/config.sh"
-for _m in common probe plan steps tui; do
+for _m in common probe plan steps tui guide; do
     # shellcheck disable=SC1090
     . "$QI_LIB/$_m.sh"
 done
 
 usage() {
     cat <<EOF
-$(t "Usage" "Использование"): qxd-install [--plan FILE] [--dry-run] [--yes] [--target DIR]
-                   [--profiles DIR] [--repo URL --key PUB] [--probe] [--print-system]
+$(t "Usage" "Использование"): qxd-install [--desktop | --base | --guide | --plan FILE] [--dry-run] [--yes]
+                   [--target DIR] [--profiles DIR] [--repo URL --key PUB] [--probe] [--print-system]
+
+  --desktop        $(t "ready system: disk, name, password (skips the start screen)" "готовая система: диск, имя, пароль (без стартового экрана)")
+  --base           $(t "build it yourself: Base menu, then chroot (skips the start screen)" "собери сам: меню Base, затем chroot (без стартового экрана)")
+  --guide          $(t "print the manual installation, command by command" "показать ручную установку, команда за командой")
 
   --plan FILE      $(t "install unattended from a plan (examples/*.toml)" "установка без вопросов по плану (examples/*.toml)")
   --dry-run        $(t "print the commands, change nothing" "показать команды, ничего не менять")
@@ -49,15 +56,25 @@ $(t "Usage" "Использование"): qxd-install [--plan FILE] [--dry-run]
 EOF
 }
 
-QI_PLAN= QI_YES= QI_PROBE= QI_PRINT= QI_SAVE_PLAN=
+QI_PLAN= QI_YES= QI_PROBE= QI_PRINT= QI_SAVE_PLAN= QI_START= QI_GUIDE=
 QI_TARGET=${QI_TARGET:-/mnt/qxd}
 QI_PROFILES=${QI_PROFILES:-}
-QI_REPO_URL=${QI_REPO_URL:-file:///run/qxd/media/repo}
+# The live medium: the system.toml the booted live generation was built from,
+# the signed index of its repository snapshot, and its store (every package
+# of both live generations), from which the new system is copied.
+QI_LIVE_CONFIG=${QI_LIVE_CONFIG:-/run/qxd/booted/config.toml}
+QI_MEDIUM_REPO=${QI_MEDIUM_REPO:-file:///run/qxd/live/medium/repo}
+QI_SEED=${QI_SEED-/qxd/store}
+QI_REPO_URL=${QI_REPO_URL:-}
 # The live medium ships the release key as qxd.pub (a link to the current key).
 QI_REPO_KEY=${QI_REPO_KEY:-/usr/share/qxd/keys/qxd.pub}
+if [ -x "$_here/qxd-chroot" ]; then QI_CHROOT=${QI_CHROOT:-$_here/qxd-chroot}; else QI_CHROOT=${QI_CHROOT:-qxd-chroot}; fi
 while [ $# -gt 0 ]; do
     case $1 in
     --plan) QI_PLAN=$2; shift ;;
+    --desktop) QI_START=desktop ;;
+    --base) QI_START=base ;;
+    --guide) QI_GUIDE=1 ;;
     --dry-run | -n) QI_DRY=1 ;;
     --yes | -y) QI_YES=1 ;;
     --target) QI_TARGET=$2; shift ;;
@@ -78,6 +95,20 @@ if [ -z "$QI_PROFILES" ]; then
 fi
 QI_PROFILES=$(cd "$QI_PROFILES" && pwd)
 [ -n "$QI_REPO_KEY" ] || QI_REPO_KEY=$(ls /usr/share/qxd/keys/*.pub 2>/dev/null | head -n 1 || true)
+QI_MEDIUM_OK=
+case $QI_MEDIUM_REPO in file://*) [ ! -f "${QI_MEDIUM_REPO#file://}/index" ] || QI_MEDIUM_OK=1 ;; esac
+# A seed store is used only if it has entries (and is not the target's own).
+if [ -n "$QI_SEED" ]; then
+    if [ -d "$QI_SEED" ] && ls "$QI_SEED"/*/.qxd/meta >/dev/null 2>&1; then QI_SEED=$(cd "$QI_SEED" && pwd); else QI_SEED=; fi
+fi
+# The mirror the installed system will use: the one of the live system,
+# else the medium (then edit [repo] url later).
+if [ -z "$QI_REPO_URL" ] && [ -f "$QI_LIVE_CONFIG" ]; then
+    QI_REPO_URL=$(sed -n 's/^url *= *\[ *"\([^"]*\)".*/\1/p' "$QI_LIVE_CONFIG" | head -n 1)
+fi
+[ -n "$QI_REPO_URL" ] || QI_REPO_URL=$QI_MEDIUM_REPO
+if [ -n "$ROVER_RU" ]; then lang_set ru; else lang_set en; fi
+if [ -n "$QI_GUIDE" ]; then qi_guide; exit 0; fi
 
 rover_tmp
 QI_WORK=$ROVER_TMP/install
@@ -108,6 +139,9 @@ else
     have "$DIALOG" || die "$(t "dialog is not installed; use --plan" "dialog не установлен; используйте --plan")"
     tui_main
     QI_YES=1
+    [ ! -t 1 ] || clear 2>/dev/null || true
+    # Base: the new system stays mounted after the install, for the chroot.
+    [ "$A_MODE" != base ] || QI_KEEP_MOUNTED=1 QI_AFTER=1
 fi
 [ -z "$QI_SAVE_PLAN" ] || cp "$QI_WORK/plan.toml" "$QI_SAVE_PLAN"
 plan_load "$QI_WORK/plan.toml"
@@ -124,8 +158,12 @@ if [ -z "$QI_DRY" ] && [ -z "$QI_YES" ]; then
 fi
 [ -n "$QI_DRY" ] || [ "$(id -u)" = 0 ] || die "$(t "qxd-install needs root" "qxd-install нужны права root")"
 
-log "qxd-install: plan $(pget install.mode) disk=$(pget install.disk) fs=$(pget install.filesystem btrfs) profile=$(pget desktop.profile none)"
+log "qxd-install: plan $(pget install.mode) disk=$(pget install.disk) fs=$(pget install.filesystem btrfs) profile=$(pget desktop.profile none) source=$(pget install.source network)${QI_SEED:+ seed=$QI_SEED}"
 install_run
+if [ -n "${QI_AFTER:-}" ]; then
+    tui_after_install
+    unmount_target
+fi
 if [ -n "$QI_DRY" ]; then
     say "$(t "dry run finished: nothing was changed" "пробный прогон завершён: ничего не изменено")"
 else

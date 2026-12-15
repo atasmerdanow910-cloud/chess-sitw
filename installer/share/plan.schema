@@ -2,7 +2,8 @@
 # disks. The installed system itself is described by the system.toml that
 # qxd-install generates from the plan (see lib/plan.sh: plan_system_toml).
 install                      table
-install.mode                 str   beginner pro
+install.mode                 str   desktop base
+install.source               str   medium network
 install.disk                 str
 install.wipe                 bool
 install.firmware             str   auto uefi bios

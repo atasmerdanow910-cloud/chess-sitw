@@ -1,8 +1,8 @@
 [profile]
 name = "xfce"
 title = "XFCE"
-summary = "Лёгкий классический рабочий стол — лучший выбор для старых ноутбуков"
-summary_en = "Light classic desktop - the best choice for old laptops"
+summary = "Лёгкий классический рабочий стол, хорош для старых ПК"
+summary_en = "Light classic desktop, good for old PCs"
 kind = "de"
 weight = "light"
 order = 3

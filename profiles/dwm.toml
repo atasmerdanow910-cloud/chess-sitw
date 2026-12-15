@@ -1,8 +1,8 @@
 [profile]
 name = "dwm"
 title = "dwm"
-summary = "Минималистичный dwm от suckless; настройка — пересборка с вашим config.h (rover build)"
-summary_en = "Minimal suckless dwm; configure by rebuilding with your config.h (rover build)"
+summary = "Минимализм от suckless; настройка — пересборка (config.h)"
+summary_en = "Minimal suckless WM; configured by rebuilding (config.h)"
 kind = "wm"
 weight = "light"
 order = 16

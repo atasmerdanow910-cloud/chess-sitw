@@ -1,8 +1,8 @@
 [profile]
 name = "plasma"
 title = "KDE Plasma 6"
-summary = "Полноценный современный рабочий стол, привычный после Windows"
-summary_en = "Full modern desktop, familiar after Windows"
+summary = "KDE Plasma 6: полный рабочий стол, привычный после Windows"
+summary_en = "KDE Plasma 6: a full desktop, familiar after Windows"
 kind = "de"
 weight = "heavy"
 order = 1
