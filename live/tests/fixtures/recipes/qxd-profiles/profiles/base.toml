@@ -1,0 +1,4 @@
+[profile]
+name = "base"
+summary = "Live test base"
+packages = ["live-base"]

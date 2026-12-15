@@ -1,0 +1,19 @@
+# The kernel under test, laid out as the real linux package lays it out
+# (kernel/QBUILD). run.sh copies the image and the modules here and fills in
+# the version.
+name=linux
+version=@VERSION@
+rev=1
+summary="Linux kernel (the build under test)"
+license=GPL-2.0-only
+source="vmlinuz modules"
+sha256="SKIP SKIP"
+build_style=custom
+kernel=@KVER@
+activation=boot
+
+do_install() {
+    mkdir -p "$destdir/usr/lib/modules/$kernel"
+    cp -R modules/. "$destdir/usr/lib/modules/$kernel/"
+    install -m 644 vmlinuz "$destdir/usr/lib/modules/$kernel/vmlinuz"
+}

@@ -1,0 +1,18 @@
+# The Limine build under test, laid out as qxd-install and live/mklive.sh
+# expect it. run.sh copies its bin/ here and fills in the version.
+name=limine
+version=@VERSION@
+rev=1
+summary="Limine boot loader (the build under test)"
+license=BSD-2-Clause
+source="bin"
+sha256="SKIP"
+build_style=custom
+
+do_install() {
+    mkdir -p "$destdir/usr/share/limine"
+    for _f in BOOTX64.EFI limine-bios.sys limine-bios-cd.bin limine-uefi-cd.bin limine-bios-hdd.bin; do
+        install -m 644 "bin/$_f" "$destdir/usr/share/limine/$_f"
+    done
+    install -D -m 755 bin/limine "$destdir/usr/bin/limine"
+}

@@ -1,0 +1,40 @@
+# Generation 1 of the live medium: "Build it yourself" (Base).
+#
+# The console system that qxd-install's Base mode installs, and everything it
+# takes to install any Qxd system from here without a network: partitioning,
+# file systems, encryption, the boot loader. live/mklive.sh builds it with
+# rover from the same repository snapshot as generation 2 (desktop.toml), so
+# the two share every package they have in common, and appends [repo].
+[system]
+hostname = "qxd-live"
+timezone = "UTC"
+locale = "ru_RU.UTF-8"           # the installer can switch to English (L)
+keymap = "us"                    # commands are typed in Latin letters
+kernel = "linux"
+channel = "stable"
+isa = "x86-64"                   # the medium boots on any x86-64 machine
+
+[boot]
+# The medium's boot menu is made by live/mklive.sh; limine (below) is what
+# qxd-install puts on the installed system.
+loader = "none"
+
+[storage]
+filesystem = "ext4"
+
+[desktop]
+profile = "minimal"              # console and network: dhcpcd, iwd, openssh
+autologin = "live"               # tty1 logs in by itself; nothing is kept
+
+[packages]
+install = [
+    "qxd-live",                  # the live session: doas without a password, motd, hints
+    "qxd-install",               # the installer (qxd-install, qxd-chroot, qxd-genfstab)
+    "limine", "efibootmgr",
+    "e2fsprogs", "btrfs-progs", "xfsprogs", "dosfstools", "mtools",
+    "cryptsetup", "dialog", "openssl", "kbd",
+]
+
+[users.live]
+full_name = "Qxd Live"
+groups = ["wheel", "audio", "video", "input"]

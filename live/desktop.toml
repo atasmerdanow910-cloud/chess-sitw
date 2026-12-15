@@ -1,0 +1,48 @@
+# Generation 2 of the live medium: "Ready system, install in one click"
+# (Desktop).
+#
+# A full desktop with network, Wi-Fi, sound (PipeWire), the GPU drivers of
+# Mesa and a browser; the same tools as generation 1 (base.toml), so the
+# installer and a terminal work the same. "Install Qxd" on the desktop runs
+# qxd-install, which installs this very package set from the store of the
+# live session: nothing is downloaded. The profile and the extra packages
+# here are the defaults the installer offers.
+[system]
+hostname = "qxd-live"
+timezone = "UTC"
+locale = "ru_RU.UTF-8"
+keymap = "us,ru"                 # the desktop switches layouts with Alt+Shift
+kernel = "linux"
+channel = "stable"
+isa = "x86-64"
+
+[boot]
+loader = "none"                  # see base.toml
+
+[storage]
+filesystem = "btrfs"             # what the one-click install uses
+
+[hardware]
+# The live medium meets every machine: all free GPU drivers and the common
+# Wi-Fi firmware (qxd-install keeps only what the machine needs).
+gpu = ["intel", "amd", "nvidia", "virtio", "vmware", "generic"]
+firmware = ["intel-wifi", "realtek", "atheros", "broadcom", "mediatek", "intel-sof"]
+microcode = "none"
+
+[desktop]
+profile = "xfce"                 # light: runs in 2 GB of RAM from a USB stick
+autologin = "live"               # greetd logs the live user in at once
+
+[packages]
+install = [
+    "qxd-live",
+    "qxd-install",
+    "limine", "efibootmgr",
+    "e2fsprogs", "btrfs-progs", "xfsprogs", "dosfstools", "mtools",
+    "cryptsetup", "dialog", "openssl", "kbd",
+    "gparted", "libreoffice", "mpv",
+]
+
+[users.live]
+full_name = "Qxd Live"
+groups = ["wheel", "audio", "video", "input"]
