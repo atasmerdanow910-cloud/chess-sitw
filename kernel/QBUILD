@@ -23,8 +23,12 @@ do_build() {
 }
 
 do_install() {
+    # modules.dep and the other indexes depend on every module package of a
+    # generation, so the depmod trigger of qxd-base makes them per generation.
     sh ../build.sh -j "$JOBS" -o ../build . modules_install \
-        INSTALL_MOD_PATH="$destdir/usr" INSTALL_MOD_STRIP=1
+        INSTALL_MOD_PATH="$destdir/usr" INSTALL_MOD_STRIP=1 DEPMOD=true
+    # Links into this build tree, gone once it is.
+    rm -f "$destdir/usr/lib/modules/$kernel/build" "$destdir/usr/lib/modules/$kernel/source"
     install -m 644 ../build/arch/x86/boot/bzImage "$destdir/usr/lib/modules/$kernel/vmlinuz"
     # The module signing key was made for this build only.
     rm -f ../build/certs/signing_key.pem ../build/certs/signing_key.x509

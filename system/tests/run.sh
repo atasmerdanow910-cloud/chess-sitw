@@ -175,6 +175,16 @@ if "$ROVER" build -o "$T/pkgs" "$SYS" >"$T/out" 2>&1; then
     check "/etc/runit/* as links in etc-defaults" sh -c "grep -q 'etc-defaults/runit/1 -> /usr/lib/qxd/runit/1' '$T/pkg.list' && grep -q 'etc-defaults/runit/stopit -> /run/runit/stopit' '$T/pkg.list'"
     check "getty on tty1-6, provides sv:" sh -c "grep -q 'sv:agetty-tty6' '$T/pkg.meta' && grep -q 'sv:qxd-boot-ok' '$T/pkg.meta'"
     check "activation at the next boot" has "$T/pkg.meta" '^activation=boot$'
+    check "depmod trigger: modules.dep made per generation" has "$T/pkg.list" ' usr/share/qxd/triggers/depmod$'
+    # The trigger as rover runs it on a foreign host, with a stand-in depmod.
+    mkdir -p "$T/gen/usr/lib/modules/7.3.9-qxd/kernel" "$T/gen/usr/lib/modules/7.3.9-qxd-old" "$T/bin"
+    printf '#!/bin/sh\necho "$*" >>"%s/depmod.args"\n' "$T" >"$T/bin/depmod"
+    chmod 755 "$T/bin/depmod"
+    zstd -dcq "$P" | tar -xOf - usr/share/qxd/triggers/depmod | sed -n 's/^exec=//p' >"$T/trigger.sh"
+    check "... runs depmod for each kernel with modules, from the generation's usr" sh -c "
+        QXD_GEN_ROOT='$T/gen' PATH='$T/bin:$PATH' sh '$T/trigger.sh' && test \"\$(cat '$T/depmod.args')\" = '-b $T/gen/usr 7.3.9-qxd'"
+    check "rescue shell before services (qxd.rescue), sulogin outside the live medium" sh -c "
+        grep -q 'qxd.rescue' '$SYS/runit/1' && grep -q 'sulogin' '$SYS/runit/1'"
 else
     bad "rover build system/"
 fi
