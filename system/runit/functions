@@ -64,12 +64,21 @@ hostname_set() {
     printf '%s\n' "${_h:-qxd}" >"$R/proc/sys/kernel/hostname" || warn "cannot set the host name"
 }
 
-# The console keymap from /etc/vconsole.conf (KEYMAP=us or KEYMAP=us,ru: the
-# console takes the first one).
+# The console keymap and font from /etc/vconsole.conf (KEYMAP=us or
+# KEYMAP=us,ru: the console takes the first one; FONT=cyr-sun16). The font is
+# set on each of the six consoles the getty services use.
 keymap_set() {
-    [ -r "$R/etc/vconsole.conf" ] && command -v loadkeys >/dev/null || return 0
+    [ -r "$R/etc/vconsole.conf" ] || return 0
     _km=$(sed -n 's/^KEYMAP=//p' "$R/etc/vconsole.conf")
-    [ -z "$_km" ] || loadkeys -q "${_km%%,*}" 2>/dev/null || warn "cannot load keymap ${_km%%,*}"
+    if [ -n "$_km" ] && command -v loadkeys >/dev/null; then
+        loadkeys -q "${_km%%,*}" 2>/dev/null || warn "cannot load keymap ${_km%%,*}"
+    fi
+    _fn=$(sed -n 's/^FONT=//p' "$R/etc/vconsole.conf")
+    if [ -n "$_fn" ] && command -v setfont >/dev/null; then
+        for _t in 1 2 3 4 5 6; do
+            [ ! -c "/dev/tty$_t" ] || setfont -C "/dev/tty$_t" "$_fn" 2>/dev/null || { warn "cannot load console font $_fn"; break; }
+        done
+    fi
 }
 
 SEED=/var/lib/qxd/random-seed

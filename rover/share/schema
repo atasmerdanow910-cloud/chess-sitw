@@ -6,6 +6,7 @@ system.hostname              str   ~[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?
 system.timezone              str   ~[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*
 system.locale                str   ~[A-Za-z0-9_.@-]+
 system.keymap                str   ~[A-Za-z0-9_.,-]+
+system.console_font          str   ~[A-Za-z0-9_.+-]+
 system.kernel                str   linux linux-lts none
 system.kernel_cmdline        arr
 system.channel               str   stable testing bleeding

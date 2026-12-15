@@ -161,6 +161,7 @@ gpu = ["virtio"]
 
 [desktop]
 profile = "tiny"
+autologin = "alex"
 
 [packages]
 install = []
@@ -184,6 +185,8 @@ check "farm is hard links into the store" test "$(stat -c %h "$R/qxd/gens/1/usr/
 check "/etc/hostname is a managed link" test "$(cat "$R/etc/hostname")" = mars -a -L "$R/etc/hostname"
 check "package /etc default (motd)" grep -qx 'Welcome to Qxd' "$R/etc/motd"
 check "localtime" test "$(readlink "$R/qxd/gens/1/etc/localtime")" = /usr/share/zoneinfo/Europe/Moscow
+check "console font with Cyrillic for a Russian locale" grep -qx 'FONT=cyr-sun16' "$R/etc/vconsole.conf"
+check "autologin without a display manager: on tty1" test "$(cat "$R/etc/qxd/autologin")" = alex
 check "system user from metadata" grep -q '^demo-daemon:x:999:' "$R/etc/passwd"
 check "user from system.toml" grep -q '^alex:x:1000:1000:Alex:/home/alex:' "$R/etc/passwd"
 check "user groups" grep -qx 'wheel:x:10:alex' "$R/etc/group"

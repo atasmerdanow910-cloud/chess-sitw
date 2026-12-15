@@ -49,4 +49,16 @@ random_seed_load
 if [ -s /run/qxd/fallback ]; then
     printf '\n\033[1;33mQxd: %s\033[0m\n\n' "$(cat /run/qxd/fallback)"
 fi
+
+# qxd.rescue (an entry of the live medium's boot menu): a root shell before
+# any service starts; leaving it goes on with the boot. The live session has
+# no root password; an installed system asks for it (sulogin).
+case " $(cat /proc/cmdline 2>/dev/null) " in
+*" qxd.rescue "*)
+    printf '\nQxd rescue shell: no service runs yet; exit continues the boot.\n' >/dev/console
+    printf 'Оболочка восстановления: сервисы ещё не запущены; exit продолжит загрузку.\n\n' >/dev/console
+    if [ -d /run/qxd/live ]; then sh -l
+    elif command -v sulogin >/dev/null; then sulogin
+    else warn "no sulogin: no rescue shell"; fi </dev/console >/dev/console 2>&1 ;;
+esac
 exit 0

@@ -3,4 +3,8 @@
 # (agetty-tty1 ... agetty-tty6 share this script). GETTY_ARGS in ./conf.
 _tty=${PWD##*-}
 [ ! -r ./conf ] || . ./conf
-exec setsid agetty ${GETTY_ARGS:---noclear} "$_tty" 38400 linux
+# [desktop] autologin of system.toml without a display manager: rover writes
+# the user to /etc/qxd/autologin and the first console logs in by itself.
+_al=
+[ "$_tty" != tty1 ] || [ ! -s /etc/qxd/autologin ] || read -r _al </etc/qxd/autologin
+exec setsid agetty ${GETTY_ARGS:---noclear} ${_al:+--autologin "$_al"} "$_tty" 38400 linux
