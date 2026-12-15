@@ -5,12 +5,15 @@ QEMU boots the image with a screen (BIOS, then UEFI if OVMF is given);
 through QEMU's monitor this script waits for Limine's menu, presses keys and
 saves the screen as PNG, scaled 2x with sharp pixels:
 
-    01-menu-bios.png      the menu as it comes up: Desktop selected, countdown
-    02-menu-base.png      arrow down: Base selected (the countdown stops)
-    03-menu-advanced.png  Advanced options opened
+    01-menu-bios.png      the menu as it comes up: the first entry, countdown
+    02-menu-second.png    arrow down: the second entry (the countdown stops)
+    03-menu-advanced.png  "Advanced" opened, its first entry selected
     04-menu-uefi.png      the same menu on UEFI
 
     python3 live/tests/menu-shots.py IMAGE.iso OUTDIR [OVMF_CODE OVMF_VARS]
+
+SHOT_PREFIX=base- puts a prefix in front of the names (pictures of a second
+image in the same directory).
 
 Needs qemu-system-x86_64 and Pillow.
 """
@@ -24,7 +27,7 @@ import time
 
 from PIL import Image
 
-BRANDING = (0xE0, 0x70, 0x3A)  # interface_branding_colour of live/mklive.sh
+BRANDING = (0x3C, 0xC8, 0xFF)  # interface_branding_colour of live/mklive.sh
 
 
 class VM:
@@ -100,7 +103,7 @@ def wait_menu(vm, limit=240):
 
 
 def save(im, outdir, name):
-    path = os.path.join(outdir, name)
+    path = os.path.join(outdir, os.environ.get("SHOT_PREFIX", "") + name)
     im.resize((im.width * 2, im.height * 2), Image.NEAREST).save(path, optimize=True)
     print(f"   {path} ({im.width}x{im.height}, saved 2x)")
 
@@ -116,8 +119,9 @@ def main():
         try:
             save(wait_menu(vm), outdir, "01-menu-bios.png")
             vm.key("down")
-            save(vm.screen(), outdir, "02-menu-base.png")
-            vm.key("down")
+            save(vm.screen(), outdir, "02-menu-second.png")
+            # The last top-level entry is "Advanced": open it, select its first entry.
+            vm.key("end")
             vm.key("ret")
             vm.key("down")
             save(vm.screen(), outdir, "03-menu-advanced.png")

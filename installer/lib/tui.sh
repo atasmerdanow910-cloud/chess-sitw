@@ -15,6 +15,11 @@
 # DIALOG=tests/fake-dialog replays recorded answers (tests).
 
 DIALOG=${DIALOG:-dialog}
+# The colours of the Qxd mark, unless the user has their own.
+if [ -z "${DIALOGRC:-}" ] && [ -f "$QI_SHARE/dialogrc" ]; then
+    DIALOGRC=$QI_SHARE/dialogrc
+    export DIALOGRC
+fi
 
 # dlg ARGS... -> answer on stdout; status 1 = Back/Quit/Esc. Texts are laid
 # out by hand (columns of the summaries): dialog must not collapse spaces.

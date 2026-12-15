@@ -30,6 +30,7 @@ hardware.bluetooth           bool
 hardware.laptop              bool
 desktop                      table
 desktop.profile              str
+desktop.sessions             arr
 desktop.display_manager      str   greetd sddm none
 desktop.autologin            str
 services                     table

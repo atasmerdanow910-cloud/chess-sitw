@@ -1,43 +1,57 @@
 #!/bin/sh
-# mklive.sh - build the Qxd Linux live medium: one hybrid ISO image for DVDs
-# and USB sticks, booting with BIOS and UEFI.
+# mklive.sh - build a Qxd Linux live medium: one hybrid ISO image for DVDs and
+# USB sticks, booting with BIOS and UEFI. Two editions:
 #
-# One store, two generations, one repository:
+#   base     qxd-base-x86_64.iso: the console system of live/base.toml, as
+#            generation 1 - kernel, runit, network (Ethernet, Wi-Fi), rover,
+#            the chroot tools and qxd-install. Build it yourself, like Void.
+#   desktop  qxd-desktop-kde-wm-x86_64.iso: live/desktop.toml as generation 2
+#            (KDE Plasma, Hyprland, niri, sway, i3 at the SDDM login screen)
+#            and base.toml as generation 1, for the rescue entries and the
+#            "build it yourself" installation. The generations share every
+#            package they have in common: Base costs the medium nothing.
 #
-#   generation 1  Base     live/base.toml     console, network, rover, qxd-install
-#   generation 2  Desktop  live/desktop.toml  a ready desktop, the same tools
+# rover builds the generations from one snapshot of the repository, as it
+# builds any Qxd system (rover switch). /qxd goes into qxd/live.sfs
+# (squashfs); the boot menu picks the generation (qxd.gen=N). The signed
+# index of the snapshot goes to repo/: qxd-install installs from the store of
+# the live session, offline, and checks every package against that index
+# (rover --seed --repo-url).
 #
-# rover builds both from the same snapshot of the repository, as it builds any
-# Qxd system (rover switch); the generations share every package they have in
-# common. /qxd goes into qxd/live.sfs (squashfs); the boot menu picks the
-# generation (qxd.gen=1 or 2). The signed index of the snapshot goes to repo/:
-# qxd-install installs from the store of the live session, offline, and checks
-# every package against that index (rover --seed --repo-url).
+# The boot menu is in Russian (--lang en: English). Limine draws text with a
+# code page 437 font; the medium brings its own, Terminus laid out as code
+# page 866 (live/boot/qxd-866-8x16.fnt), and the menu text is written in the
+# characters that Limine draws with the Cyrillic glyphs of that font.
 #
-#   sh live/mklive.sh --repo URL --key KEY.pub [OPTION...] -o qxd-live.iso
+#   sh live/mklive.sh --edition base|desktop --repo URL --key KEY.pub [OPTION...]
 #
+#   --edition NAME        base or desktop (default desktop)
 #   --repo URL            the package repository (https://... or a directory)
 #   --key FILE            its public key (rover keygen)
 #   --base FILE           system.toml of generation 1 (default live/base.toml)
 #   --desktop FILE        system.toml of generation 2 (default live/desktop.toml)
 #   --kernel FILE         kernel image; --modules DIR its modules
-#                         (default: the kernel of the Desktop generation)
+#                         (default: the kernel of the edition's generation)
 #   --limine DIR          limine-bios.sys, limine-bios-cd.bin, limine-uefi-cd.bin,
 #                         BOOTX64.EFI and the limine program (default: the limine
-#                         package of the Desktop generation)
-#   --init FILE           a static qxd-live-init (default: the one of the Desktop
+#                         package of the edition's generation)
+#   --init FILE           a static qxd-live-init (default: the one of the
 #                         generation, else built from live/init with $CC)
-#   --label LABEL         volume label the live system looks for (default QXD_LIVE)
+#   --label LABEL         volume label the live system looks for
+#                         (default QXD_BASE or QXD_DESKTOP)
+#   --lang ru|en          language of the boot menu (default ru)
 #   --cmdline ARGS        added to every boot entry (for example console=ttyS0)
 #   --timeout SECONDS     of the boot menu (default 10; no: wait for a choice)
 #   --wallpaper FILE      PNG behind the boot menu (default live/boot/wallpaper.png)
 #   --pkgs                also put the packages of the repository on the medium
 #                         (a directory --repo): offline installs of any profile
 #   --work DIR            staging area, kept (default: temporary, removed)
-#   -o FILE               the image to write
+#   -o FILE               the image to write (default: qxd-base-x86_64.iso or
+#                         qxd-desktop-kde-wm-x86_64.iso in the current directory)
 #
 # Needs root (the generations are built as root-owned trees), rover,
-# mksquashfs, xorriso, cpio, zstd and b2sum.
+# mksquashfs, xorriso, cpio, zstd, b2sum and, for the Russian menu, sed and
+# grep that know UTF-8 (C.UTF-8).
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -53,9 +67,12 @@ die() { printf 'mklive: %s\n' "$*" >&2; exit 1; }
 say() { printf '==> %s\n' "$*" >&2; }
 
 URL='' KEY='' BASE=$here/base.toml DESK=$here/desktop.toml KERNEL='' MODULES='' LIMINE='' INIT=''
-LABEL=QXD_LIVE EXTRA='' TIMEOUT=10 WALLPAPER=$here/boot/wallpaper.png PKGS='' WORK='' OUT=''
+EDITION=desktop LABEL='' MENU_LANG=ru EXTRA='' TIMEOUT=10 WALLPAPER=$here/boot/wallpaper.png PKGS='' WORK='' OUT=''
+FONT=$here/boot/qxd-866-8x16.fnt
 while [ $# -gt 0 ]; do
     case $1 in
+    --edition) EDITION=$2; shift 2 ;;
+    --lang) MENU_LANG=$2; shift 2 ;;
     --repo) URL=$2; shift 2 ;;
     --key) KEY=$2; shift 2 ;;
     --base) BASE=$2; shift 2 ;;
@@ -75,9 +92,17 @@ while [ $# -gt 0 ]; do
     *) die "unknown argument: $1 (see --help)" ;;
     esac
 done
-[ -n "$URL" ] && [ -n "$KEY" ] && [ -n "$OUT" ] || die "--repo, --key and -o are needed (see --help)"
+if [ -z "$URL" ] || [ -z "$KEY" ]; then die "--repo and --key are needed (see --help)"; fi
 [ -f "$KEY" ] || die "no key $KEY"
-[ -f "$BASE" ] && [ -f "$DESK" ] || die "no $BASE or $DESK"
+case $EDITION in
+base) MAIN=1 LABEL=${LABEL:-QXD_BASE} OUT=${OUT:-qxd-base-x86_64.iso} ;;
+desktop) MAIN=2 LABEL=${LABEL:-QXD_DESKTOP} OUT=${OUT:-qxd-desktop-kde-wm-x86_64.iso} ;;
+*) die "--edition: base or desktop" ;;
+esac
+case $MENU_LANG in ru | en) ;; *) die "--lang: ru or en" ;; esac
+[ -f "$BASE" ] || die "no $BASE"
+[ "$EDITION" = base ] || [ -f "$DESK" ] || die "no $DESK"
+[ "$MENU_LANG" = en ] || [ -f "$FONT" ] || die "no $FONT (python3 live/boot/gen-font.py)"
 [ -n "$ROVER" ] || die "rover not found (ROVER=/path/to/rover)"
 case $LABEL in *[!A-Z0-9_]* | '') die "--label: capital letters, digits and _ only (ISO 9660), at most 32" ;; esac
 [ "${#LABEL}" -le 32 ] || die "--label: at most 32 characters"
@@ -99,7 +124,7 @@ else
 fi
 S=$WORK/stage M=$WORK/medium I=$WORK/initramfs
 
-# --- the two generations ---------------------------------------------------------------
+# --- the generations ---------------------------------------------------------------------
 # The repository is named by the image, not by each system.toml: both
 # generations come from the same snapshot, and the live session (and the
 # system installed from it) updates from the same mirror.
@@ -113,12 +138,15 @@ say "generation 1 (Base) from $BASE"
 "$ROVER" --root "$S" init --repo "$URL" --key "$KEY" >&2
 with_repo "$BASE" >"$S/etc/qxd/system.toml"
 "$ROVER" --root "$S" switch >&2
-say "generation 2 (Desktop) from $DESK"
-with_repo "$DESK" >"$S/etc/qxd/system.toml"
-"$ROVER" --root "$S" switch >&2
-[ -f "$S/qxd/gens/1/config.toml" ] && [ -f "$S/qxd/gens/2/config.toml" ] ||
-    die "rover did not build generations 1 and 2 (is one of them a copy of the other?)"
-G=$S/qxd/gens/2
+if [ "$EDITION" = desktop ]; then
+    say "generation 2 (Desktop) from $DESK"
+    with_repo "$DESK" >"$S/etc/qxd/system.toml"
+    "$ROVER" --root "$S" switch >&2
+    [ -f "$S/qxd/gens/2/config.toml" ] ||
+        die "rover did not build generation 2 (is $DESK a copy of $BASE?)"
+fi
+[ -f "$S/qxd/gens/1/config.toml" ] || die "rover did not build generation 1"
+G=$S/qxd/gens/$MAIN
 KVER=$(sed -n 's/^kernel=//p' "$G/meta")
 
 # The keys the medium trusts: the live init puts them into /etc/qxd/keys.
@@ -127,7 +155,7 @@ cp "$KEY" "$S/qxd/live/keys/"
 
 # --- boot files ------------------------------------------------------------------------
 if [ -z "$KERNEL" ]; then
-    [ -n "$KVER" ] || die "the Desktop generation has no kernel ([system] kernel)"
+    [ -n "$KVER" ] || die "generation $MAIN has no kernel ([system] kernel)"
     KERNEL=$G/usr/lib/modules/$KVER/vmlinuz
 fi
 [ -n "$MODULES" ] || MODULES=$G/usr/lib/modules/$KVER
@@ -211,44 +239,105 @@ if [ -n "$WALLPAPER" ] && [ -f "$WALLPAPER" ]; then
     WP="boot():/boot/limine/wallpaper.png#$(b2 "$M/boot/limine/wallpaper.png")"
 fi
 C="qxd.live=$LABEL${EXTRA:+ $EXTRA}"
+
+# m ENGLISH RUSSIAN: a text of the menu in its language. Russian is written
+# for the font of the medium: Limine maps every character to a glyph number of
+# code page 437, and qxd-866-8x16.fnt has the Cyrillic letters at the numbers
+# where code page 866 has them. So a letter becomes the code page 437
+# character with its code page 866 number (sed y). Allowed: ASCII, Cyrillic,
+# the arrows and the middle dot (same glyphs in both fonts); anything else
+# would be drawn as another letter, so it stops the build.
+CYR='АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюяЁё'
+CP437='ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»αßΓπΣσµτΦΘΩδ∞φε∩≡±'
+m() {
+    if [ "$MENU_LANG" = en ]; then printf '%s' "$1"; return; fi
+    if printf '%s' "$2" | LC_ALL=C.UTF-8 grep -q "[^ -~$CYR↑↓←→·]"; then
+        die "the boot menu cannot show: $2"
+    fi
+    printf '%s' "$2" | LC_ALL=C.UTF-8 sed "y/$CYR/$CP437/"
+}
 entry() { # LEVEL TITLE COMMENT CMDLINE
     printf '%s%s\n    comment: %s\n    protocol: linux\n    path: %s\n    module_path: %s\n    cmdline: %s\n\n' \
         "$1" "$2" "$3" "$K" "$R" "$4"
 }
+KEYS=$(m "Up/Down select   Enter boot   E edit" "↑↓ выбор   Enter загрузка   E правка")
+if [ "$EDITION" = desktop ]; then
+    BRAND="Qxd Linux · $(m "desktop" "рабочий стол")      $KEYS"
+else
+    BRAND="Qxd Linux · Base      $KEYS"
+fi
 {
     cat <<EOF
-# Boot menu of the Qxd Linux live medium (written by live/mklive.sh).
-# Limine draws text with the code page 437 font: no Cyrillic here. The
-# system itself greets in Russian or English.
+# Boot menu of $(basename "$OUT") (written by live/mklive.sh), language: $MENU_LANG.
+# Limine's own font is code page 437. For Russian the medium brings
+# qxd-866-8x16.fnt (Terminus, code page 866), and the Russian text is written
+# with the code page 437 characters whose numbers code page 866 gives to the
+# Cyrillic letters: "Çüé" is drawn as the first three letters of the
+# Russian alphabet.
 # Every file is checked against its BLAKE2b hash (path#hash).
 timeout: $TIMEOUT
 default_entry: 1
-interface_branding: Qxd Linux live
-interface_branding_colour: e0703a
-interface_help_colour: 8fb573
-term_foreground: e8e2dc
-term_background: 30140f0c
+interface_branding: $BRAND
+interface_branding_colour: 3cc8ff
+interface_help_hidden: yes
+interface_help_colour: 7fe3ff
+interface_help_colour_bright: e8f6ff
+term_foreground: d8f3ff
+term_foreground_bright: ffffff
+term_background: 40040609
+term_background_bright: 1e6fd9
+term_palette: 04060b;ff5c7a;3ddc97;ffd166;1e6fd9;b48cff;3cc8ff;d8f3ff
+term_palette_bright: 2a3346;ff8fa3;7ef0bf;ffe29a;5b9dff;d0b5ff;8fe3ff;ffffff
 EOF
-    [ -z "$WP" ] || printf 'wallpaper: %s\nwallpaper_style: centered\nbackdrop: 140f0c\n' "$WP"
+    if [ "$MENU_LANG" = ru ]; then
+        cp "$FONT" "$M/boot/limine/qxd-866-8x16.fnt"
+        printf 'term_font: boot():/boot/limine/qxd-866-8x16.fnt#%s\nterm_font_size: 8x16\n' \
+            "$(b2 "$M/boot/limine/qxd-866-8x16.fnt")"
+        printf 'interface_countdown_text: %s\n' "$(m "" "Загрузка через")"
+    fi
+    [ -z "$WP" ] || printf 'wallpaper: %s\nwallpaper_style: centered\nbackdrop: 04060b\n' "$WP"
     echo
-    entry / "Qxd Linux - Desktop (ready system, install in one click)" \
-        "Graphical desktop with network, sound and a browser; the installer asks only for a disk, a name and a password." \
-        "$C qxd.gen=2 quiet"
-    entry / "Qxd Linux - Base (console, build it yourself)" \
-        "Minimal system: kernel, runit, network, rover. Partition, install packages and chroot - like Void Linux." \
-        "$C qxd.gen=1"
-    echo "/Advanced options"
-    echo "    comment: Safe graphics, copy to RAM, serial console, rescue shell."
-    echo
-    entry // "Desktop - safe graphics (nomodeset)" "For black screens: the firmware framebuffer, no GPU driver." \
-        "$C qxd.gen=2 nomodeset"
-    entry // "Desktop - copy to RAM (the medium can be removed)" "Needs RAM for the whole image plus 256 MiB." \
-        "$C qxd.gen=2 qxd.toram"
-    entry // "Base - copy to RAM (the medium can be removed)" "Needs RAM for the whole image plus 256 MiB." \
-        "$C qxd.gen=1 qxd.toram"
-    entry // "Base - serial console (ttyS0, 115200)" "For servers and boards without a screen." \
+    if [ "$EDITION" = desktop ]; then
+        entry / "$(m "Qxd Linux - desktop" "Qxd Linux - рабочий стол")" \
+            "$(m "KDE Plasma; Hyprland, niri, sway and i3 at the login screen. To install: the \"Install Qxd\" icon." \
+                 "KDE Plasma; Hyprland, niri, sway и i3 - на экране входа. Установка: значок \"Установить Qxd\".")" \
+            "$C qxd.gen=2 quiet"
+        entry / "$(m "Qxd Linux - safe graphics" "Qxd Linux - безопасная графика")" \
+            "$(m "For a black or flickering screen: no GPU driver, the firmware's video mode (nomodeset)." \
+                 "Если экран чёрный или мигает: без драйвера видеокарты, видеорежим прошивки (nomodeset).")" \
+            "$C qxd.gen=2 nomodeset"
+        entry / "$(m "Qxd Linux - copy to RAM" "Qxd Linux - загрузить в память")" \
+            "$(m "The whole image goes to RAM, the medium can be removed. Needs RAM: the image plus 256 MiB." \
+                 "Образ целиком копируется в память, носитель можно извлечь. Нужно ОЗУ: образ + 256 МиБ.")" \
+            "$C qxd.gen=2 qxd.toram"
+        printf '/%s\n    comment: %s\n\n' "$(m "Advanced" "Дополнительно")" \
+            "$(m "Base console, serial console, rescue shell." "Консоль Base, последовательная консоль, спасательная оболочка.")"
+        entry // "$(m "Base - console: network, rover, qxd-install" "Base - консоль: сеть, rover, qxd-install")" \
+            "$(m "The minimal system without graphics: partition, install, chroot - like Void Linux." \
+                 "Минимальная система без графики: разметка, установка, chroot - как в Void Linux.")" \
+            "$C qxd.gen=1"
+    else
+        entry / "Qxd Linux Base" \
+            "$(m "Kernel, runit, network (Ethernet, Wi-Fi), rover, qxd-install. To install: qxd-install." \
+                 "Ядро, runit, сеть (Ethernet, Wi-Fi), rover, qxd-install. Установка: qxd-install.")" \
+            "$C qxd.gen=1"
+        entry / "$(m "Qxd Linux Base - copy to RAM" "Qxd Linux Base - загрузить в память")" \
+            "$(m "The whole image goes to RAM, the medium can be removed. Needs RAM: the image plus 256 MiB." \
+                 "Образ целиком копируется в память, носитель можно извлечь. Нужно ОЗУ: образ + 256 МиБ.")" \
+            "$C qxd.gen=1 qxd.toram"
+        printf '/%s\n    comment: %s\n\n' "$(m "Advanced" "Дополнительно")" \
+            "$(m "Safe graphics, serial console, rescue shell." "Безопасная графика, последовательная консоль, спасательная оболочка.")"
+        entry // "$(m "Safe graphics (nomodeset)" "Безопасная графика (nomodeset)")" \
+            "$(m "For a black screen: no GPU driver, the firmware's video mode." \
+                 "Если экран чёрный: без драйвера видеокарты, видеорежим прошивки.")" \
+            "$C qxd.gen=1 nomodeset"
+    fi
+    entry // "$(m "Serial console (ttyS0, 115200)" "Последовательная консоль (ttyS0, 115200)")" \
+        "$(m "For servers and boards without a screen." "Для серверов и плат без экрана.")" \
         "$C qxd.gen=1 console=tty0 console=ttyS0,115200"
-    entry // "Rescue shell (Base, before any service starts)" "A root shell on the console; exit continues the boot." \
+    entry // "$(m "Rescue shell (before any service starts)" "Спасательная оболочка (до запуска сервисов)")" \
+        "$(m "A root shell on the console; exit goes on with the boot." \
+             "Оболочка root на консоли; exit продолжает загрузку.")" \
         "$C qxd.gen=1 qxd.rescue"
 } >"$M/boot/limine/limine.conf"
 
@@ -262,4 +351,5 @@ xorriso -as mkisofs -quiet -R -r -J -V "$LABEL" -o "$OUT" \
     --protective-msdos-label "$M" >&2
 # Boot code for BIOS machines that start the image from a USB stick.
 "$LIMINE_TOOL" bios-install "$OUT" >&2
-say "done: $OUT ($(du -h "$OUT" | cut -f1)); generations: 1 Base, 2 Desktop; kernel ${MODULES##*/}"
+_gens="1 Base"; [ "$EDITION" = base ] || _gens="1 Base, 2 Desktop"
+say "done: $OUT ($(du -h "$OUT" | cut -f1)); edition $EDITION, generations: $_gens; kernel ${MODULES##*/}"

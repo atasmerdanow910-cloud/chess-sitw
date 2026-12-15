@@ -1,15 +1,15 @@
 # Qxd Linux — инженерная архитектура
 
-Версия документа: 0.3 (декабрь 2026). Статус: проектирование + рабочий прототип
-(`rover`, `qxd-install`, бутстрап stage 1). Код прототипа лежит в этом репозитории;
+Версия документа: 0.4 (декабрь 2026). Статус: проектирование + рабочий прототип
+(`rover`, `qxd-install`, live-носитель, бутстрап Stage 0). Код прототипа лежит в этом репозитории;
 ссылки на файлы даны по ходу текста.
 
 ---
 
 ## 0. Суть
 
-Qxd — независимый дистрибутив, собранный с нуля на **LLVM/Clang + musl**, с init **runit**,
-без systemd и без GCC. Архитектура объединяет три модели:
+Qxd — независимый дистрибутив, собранный с нуля на **LLVM/Clang + glibc** (glibc 2.44,
+собранная clang'ом), с init **runit**, без systemd и без GCC. Архитектура объединяет три модели:
 
 | Откуда | Что берём | Как реализовано у нас |
 |---|---|---|
@@ -42,10 +42,12 @@ Qxd — независимый дистрибутив, собранный с н�
 
 Честные ограничения выбранной архитектуры:
 
-- **musl.** Проприетарный драйвер NVIDIA (его userspace собран под glibc) на хосте работать
-  не будет. Для NVIDIA: NVK (Vulkan) + nouveau с GSP-прошивкой, хорошо работает на Turing и новее.
-  Steam и прочий проприетарный glibc-софт ставится через Flatpak: у Flatpak свои рантаймы с glibc
-  и заодно песочница.
+- **libstdc++ нет.** C++ в системе — libc++ (libstdc++ без GCC не собрать). Бинарники из
+  других дистрибутивов, которым нужен `libstdc++.so.6`, обычно приносят его сами (Steam runtime,
+  AppImage, Flatpak); остальные ставятся через Flatpak. Всё, что нужно только glibc и
+  `libgcc_s.so.1` (драйвер NVIDIA, Electron, большинство игр и SDK), запускается как есть.
+- **glibc под clang — «experimental» в апстриме** (с версии 2.44). Поэтому на ферме прогоняется
+  её собственный набор тестов (`make check`) и сравнивается с эталонным списком провалов.
 - **GNOME.** Начиная с GNOME 49 gnome-session лишился встроенного (builtin) механизма запуска
   сессии и опирается на `systemd --user`; GDM тоже всё сильнее завязан на компоненты systemd.
   Поэтому GNOME без systemd — это наш собственный слой совместимости (§5.9), а не бесплатная
@@ -55,44 +57,59 @@ Qxd — независимый дистрибутив, собранный с н�
 
 ## 2. Тулчейн, бутстрап, корневая ФС
 
-### 2.1 Почему musl, а не glibc
+### 2.1 Почему glibc (собранная clang'ом), а не musl
 
-| Критерий | musl | glibc |
+| Критерий | glibc 2.44, clang | musl |
 |---|---|---|
-| Сборка Clang'ом | штатно | требует GCC; поддержка clang в апстриме неполная. Противоречит требованию «без gcc» |
-| Размер и память | `libc.so` ≈ 0,7 МБ; маленький RSS; быстрый старт процессов, хорошо видный на слабом железе | ≈ 2+ МБ, ld.so.cache, NSS-модули, locale-archive |
-| Статическая линковка (initramfs, `qxd-boot`, `rover`) | корректная и маленькая | проблемная (NSS, iconv, dlopen) |
-| Совместимость с чужими glibc-бинарниками | нет (частично через gcompat) | полная |
-| Локали | UTF-8, переводы через gettext, без LC_COLLATE | полные |
-| malloc | mallocng: экономный, медленнее при многопоточной нагрузке | ptmalloc |
+| Чужие бинарники | полная совместимость: драйвер NVIDIA, Steam, Electron, AppImage, игры, проприетарные SDK | нет (gcompat — только простые консольные программы) |
+| Сборка без GCC | штатно с 2.44 (апстрим: «experimental», clang ≥ 18) + llvm-libgcc вместо libgcc_s | штатно |
+| Скорость | строки и математика под CPU (IFUNC: AVX2, AVX-512/EVEX), ptmalloc с tcache для многопоточных программ | простые реализации; mallocng экономнее, но медленнее под нагрузкой |
+| Локали, iconv, NSS | полные, `C.UTF-8` встроена | UTF-8, без LC_COLLATE |
+| Размер | `libc.so.6` ≈ 2 МБ, плюс `libm.so.6` | ≈ 0,7 МБ |
+| Статическая линковка | для своих программ (`qxd-boot`, initramfs) работает: NSS и iconv они не трогают | идеальна |
 
-Решение: **musl**. Совместимость с glibc-миром обеспечивают Flatpak (glibc-рантаймы и
-песочница) и gcompat для простых консольных бинарников. По аллокатору: этап 1 —
-mallocng, этап 3 — mimalloc внутри libc, но только после бенчмарков на целевом
-железе, где он даёт прирост (Qt/GTK-приложения).
+Решение: **glibc 2.44, собранная clang 23**. Пара мегабайт на диске и чуть больший RSS не
+видны рядом с Plasma и браузером, а совместимость с NVIDIA, Steam и Electron пользователь видит
+сразу. Требование «без GCC» соблюдено полностью: `bootstrap/tests/stage0.sh` проверяет секцию
+`.comment` каждого ELF-файла sysroot — ни одного, собранного GCC.
+
+Чем заменены части GCC, без которых glibc не живёт:
+
+| Что ждёт glibc (и чужие бинарники) | Чем это у нас |
+|---|---|
+| `libgcc.a` (встроенные функции компилятора) | compiler-rt builtins, `libclang_rt.builtins.a` (ссылка `libgcc.a`) |
+| `libgcc_s.so.1` — glibc грузит её через dlopen для `pthread_cancel` и `backtrace()`, чужие программы берут из неё `_Unwind_*` | **llvm-libgcc**: libunwind из LLVM с именем и версиями символов GCC (`GCC_3.0`, `GCC_3.3`, `GCC_4.2.0`…) |
+| `libgcc_eh.a` (раскрутка стека в статических программах) | `libunwind.a` |
+| `crtbegin.o`, `crtbeginS.o`, `crtbeginT.o`, `crtend.o`, `crtendS.o` | одна позиционно-независимая пара compiler-rt (`clang_rt.crtbegin.o`, `clang_rt.crtend.o`); имена GCC — ссылки в каталоге рантайма clang |
 
 ### 2.2 Состав тулчейна
 
 - **Компилятор и линковщик:** clang/clang++, lld. Вместо GNU binutils — llvm-ar, llvm-nm,
   llvm-objcopy, llvm-strip, llvm-readelf.
-- **Рантайм:** compiler-rt (builtins, crtbegin/crtend), libunwind, libc++abi, libc++.
-  libgcc и libstdc++ в системе нет вообще.
-- **Триплет:** `x86_64-qxd-linux-musl`. Динамический загрузчик: `/lib/ld-musl-x86_64.so.1`.
-- **У пользователя компилятора нет.** В базовой системе только рантайм: musl, libc++.so.1,
-  libc++abi.so.1, libunwind.so.1 (≈ 2 МБ). Тулчейн ставится по желанию одной строкой
-  `@devel` в конфиге, для профи (§4.4).
+- **Рантайм:** glibc 2.44; compiler-rt (builtins, crtbegin/crtend); llvm-libgcc (libunwind под
+  именем `libgcc_s.so.1`); libc++abi, libc++. libstdc++ в системе нет.
+- **Триплет:** `x86_64-qxd-linux-gnu`. Динамический загрузчик:
+  `/lib64/ld-linux-x86-64.so.2` — стандартный путь x86-64 psABI, поэтому чужие бинарники
+  запускаются как есть.
+- **У пользователя компилятора нет.** В базовой системе только рантайм: glibc, libc++.so.1,
+  libc++abi.so.1, libgcc_s.so.1. Тулчейн ставится по желанию одной строкой `@devel` в конфиге,
+  для профи (§4.4), или во временной среде `qxd-dev`.
 
-### 2.3 Бутстрап с нуля
+### 2.3 Бутстрап с нуля: Stage 0 → Stage 1 → Stage 2
 
-| Стадия | Что строим | Чем | Где | Скрипты |
+| Стадия | Что строим | Чем | Куда | Скрипты |
 |---|---|---|---|---|
-| S0 | clang + lld + llvm-tools stage-1 (бинарники хоста, цель по умолчанию musl) | компилятор хоста | `$QXD_ROOT/tools` | `bootstrap/stage1/01-llvm-host.sh` (**запущено**) |
-| S1 | sysroot: заголовки Linux → заголовки musl → compiler-rt builtins+crt → musl → libunwind/libc++abi/libc++ → проверка hello C/C++ | stage-1 clang | `$QXD_ROOT/usr` | `bootstrap/stage1/02…07` |
-| S2 | кросс-сборка build-root: LLVM для цели, make, cmake, ninja, python, perl, bash, coreutils, sed, grep, gawk, tar, xz, zstd, pkgconf, bison, flex и др. | stage-1 clang (кросс) | `$QXD_ROOT` | `bootstrap/stage2/` |
-| S3 | нативная пересборка всего через `rover build` в чистом chroot. Затем пересборка LLVM самим собой: сравнение stage-2/stage-3 clang — проверка неподвижной точки | нативный clang | ферма | `recipes/` |
-| S4 | поколение `base` + профили → live-ISO и образы | `rover`, `qxd-install` | ферма | `iso/` |
+| Stage 0.1 | clang + lld + llvm-tools — бинарники хоста, только X86 | компилятор хоста | `$QXD_TOOLS` | `bootstrap/stage0/01-llvm-host.sh` |
+| Stage 0.2 | sysroot цели: заголовки Linux 7.3.9 → заголовки glibc и crt1/crti/crtn → compiler-rt builtins + crtbegin/crtend → glibc 2.44 → llvm-libgcc → libc++abi + libc++ | stage-0 clang как кросс-компилятор `x86_64-qxd-linux-gnu-clang` | `$QXD_SYSROOT` | `bootstrap/stage0/02-sysroot.sh`, проверка `bootstrap/tests/stage0.sh` |
+| Stage 1 | кросс-сборка самодостаточного rootfs: LLVM под цель, make, cmake, ninja, python, perl, bash, coreutils, sed, grep, gawk, tar, xz, zstd, pkgconf, bison, flex и др. | stage-0 clang (кросс) | `$QXD_SYSROOT` | `bootstrap/stage1/` |
+| Stage 2 | нативная пересборка всего через `rover build` в стерильном chroot: unshare, без сети, только base-chroot + makedepends пакета → подписанный репозиторий. Затем LLVM пересобирает сам себя, и два компилятора сравниваются (неподвижная точка) | нативный clang внутри rootfs Stage 1 | ферма | `recipes/` |
+| Образы | поколения Base и Desktop → `qxd-base-x86_64.iso`, `qxd-desktop-kde-wm-x86_64.iso` | `rover`, `live/mklive.sh` | ферма | `live/` |
 
-После S3 ни одного байта, скомпилированного компилятором хоста, в системе не остаётся.
+Кросс-компилятор — это тот же clang с файлом `x86_64-qxd-linux-gnu.cfg` рядом с ним
+(`--sysroot`, `-rtlib=compiler-rt`, `-unwindlib=libunwind`, `-stdlib=libc++`, `-fuse-ld=lld`):
+любая система сборки, которой дали `CC=x86_64-qxd-linux-gnu-clang`, собирает под цель без
+дополнительных флагов. После Stage 2 ни одного байта, скомпилированного компилятором хоста, в
+системе не остаётся.
 
 ### 2.4 Иерархия корневой ФС
 
@@ -100,8 +117,8 @@ mallocng, этап 3 — mimalloc внутри libc, но только посл�
 /
 ├── bin  -> usr/bin          # merged /usr: bin, sbin, lib сведены в /usr
 ├── sbin -> usr/bin          # sbin тоже в usr/bin (один каталог исполняемых)
-├── lib  -> usr/lib          # /lib/ld-musl-x86_64.so.1 → usr/lib/libc.so
-├── lib64 -> usr/lib
+├── lib  -> usr/lib
+├── lib64 -> usr/lib         # /lib64/ld-linux-x86-64.so.2 — загрузчик glibc
 ├── usr  -> run/qxd/booted/usr     # ← вид загруженного поколения (только чтение)
 ├── qxd/                     # системная область Qxd (на корневой ФС)
 │   ├── store/               # неизменяемое хранилище пакетов, адресуемое по содержимому
@@ -182,7 +199,7 @@ isa=x86-64-v3
 summary=Zstandard compression library
 license=BSD-3-Clause OR GPL-2.0-only
 origin=zstd                       # рецепт, из которого собран (подпакет)
-depends=musl so:libc++.so.1       # явные и автоматически найденные зависимости
+depends=glibc so:libc++.so.1      # явные и автоматически найденные зависимости
 provides=so:libzstd.so.1          # автоматически по ELF SONAME
 conflicts=
 sysusers=                         # декларации системных пользователей: name:uid:gid:home
@@ -244,7 +261,7 @@ built=2026-12-14T21:00:00Z
 
 - `live` — если транзакция не заменяет ни одну разделяемую библиотеку, которая сейчас
   отображена в память запущенными процессами (проверка по `/proc/*/maps`), и не затрагивает
-  пакеты с `activation=boot` (ядро, musl, mesa, Qt/GTK, dbus, elogind, прошивки).
+  пакеты с `activation=boot` (ядро, glibc, mesa, Qt/GTK, dbus, elogind, прошивки).
 - `boot` — иначе. Поколение становится `current`, а работающая система остаётся на старом.
   Пользователь получает «перезагрузитесь, чтобы применить». Так исключаются баги «смешанного»
   состояния, когда старый Plasma подгружает новый Qt-плагин. Профи может принудительно
@@ -292,7 +309,7 @@ rover выводит из стандартных файлов, как NixOS де
 Поэтому один и тот же `system.toml` переносится между машинами. После ручной правки
 `/etc/fstab` или `/etc/crypttab` меню пересобирает `rover boot`.
 
-`qxd-boot` — крошечный статический (musl) PID 1-трамплин, работающий до runit:
+`qxd-boot` — крошечный статический PID 1-трамплин, работающий до runit:
 
 1. Смонтировать `/run` (tmpfs), прочитать `qxd.gen` из `/proc/cmdline`.
 2. Счётчик попыток в `/qxd/state/boot/<N>`. Если поколение ещё не подтверждено, а попыток ≥ 2,
@@ -338,7 +355,7 @@ rover switch
               текущего — защита от атаки «заморозки»)
  2  EVAL      system.toml + профили + железо → желаемый набор (мир)
  3  SOLVE     мир × индекс(S) → замыкание; объяснимые ошибки (§3.8)
- 4  PREFLIGHT место на диске, конфликты файлов, ESP для ядра, нельзя удалить ядро или musl
+ 4  PREFLIGHT место на диске, конфликты файлов, ESP для ядра, нельзя удалить ядро или glibc
  5  JOURNAL   /qxd/state/journal: {tx, S, план, фаза}
  6  FETCH     параллельная докачка в /qxd/cache, проверка sha256 каждого .qpkg
  7  STORE     распаковка в store/<id>.tmp → проверка манифеста → rename
@@ -592,7 +609,7 @@ initramfs из одного поколения: до `qxd-boot` как PID 1 —
   параллельно, пока стартуют сервисы.
 - **initramfs не нужен** для незашифрованного корня — минус 0,3–1 с загрузки. Для LUKS2,
   RAID и сетевого корня `qxd-mkinitramfs` собирает образ ≈ 1–2 МБ: статический `qxd-initrd`
-  (musl, C) + cryptsetup. Busybox не используется. Микрокод CPU грузится отдельным
+  (C) + cryptsetup. Busybox не используется. Микрокод CPU грузится отдельным
   несжатым cpio через загрузчик.
 - Образ ядра сжат zstd (`KERNEL_ZSTD`), модули тоже (`MODULE_COMPRESS_ZSTD`).
 
@@ -791,59 +808,74 @@ snapshot = ""                      # пусто = последний; иначе
 
 ## 7. Live-носитель и qxd-install
 
-### 7.1 Один носитель, два поколения, один репозиторий
+### 7.1 Два образа, одно хранилище, один репозиторий
 
 ```
-qxd-live.iso      ISO 9660, гибрид: DVD и флешка (dd), BIOS и UEFI
+qxd-desktop-kde-wm-x86_64.iso   ISO 9660, гибрид: DVD и флешка (dd), BIOS и UEFI; метка QXD_DESKTOP
 ├── boot/vmlinuz            ядро из пакета linux поколения 2
 ├── boot/live.img           initramfs: qxd-live-init (статический C) + модули для поиска носителя
-├── boot/limine/            limine.conf, limine-bios*.bin/.sys, limine-uefi-cd.bin, wallpaper.png
+├── boot/limine/            limine.conf, qxd-866-8x16.fnt (шрифт меню), limine-bios*.bin/.sys,
+│                           limine-uefi-cd.bin, wallpaper.png
 ├── EFI/BOOT/BOOTX64.EFI
 ├── qxd/live.sfs            squashfs всего /qxd: store + gens/1 (Base) + gens/2 (Desktop)
 └── repo/index, index.sig   подписанный индекс того же снимка репозитория (+ pkgs/ с --pkgs)
+
+qxd-base-x86_64.iso             то же устройство, метка QXD_BASE; в live.sfs только gens/1
 ```
 
-Носитель собирает `live/mklive.sh`, и собирает тем же `rover switch`, что и любую систему:
-в пустом корне строится поколение 1 из `live/base.toml`, затем поколение 2 из
-`live/desktop.toml`. Оба берутся из **одного снимка одного репозитория**; общие пакеты
-лежат в хранилище один раз (поколения — фермы жёстких ссылок). «Base-ISO» и «Desktop-ISO» —
-не два разных образа, а два поколения внутри одного; выбор между ними делает меню
-загрузчика (`qxd.gen=1|2`), как выбор поколения на установленной системе.
+Носители собирает `live/mklive.sh --edition base|desktop`, и собирает тем же `rover switch`,
+что и любую систему: в пустом корне строится поколение 1 из `live/base.toml`, затем (для
+Desktop) поколение 2 из `live/desktop.toml`. Оба поколения берутся из **одного снимка одного
+репозитория**; общие пакеты лежат в хранилище один раз (поколения — фермы жёстких ссылок),
+поэтому поколение Base внутри Desktop-образа ничего не стоит: из него грузятся консоль Base,
+последовательная консоль и спасательная оболочка, и его же ставит сценарий «Собери сам».
 
-| Поколение | Конфиг | Что внутри |
+| Образ | Поколения | Что внутри |
 |---|---|---|
-| 1 Base («Собери сам») | `live/base.toml` | профиль `minimal`: ядро, runit, rover, dhcpcd, iwd, openssh; инструменты установки (limine, mkfs.*, cryptsetup, dialog) |
-| 2 Desktop («Готовая система») | `live/desktop.toml` | профиль `xfce` (лёгкий, работает с флешки в 2 ГиБ ОЗУ): сеть и Wi-Fi (NetworkManager), PipeWire, все свободные драйверы GPU и прошивки Wi-Fi, Firefox, LibreOffice, mpv, GParted; те же инструменты |
+| `qxd-base-x86_64.iso` | 1 Base (`live/base.toml`) | профиль `minimal`: ядро, runit, rover, dhcpcd, iwd, openssh; инструменты установки и chroot (limine, mkfs.*, cryptsetup, dialog, qxd-install) — как у Void |
+| `qxd-desktop-kde-wm-x86_64.iso` | 1 Base + 2 Desktop (`live/desktop.toml`) | KDE Plasma 6 по умолчанию и `sessions = ["hyprland", "niri", "sway", "i3"]` — выбор на экране входа SDDM; Wayland + Xwayland, Mesa с Vulkan и VA-API, PipeWire + WirePlumber, Bluetooth, NetworkManager, все свободные драйверы GPU и прошивки Wi-Fi, kitty, fastfetch, Firefox, Dolphin |
 
 Пакет `qxd-live` (`live/QBUILD`) есть только в live-конфигах: `qxd-live-init`, doas без
 пароля для пользователя `live`, приветствие с подсказками и значок «Установить Qxd Linux» на
 рабочем столе. Установщик исключает его из устанавливаемой системы. Автологин — обычная
-настройка `[desktop] autologin = "live"`: с greetd это `initial_session` (сразу рабочий
-стол), без дисплей-менеджера — вход на tty1 (`/etc/qxd/autologin`).
+настройка `[desktop] autologin = "live"`: с SDDM это `[Autologin]` в сеанс профиля рабочего
+стола, с greetd — `initial_session`, без дисплей-менеджера — вход на tty1
+(`/etc/qxd/autologin`).
 
 ### 7.2 Меню загрузчика
 
-![Меню Limine live-носителя (QEMU, BIOS)](img/live-menu.png)
+![Меню Limine Desktop-образа (QEMU, BIOS)](img/live-menu.png)
+
+![Меню Limine Base-образа (QEMU, BIOS)](img/live-menu-base.png)
 
 ```
- Qxd Linux live                                        (оранжевая строка, фон с логотипом)
-   Qxd Linux - Desktop (ready system, install in one click)   qxd.gen=2 quiet     ← по умолчанию, 10 с
-   Qxd Linux - Base (console, build it yourself)              qxd.gen=1
-   Advanced options
-     Desktop - safe graphics (nomodeset)                      чёрный экран → framebuffer прошивки
-     Desktop - copy to RAM (the medium can be removed)        qxd.toram
-     Base - copy to RAM (the medium can be removed)           qxd.toram
-     Base - serial console (ttyS0, 115200)                    серверы, платы без экрана
-     Rescue shell (Base, before any service starts)           qxd.rescue: root-shell до сервисов
+ Qxd Linux · рабочий стол      ↑↓ выбор   Enter загрузка   E правка      (голубой, космос и планета)
+   Qxd Linux - рабочий стол              qxd.gen=2 quiet       ← по умолчанию, «Загрузка через 10...»
+   Qxd Linux - безопасная графика        qxd.gen=2 nomodeset   чёрный экран → видеорежим прошивки
+   Qxd Linux - загрузить в память        qxd.gen=2 qxd.toram   носитель можно извлечь
+   Дополнительно
+     Base - консоль: сеть, rover, qxd-install                  qxd.gen=1
+     Последовательная консоль (ttyS0, 115200)                  серверы, платы без экрана
+     Спасательная оболочка (до запуска сервисов)               qxd.rescue: root-shell до сервисов
 ```
 
-Пункты меню написаны по-английски: встроенный шрифт Limine содержит только символы кодовой
-страницы 437, кириллицы в нём нет. Подсказка (`comment:`) под выбранным пунктом объясняет
-его одной фразой. Сама система — live-сессия и установщик — по умолчанию говорит по-русски,
-шрифт консоли с кириллицей (`cyr-sun16`) ставится для русской локали автоматически.
+У Base-образа те же пункты для поколения 1: «Qxd Linux Base», «загрузить в память», в
+«Дополнительно» — безопасная графика, последовательная консоль, спасательная оболочка.
+
+Меню по-русски (`--lang en` — по-английски). Встроенный шрифт Limine — кодовая страница 437
+без кириллицы, и терминал Limine переводит каждый символ UTF-8 в номер глифа CP437. Поэтому
+носитель несёт свой шрифт `qxd-866-8x16.fnt` (Terminus Bold 8×16, OFL, в раскладке CP866;
+генерирует `live/boot/gen-font.py`), а `mklive.sh` записывает русский текст символами CP437 с
+теми номерами, которые CP866 даёт кириллице (`sed y/…/…/`): «А» — это «Ç», номер 0x80. Символ,
+которого шрифт не нарисует, останавливает сборку. Английских строк в меню нет: подсказку
+Limine скрывает `interface_help_hidden`, клавиши написаны в строке заголовка, а строку
+обратного отсчёта — единственную, которую конфиг Limine не позволял заменить — переводит
+наш патч `interface_countdown_text` (`recipes/limine/patches/`). В текстовом режиме VGA
+(редкие BIOS без VBE) Limine не может загрузить свой шрифт — там русский был бы нечитаем;
+QEMU, реальные BIOS с VBE и любой UEFI рисуют меню в графике.
 
 Каждый путь в `limine.conf` записан с хэшем BLAKE2b (`path: boot():/boot/vmlinuz#…`):
-Limine откажется загружать подменённое ядро, initramfs или фон.
+Limine откажется загружать подменённое ядро, initramfs, шрифт или фон.
 
 ### 7.3 Как загружается live-система
 
@@ -993,9 +1025,9 @@ QEMU загружает его 9 способами — Desktop и Base с SATA-
 | Этап | Результат | Критерий готовности |
 |---|---|---|
 | 0 | Прототип `rover` (хранилище, поколения, откат, подписи) и `qxd-install` (план, разметка, dry-run) | тесты `tests/` проходят на хосте и на loop-устройстве |
-| 1 | S0–S1: кросс-тулчейн LLVM + musl | hello C/C++ собирается под цель и запускается через musl-загрузчик |
-| 2 | S2: кросс-build-root, ядро 7.3 из фрагментов, загрузка в QEMU до runit | QEMU: консольная система, вход на tty1 (ядро и цепочка `qxd-boot` → поколение уже проверены в QEMU, см. 5.2) |
-| 3 | S3: нативная пересборка базы через `rover build`, бинарный репозиторий, ISO с консольным установщиком | установка в QEMU по `plan.toml` без участия человека |
+| 1 | Stage 0: кросс-тулчейн LLVM + sysroot с glibc 2.44, llvm-libgcc и libc++ | программы на C и C++ (потоки, `pthread_cancel`, исключения, `dlopen`, TLS) собираются под цель и работают в chroot sysroot (`bootstrap/tests/stage0.sh`) |
+| 2 | Stage 1: кросс-rootfs, ядро 7.3 из фрагментов, загрузка в QEMU до runit | QEMU: консольная система, вход на tty1 (ядро и цепочка `qxd-boot` → поколение уже проверены в QEMU, см. 5.2) |
+| 3 | Stage 2: нативная пересборка базы через `rover build`, бинарный репозиторий, `qxd-base-x86_64.iso` | установка в QEMU по `plan.toml` без участия человека |
 | 4 | Графический стек: Mesa, Xorg/Wayland, PipeWire, elogind, greetd; профили XFCE, sway, i3, Openbox | test-lab: сессии стартуют, звук идёт |
 | 5 | Plasma, LXQt, Cinnamon, MATE, Budgie, Hyprland, niri; GUI-установщик | test-lab по всей матрице |
 | 6 | Ферма: watcher, каналы, дельты, ISA v3, PGO/BOLT; GNOME через слой совместимости | ежедневные снимки stable |
@@ -1007,8 +1039,9 @@ QEMU загружает его 9 способами — Desktop и Base с SATA-
 | Риск | Влияние | Ответ |
 |---|---|---|
 | GNOME требует systemd --user | GNOME без шима не запустится | шим `qxd-gsession`; до готовности GNOME не входит в stable |
-| NVIDIA proprietary несовместим с musl | владельцы старых NVIDIA (Maxwell/Pascal) получают nouveau без реклокинга | NVK/nouveau, Flatpak-расширение GL для приложений; честная пометка в установщике |
-| Браузеры (Firefox, Chromium) на musl + clang | долгие сборки и патчи | Chromium и Firefox и так собираются clang; патчи для musl известны и поддерживаются сообществом; тяжёлые пакеты — на self-hosted runner |
+| glibc под clang помечена в апстриме как «experimental» | тонкие ошибки в libm или строковых функциях | её `make check` на ферме против эталонного списка, исправления — в апстрим |
+| Нет libstdc++ | чужие C++-бинарники, которые не несут его с собой | Flatpak; Steam runtime и AppImage носят свой |
+| Браузеры (Firefox, Chromium) | долгие сборки | оба и так собираются clang'ом; тяжёлые пакеты — на self-hosted runner |
 | eudev развивается медленнее udev | старые hwdb/правила | регулярная синхронизация файлов данных hwdb.d и правил |
 | Вычислительный бюджет фермы | свежесть пакетов | инкрементальные пересборки по графу, ccache/sccache, приоритет security |
-| Сетевой доступ среды сборки к апстримам | сейчас закрыты musl.libc.org, ftp.gnu.org, cdn.kernel.org, smarden.org, sourceware.org | без них не скачиваются musl, GNU-утилиты, стабильные ядра и runit; LLVM и mainline-ядро берутся с GitHub |
+| Сетевой доступ среды сборки к апстримам | сейчас закрыты ftp.gnu.org, cdn.kernel.org, smarden.org, sourceware.org | GNU-тарболы (glibc и др.) берутся из архива Ubuntu как `.orig.tar.*` — байт в байт апстримные — с проверкой цепочки подписей Ubuntu и подписи апстрима (`bootstrap/sources`); LLVM, ядро и Limine — с GitHub |

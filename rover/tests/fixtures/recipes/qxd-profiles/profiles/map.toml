@@ -20,3 +20,7 @@ packages = ["limine"]
 [bluetooth]
 packages = []
 services = []
+
+[display_manager.sddm]
+packages = ["sddm"]
+services = ["sddm"]

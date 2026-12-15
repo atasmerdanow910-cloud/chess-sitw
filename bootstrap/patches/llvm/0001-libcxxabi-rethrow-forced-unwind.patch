@@ -1,0 +1,34 @@
+libc++abi: let catch (...) { throw; } go on with a forced unwind
+
+glibc cancels a thread (pthread_cancel, pthread_exit) by unwinding it with
+_Unwind_ForcedUnwind. To libc++abi that exception is foreign, and its
+__cxa_rethrow raises a foreign exception again with _Unwind_RaiseException:
+a new two-phase unwind, whose search finds no handler, so the program ends
+in std::terminate ("terminating due to uncaught foreign exception") instead
+of the thread being cancelled. libstdc++ rethrows with
+_Unwind_Resume_or_Rethrow, which resumes a forced unwind and raises any
+other exception anew; so does this patch, for foreign exceptions only.
+
+Found by bootstrap/tests/stage0/cxx-cancel.cpp on glibc 2.44 with
+llvm-libgcc (LLVM libunwind as libgcc_s.so.1).
+
+--- a/libcxxabi/src/cxa_exception.cpp
++++ b/libcxxabi/src/cxa_exception.cpp
+@@ -648,7 +648,16 @@
+ #ifdef __USING_SJLJ_EXCEPTIONS__
+     _Unwind_SjLj_RaiseException(&exception_header->unwindHeader);
+ #else
+-    _Unwind_RaiseException(&exception_header->unwindHeader);
++    if (native_exception)
++        _Unwind_RaiseException(&exception_header->unwindHeader);
++    else
++        // A foreign exception may be a forced unwind: pthread_cancel and
++        // pthread_exit of glibc unwind the thread with _Unwind_ForcedUnwind,
++        // and catch (...) { throw; } must let that go on. A new
++        // _Unwind_RaiseException would search for a handler, find none and
++        // terminate; _Unwind_Resume_or_Rethrow resumes a forced unwind and
++        // raises any other exception anew (what libstdc++ does).
++        _Unwind_Resume_or_Rethrow(&exception_header->unwindHeader);
+ #endif
+ 
+     //  If we get here, some kind of unwinding error has occurred.

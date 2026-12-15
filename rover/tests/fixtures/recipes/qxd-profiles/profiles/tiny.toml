@@ -5,3 +5,4 @@ inherits = ["base"]
 packages = ["hello", "cachegen"]
 user_services = ["demo-user"]
 session = "tiny-session"
+session_file = "tiny.desktop"

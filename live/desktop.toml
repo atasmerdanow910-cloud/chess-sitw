@@ -1,17 +1,20 @@
-# Generation 2 of the live medium: "Ready system, install in one click"
-# (Desktop).
+# The Desktop live medium: qxd-desktop-kde-wm-x86_64.iso
+# (live/mklive.sh --edition desktop).
 #
-# A full desktop with network, Wi-Fi, sound (PipeWire), the GPU drivers of
-# Mesa and a browser; the same tools as generation 1 (base.toml), so the
-# installer and a terminal work the same. "Install Qxd" on the desktop runs
-# qxd-install, which installs this very package set from the store of the
-# live session: nothing is downloaded. The profile and the extra packages
-# here are the defaults the installer offers.
+# KDE Plasma 6 and four window managers on one system: Hyprland, niri and
+# sway (Wayland), i3 (X11), one click apart at the SDDM login screen; the
+# live session starts in Plasma by itself. Wayland with Xwayland, the GPU
+# drivers of Mesa with Vulkan and VA-API, PipeWire with WirePlumber,
+# Bluetooth, NetworkManager, a terminal, a file manager and a browser.
+# "Install Qxd" on the desktop runs qxd-install, which copies this very
+# package set to the disk (Btrfs with snapshots) from the store of the live
+# session: nothing is downloaded. The Base generation (base.toml) is on the
+# same medium for the rescue entry and the "build it yourself" installation.
 [system]
 hostname = "qxd-live"
 timezone = "UTC"
 locale = "ru_RU.UTF-8"
-keymap = "us,ru"                 # the desktop switches layouts with Alt+Shift
+keymap = "us,ru"                 # Alt+Shift switches layouts
 kernel = "linux"
 channel = "stable"
 isa = "x86-64"
@@ -28,19 +31,25 @@ filesystem = "btrfs"             # what the one-click install uses
 gpu = ["intel", "amd", "nvidia", "virtio", "vmware", "generic"]
 firmware = ["intel-wifi", "realtek", "atheros", "broadcom", "mediatek", "intel-sof"]
 microcode = "none"
+bluetooth = true
 
 [desktop]
-profile = "xfce"                 # light: runs in 2 GB of RAM from a USB stick
-autologin = "live"               # greetd logs the live user in at once
+profile = "plasma"                               # the default session
+sessions = ["hyprland", "niri", "sway", "i3"]   # picked at the login screen
+display_manager = "sddm"
+autologin = "live"                               # straight into Plasma
 
 [packages]
 install = [
     "qxd-live",
     "qxd-install",
+    "qxd-artwork",               # wallpapers, SDDM and Plasma look, the Qxd icons
+    "qxd-desktop-config",        # ready configs: Hyprland, niri, sway, i3, waybar, kitty
     "limine", "efibootmgr",
     "e2fsprogs", "btrfs-progs", "xfsprogs", "dosfstools", "mtools",
     "cryptsetup", "dialog", "openssl", "kbd",
-    "gparted", "libreoffice", "mpv",
+    "kitty", "fastfetch",
+    "gparted", "mpv",
 ]
 
 [users.live]

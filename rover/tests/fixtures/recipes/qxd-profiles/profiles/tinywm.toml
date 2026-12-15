@@ -1,0 +1,8 @@
+[profile]
+name = "tinywm"
+summary = "Tiny test window manager"
+inherits = ["base"]
+packages = ["tinywm"]
+user_services = ["demo-wm-bar"]
+session = "tinywm"
+display_manager = "greetd"

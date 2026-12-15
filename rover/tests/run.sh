@@ -49,7 +49,8 @@ section "build and publish"
 check "key pair" "$ROVER" keygen "$T/keys" test
 mkdir -p "$REPO/pkgs"
 check "build fixtures" "$ROVER" build -o "$REPO/pkgs" "$FX/hostlibc" "$FX/libgreet" "$FX/qxd-base" \
-    "$FX/linux" "$FX/limine" "$FX/qxd-profiles" "$FX/cachegen" "$FX/extra-parts" "$FX/evil"
+    "$FX/linux" "$FX/limine" "$FX/qxd-profiles" "$FX/cachegen" "$FX/extra-parts" "$FX/evil" \
+    "$FX/sddm" "$FX/tinywm"
 check "auto split: libgreet1, libgreet-dev, libgreet-doc" \
     test -f "$REPO/pkgs/libgreet1-1.0-1.x86-64.qpkg" -a -f "$REPO/pkgs/libgreet-dev-1.0-1.x86-64.qpkg" \
     -a -f "$REPO/pkgs/libgreet-doc-1.0-1.x86-64.qpkg" -a ! -f "$REPO/pkgs/libgreet-1.0-1.x86-64.qpkg"
@@ -395,6 +396,45 @@ rm "$R/swapfile"
 rv boot >"$T/sw.out" 2>&1
 check "a missing swap file is named, resume= left out" sh -c "grep -q 'cannot find where /swapfile starts' '$T/sw.out' && ! grep -q 'resume=' '$R/boot/limine.conf'"
 cp "$T/fstab.saved" "$R/etc/fstab"; rm "$R/etc/crypttab"
+
+section "several sessions on one system, SDDM"
+# A desktop profile plus a window manager, picked at the login screen: the
+# default session and the autologin are those of the desktop profile.
+R2=$T/multi
+check "init a second root" "$ROVER" --root "$R2" init --repo "$REPO" --key "$T/keys/test.pub"
+cat >"$R2/etc/qxd/system.toml" <<EOF
+[system]
+hostname = "venus"
+kernel = "none"
+
+[boot]
+loader = "none"
+
+[desktop]
+profile = "tiny"
+sessions = ["tinywm"]
+display_manager = "sddm"
+autologin = "alex"
+
+[users.alex]
+full_name = "Alex"
+
+[repo]
+url = ["$REPO"]
+keys = ["/etc/qxd/keys/test.pub"]
+EOF
+check "switch with sessions = [tinywm]" "$ROVER" --root "$R2" switch
+G2=$R2/qxd/gens/1
+check "both sessions are installed" test -f "$G2/usr/share/wayland-sessions/tinywm.desktop" -a -x "$G2/usr/bin/hello"
+check "the default session is the desktop profile's" test "$(cat "$G2/etc/qxd/session")" = tiny-session
+check "user services of both profiles" sh -c "grep -qx demo-user '$G2/etc/qxd/user-services' && grep -qx demo-wm-bar '$G2/etc/qxd/user-services'"
+check "display manager from the config, not from the window manager's profile" test -L "$R2/var/service/sddm"
+check "... and no greetd" test ! -e "$G2/etc/greetd/config.toml"
+check "SDDM logs alex into the desktop profile's session" sh -c "grep -qx 'User=alex' '$G2/etc/sddm.conf.d/10-qxd.conf' && grep -qx 'Session=tiny.desktop' '$G2/etc/sddm.conf.d/10-qxd.conf'"
+check "SDDM greeter on X11 without KWin or weston" grep -qx 'DisplayServer=x11' "$G2/etc/sddm.conf.d/10-qxd.conf"
+check "the sddm system user" grep -q '^sddm:x:' "$R2/etc/passwd"
+sed -i 's/^profile = "tiny"$/profile = "none"/' "$R2/etc/qxd/system.toml"
+refuse "sessions without a desktop profile" "desktop.sessions needs desktop.profile" "$ROVER" --root "$R2" switch
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -1,0 +1,75 @@
+menu: interface_countdown_text, the words of the countdown line
+
+The countdown under the menu ("Booting automatically in 5...") is the one
+text of the main menu that a config file cannot replace or hide: help and
+branding can be (interface_help_hidden, interface_branding). The new key
+interface_countdown_text puts other words in front of the seconds, so a
+menu in another language (Qxd Linux: Russian, with a code page 866 font
+given as term_font) has no English left in it. Without the key nothing
+changes.
+
+--- a/common/menu.c
++++ b/common/menu.c
+@@ -48,6 +48,7 @@
+ static char menu_branding_colour[24] = "\e[38;2;0;170;170m";
+ 
+ static char *menu_branding = NULL;
++static char *countdown_text = NULL;
+ 
+ int current_keyboard_layout = KEYBOARD_LAYOUT_UNKNOWN;
+ 
+@@ -1834,6 +1835,15 @@
+         help_hidden = strcmp(help_hidden_str, "yes") == 0;
+     }
+ 
++    {
++        char *tmp = config_get_value(NULL, 0, "INTERFACE_COUNTDOWN_TEXT");
++        if (tmp != NULL) {
++            size_t len = strlen(tmp) + 1;
++            countdown_text = ext_mem_alloc(len);
++            memcpy(countdown_text, tmp, len);
++        }
++    }
++
+     uint32_t help_rgb = 0x00aa00;
+     char *interface_help_colour_str = config_get_value(NULL, 0, "INTERFACE_HELP_COLOUR");
+     if (interface_help_colour_str == NULL) {
+@@ -2235,11 +2245,24 @@
+             uint64_t sleep_ms = timeout_ms % 1000;
+             size_t timeout_len = format_timeout_ms(timeout_buf, timeout_ms);
+             size_t msg_len = 28 + timeout_len;
++            if (countdown_text != NULL) {
++                size_t keep;
++                msg_len = display_width(countdown_text, (size_t)-1, &keep) + 1 + timeout_len + 3;
++            }
++            if (msg_len > terms[0]->cols) {
++                msg_len = terms[0]->cols;
++            }
+             mouse_erase_pointer();
+             set_cursor_pos_helper((terms[0]->cols - msg_len) / 2, terms[0]->rows - 2);
+             FOR_TERM(TERM->scroll_enabled = false);
+-            print("\e[2K%sBooting automatically in %s%s%s...\e[0m",
+-                  interface_help_colour, interface_help_colour_bright, timeout_buf, interface_help_colour);
++            if (countdown_text != NULL) {
++                print("\e[2K%s%s %s%s%s...\e[0m",
++                      interface_help_colour, countdown_text, interface_help_colour_bright, timeout_buf,
++                      interface_help_colour);
++            } else {
++                print("\e[2K%sBooting automatically in %s%s%s...\e[0m",
++                      interface_help_colour, interface_help_colour_bright, timeout_buf, interface_help_colour);
++            }
+             FOR_TERM(TERM->scroll_enabled = true);
+             FOR_TERM(TERM->double_buffer_flush(TERM));
+             mouse_render_pointer();
+--- a/CONFIG.md
++++ b/CONFIG.md
+@@ -196,6 +196,9 @@
+ * `interface_branding_color` - Alias of `interface_branding_colour`.
+ * `interface_help_hidden` - Hides the help text located at the top of the
+   screen showing the key bindings.
++* `interface_countdown_text` - The words in front of the seconds left of the
++  timeout, in place of `Booting automatically in` (for menus in other
++  languages). UTF-8; the seconds and `...` follow.
+ * `interface_help_colour` - An `RRGGBB` hexadecimal value specifying the
+   colour of the help strings. Default is `00aa00`.
+ * `interface_help_color` - Alias of `interface_help_colour`.

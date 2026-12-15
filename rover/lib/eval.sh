@@ -2,6 +2,10 @@
 # shellcheck shell=sh
 #
 #   world = profile "base" + the desktop profile (with its `inherits` chain)
+#         + the profiles of [desktop] sessions: more sessions on the same
+#           system, picked at the login screen (Plasma + Hyprland, niri...);
+#           the default session and the display manager stay those of the
+#           desktop profile
 #         + map.toml entries selected by the config (gpu, firmware, microcode,
 #           bluetooth, laptop, filesystem, kernel, boot loader, display manager)
 #         + [packages].install - [packages].remove
@@ -41,10 +45,22 @@ profile_apply() {
     flat_list "$_pf" profile.packages | sed "s/\$/	profile:$1/" >>"$ROVER_TMP/world"
     flat_list "$_pf" profile.services >>"$ROVER_TMP/services"
     flat_list "$_pf" profile.user_services >>"$ROVER_TMP/user-services"
+    profile_vars "$1"
+}
+
+# The display manager and the session that profile $1 sets itself. The
+# session file (in wayland-sessions/ or xsessions/) is what a display manager
+# starts by name; by default the profile's name.
+profile_vars() {
+    local _pf _v
+    _pf=$ROVER_TMP/profile.$1.flat
     _v=$(flat_get "$_pf" profile.display_manager)
     [ -z "$_v" ] || EVAL_DM=$_v
     _v=$(flat_get "$_pf" profile.session)
     [ -z "$_v" ] || EVAL_SESSION=$_v
+    _v=$(flat_get "$_pf" profile.session_file)
+    [ -n "$_v" ] || [ -z "$(flat_get "$_pf" profile.session)" ] || _v=$1.desktop
+    [ -z "$_v" ] || EVAL_SESSION_FILE=$_v
 }
 
 # Apply one table of map.toml, e.g. "gpu.intel". Unknown values are errors.
@@ -64,10 +80,19 @@ map_apply() {
 eval_world() {
     local _p _v
     : >"$ROVER_TMP/world"; : >"$ROVER_TMP/services"; : >"$ROVER_TMP/user-services"
-    EVAL_SEEN= EVAL_DM=none EVAL_SESSION=
+    EVAL_SEEN= EVAL_DM=none EVAL_SESSION= EVAL_SESSION_FILE=
     profile_apply base
     _p=$(cfg_get desktop.profile none)
-    [ "$_p" = none ] || profile_apply "$_p"
+    # More sessions first: what the desktop profile sets (default session,
+    # display manager) is applied last and wins.
+    for _v in $(cfg_list desktop.sessions); do
+        [ "$_p" != none ] ||
+            die "$(t "desktop.sessions needs desktop.profile (the default session)" \
+                     "для desktop.sessions нужен desktop.profile (сеанс по умолчанию)")"
+        [ "$_v" != "$_p" ] || continue
+        profile_apply "$_v"
+    done
+    [ "$_p" = none ] || { profile_apply "$_p"; profile_vars "$_p"; }
 
     for _v in $(cfg_list hardware.gpu); do map_apply "gpu.$_v" "hardware:gpu"; done
     for _v in $(cfg_list hardware.firmware); do map_apply "firmware.$_v" "hardware:firmware"; done

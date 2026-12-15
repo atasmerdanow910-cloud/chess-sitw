@@ -22,7 +22,18 @@ profile = "hyprland"
 | `hyprland` `niri` `sway` `labwc` `i3` `bspwm` `dwm` `openbox` | оконные менеджеры |
 | `map.toml` | значения `[hardware]`, `[storage]`, ядра, загрузчика и дисплей-менеджера → пакеты и сервисы |
 
+Несколько сеансов в одной системе — рабочий стол и оконные менеджеры, выбор на экране входа
+(так собран Desktop-образ):
+
+```toml
+[desktop]
+profile = "plasma"                              # сеанс по умолчанию
+sessions = ["hyprland", "niri", "sway", "i3"]  # ещё сеансы, выбор в SDDM
+display_manager = "sddm"
+```
+
 Ключи, которые читает `rover`: `inherits`, `packages`, `services`, `user_services`,
-`display_manager`, `session`. Остальные (`title`, `summary`, `kind`, `weight`, `order`,
+`display_manager`, `session`, `session_file` (файл сеанса для дисплей-менеджера; по
+умолчанию `<имя профиля>.desktop`). Остальные (`title`, `summary`, `kind`, `weight`, `order`,
 `min_ram_mb`, `status`, `portals`, `polkit_agent`, `locker`, `keyring`) читают
 установщик и `qxd-session`.

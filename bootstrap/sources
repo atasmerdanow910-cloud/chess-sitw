@@ -10,19 +10,32 @@
 # only ever copied from a check, never typed from memory.
 #
 # How the values below were obtained (December 2026, in a build sandbox whose
-# network allows GitHub but not kernel.org, musl.libc.org or the hosts that
-# publish the release keys):
+# network allows GitHub and the Ubuntu archive but not kernel.org,
+# sourceware.org, ftp.gnu.org or the hosts that publish the release keys):
 # - llvm-project: sha256 of the release tarball as downloaded from GitHub. Its
 #   detached signature (.sig) is not checked yet: check it against the LLVM
 #   release keys before the first release.
 # - linux: shallow clone of gregkh/linux (the stable tree's GitHub mirror),
 #   tag v7.3.9 = tag object a4f8e73382b6758ab356bb445ba5c7a509889f1b, signed
 #   by Greg Kroah-Hartman; the tag signature is not checked yet either.
-# - musl: not downloaded; nothing recorded.
+# - glibc, terminus: the upstream release tarballs, byte for byte, as the
+#   Ubuntu archive keeps them (pool/.../NAME_VERSION.orig.tar.*). Checked in
+#   a chain: dists/devel/InRelease against the Ubuntu archive key (gpgv,
+#   F6ECB3762474EDA9D21B7022871920D1991BC93C); Sources.xz against the SHA512
+#   in InRelease; the tarball against the SHA512 in Sources. glibc also
+#   against the upstream signature (.orig.tar.xz.asc), with the key that
+#   the packaging ships in debian/upstream/signing-key.asc: good signature
+#   by the glibc release manager Andreas K. Huettel,
+#   FD19E6D31B192EE4DC63EAD3DC2B16215ED5412A. glibc 2.44 is the first
+#   release that builds with clang (NEWS: "experimental", clang >= 18).
+#   The same file is on sourceware.org/pub/glibc and ftp.gnu.org/gnu/glibc.
+#   Terminus (the font of the boot menu, SIL OFL 1.1) has no upstream
+#   signature; the Ubuntu chain is its check.
 # - limine: sha256 of the release tarball as downloaded from GitHub (the boot
 #   loader of installed systems and of the live medium); its signature is not
 #   checked yet.
 llvm-project-23.1.7.src.tar.xz tar dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/llvm-project-23.1.7.src.tar.xz
 linux-7.3.9 git d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5 https://github.com/gregkh/linux.git#v7.3.9
-musl-1.2.5.tar.gz tar - https://musl.libc.org/releases/musl-1.2.5.tar.gz
+glibc-2.44.tar.xz tar 37f600f2bef3c5e8300147059568b2a2e40a7ad6ccc65ce942556d49429cc667 https://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.44.orig.tar.xz
 limine-12.11.3.tar.xz tar 5e910a82d49cd5006d7ef4cefdeed4851d1bfb0d47429a637910399b12d852f3 https://github.com/limine-bootloader/limine/releases/download/v12.11.3/limine-12.11.3.tar.xz
+terminus-font-4.49.tar.gz tar d844fa91cf89ef9703cd0441748993f62c14051307843022d1c5e15388a27cff https://archive.ubuntu.com/ubuntu/pool/universe/x/xfonts-terminus/xfonts-terminus_4.49.orig.tar.gz
