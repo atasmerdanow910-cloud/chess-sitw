@@ -260,13 +260,15 @@ build_recipe() {
     [ -z "$_bad" ] || die "$(t "policy: setuid/setgid files (use caps= in meta)" "политика: setuid/setgid файлы (используйте caps=)"): $_bad"
     _bad=$(find usr -type f -perm -0002 -print | head -n 5)
     [ -z "$_bad" ] || die "$(t "policy: world-writable files" "политика: файлы с записью для всех"): $_bad"
+    # Stripped, but .comment stays: every program and library still says
+    # which compiler and linker made it (readelf -p .comment).
     if [ -z "$nostrip" ]; then
         find usr -type f \( -path 'usr/bin/*' -o -path 'usr/lib/*' \) ! -name '*.ko*' ! -name '*.a' ! -name '*.o' |
             while read -r _f; do
                 _is_elf "$_f" || continue
                 case $_f in
-                *.so | *.so.*) "$STRIP" --strip-unneeded "$_f" 2>/dev/null || true ;;
-                *) "$STRIP" --strip-all "$_f" 2>/dev/null || true ;;
+                *.so | *.so.*) "$STRIP" --strip-unneeded --keep-section=.comment "$_f" 2>/dev/null || true ;;
+                *) "$STRIP" --strip-all --keep-section=.comment "$_f" 2>/dev/null || true ;;
                 esac
             done
     fi

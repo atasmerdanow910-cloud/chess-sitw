@@ -63,6 +63,11 @@ check "/etc moved to etc-defaults" sh -c "zstd -dcq '$REPO/pkgs/qxd-base-1-1.x86
 cp "$REPO/pkgs/hello-1.0-1.x86-64.qpkg" "$T/hello.a"
 "$ROVER" build -o "$T/rebuild" --repo "$REPO" "$FX/hello" >/dev/null 2>&1
 check "reproducible build (same bytes twice)" cmp "$T/hello.a" "$T/rebuild/hello-1.0-1.x86-64.qpkg"
+mkdir -p "$T/strip"
+zstd -dcq "$T/hello.a" | tar -C "$T/strip" -xf - usr/bin/hello
+RE=$(command -v llvm-readelf || command -v readelf)
+check "programs are stripped (no symbol table)" sh -c "! '$RE' -S '$T/strip/usr/bin/hello' | grep -q '\.symtab'"
+check "... but keep .comment: which compiler made them" sh -c "'$RE' -p .comment '$T/strip/usr/bin/hello' | grep -Eiq 'clang|gcc'"
 mkdir -p "$T/recipes/unsure"
 cat >"$T/recipes/unsure/QBUILD" <<'EOF'
 name=unsure
