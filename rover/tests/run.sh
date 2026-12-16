@@ -75,6 +75,79 @@ EOF
 refuse "a download without sha256 is refused" "no sha256 for https://example.invalid/unsure-1.0.tar.gz" \
     "$ROVER" build -o "$T/unsure" "$T/recipes/unsure"
 check "... before anything is downloaded" sh -c "! grep -q 'fetching' '$T/refused'"
+# URL>NAME: a GitHub archive (named after its tag only) kept under a real name.
+mkdir -p "$T/up/thing-1.0" "$T/recipes/thing"
+printf 'thing\n' >"$T/up/thing-1.0/README"
+tar -C "$T/up" -czf "$T/up/v1.0.tar.gz" thing-1.0
+cat >"$T/recipes/thing/QBUILD" <<EOF
+name=thing
+version=1.0
+rev=1
+summary="a source renamed on download"
+license=MIT
+source="file://$T/up/v1.0.tar.gz>thing-1.0.tar.gz"
+sha256="$(sha256sum "$T/up/v1.0.tar.gz" | cut -d' ' -f1)"
+build_style=custom
+do_install() { install -Dm644 README "\$destdir/usr/share/thing/README"; }
+EOF
+check "a source given as URL>NAME builds" env ROVER_SRCCACHE="$T/cache" "$ROVER" build -o "$T/thing" "$T/recipes/thing"
+check "... is in the cache under NAME" test -f "$T/cache/thing-1.0.tar.gz"
+check "... and not under the URL's name" test ! -e "$T/cache/v1.0.tar.gz"
+check "... and unpacked into the build" sh -c "zstd -dcq '$T/thing/thing-1.0-1.x86-64.qpkg' | tar -xOf - usr/share/thing/README | grep -qx thing"
+sed -i 's|>thing-1.0.tar.gz|>../thing.tar.gz|' "$T/recipes/thing/QBUILD"
+refuse "a NAME with a directory is refused" "bad file name after '>': ../thing.tar.gz" \
+    env ROVER_SRCCACHE="$T/cache" "$ROVER" build -o "$T/thing2" "$T/recipes/thing"
+# git+URL#TAG: checked by the commit the tag must point at, kept as a tar.
+G=$T/gitup
+git init -q "$G" && printf 'one\n' >"$G/README" && git -C "$G" add README &&
+    git -C "$G" -c user.name=t -c user.email=t@t commit -q -m one && _c1=$(git -C "$G" rev-parse HEAD)
+printf 'two\n' >"$G/README" && git -C "$G" -c user.name=t -c user.email=t@t commit -q -am two &&
+    git -C "$G" -c user.name=t -c user.email=t@t tag -a -m v2 v2.0 && _c2=$(git -C "$G" rev-parse HEAD)
+mkdir -p "$T/recipes/gthing" "$T/nogit"
+gthing() {
+    cat >"$T/recipes/gthing/QBUILD" <<EOF
+name=gthing
+version=2.0
+rev=1
+summary="a source from a git tag"
+license=MIT
+source="git+file://$G#$1"
+sha256="$2"
+build_style=custom
+do_install() { install -Dm644 README "\$destdir/usr/share/gthing/README"; }
+EOF
+}
+gthing v2.0 "$_c2"
+check "rover fetch: a git tag, checked by its commit" env ROVER_SRCCACHE="$T/gcache" "$ROVER" fetch "$T/recipes/gthing"
+check "... kept as a tar of that commit" test -f "$T/gcache/gthing-2.0-git-$_c2.tar"
+check "... and no clone left behind" test ! -e "$T/gcache/gthing-2.0-git-$_c2.tar.git"
+printf '#!/bin/sh\nexit 99\n' >"$T/nogit/git" && chmod +x "$T/nogit/git"
+check "... a build then needs no git" env PATH="$T/nogit:$PATH" ROVER_SRCCACHE="$T/gcache" "$ROVER" build -o "$T/gthing" "$T/recipes/gthing"
+check "... and has the tagged tree" sh -c "zstd -dcq '$T/gthing/gthing-2.0-1.x86-64.qpkg' | tar -xOf - usr/share/gthing/README | grep -qx two"
+gthing v2.0 "$_c1"
+refuse "a tag pointing at another commit is refused" "checksum mismatch: git+file://$G#v2.0 is commit $_c2" \
+    env ROVER_SRCCACHE="$T/gcache2" "$ROVER" fetch "$T/recipes/gthing"
+check "... and nothing is kept" sh -c "! ls '$T/gcache2' | grep -q ."
+gthing v2.0 SKIP
+refuse "a git source without its commit is refused" "sha256 must give the commit of v2.0" \
+    env ROVER_SRCCACHE="$T/gcache2" "$ROVER" fetch "$T/recipes/gthing"
+# --bootstrap: the first pass of stage 2, makedepends taken from the build root.
+mkdir -p "$T/recipes/boot"
+cat >"$T/recipes/boot/QBUILD" <<'EOF'
+name=boot
+version=1.0
+rev=1
+summary="built before its build dependencies are packages"
+license=MIT
+build_style=custom
+makedepends="cmake ninja"
+do_install() { mkdir -p "$destdir/usr/share/boot"; echo boot >"$destdir/usr/share/boot/note"; }
+EOF
+refuse "makedepends without a repository are refused" "makedepends need --repo" "$ROVER" build -o "$T/boot" "$T/recipes/boot"
+check "rover build --bootstrap: makedepends from the build root" "$ROVER" build --bootstrap -o "$T/boot/pkgs" "$T/recipes/boot"
+check "... the package says so (bootstrap=yes)" sh -c "zstd -dcq '$T/boot/pkgs/boot-1.0-1.x86-64.qpkg' | tar -xOf - .qxd/meta | grep -qx bootstrap=yes"
+refuse "... lint refuses it" "built with --bootstrap" "$ROVER" lint "$T/boot/pkgs/boot-1.0-1.x86-64.qpkg"
+refuse "... and no repository takes it" "boot-1.0-1.x86-64.qpkg was built with --bootstrap" "$ROVER" index "$T/boot" --key "$T/keys/test.key"
 
 section "lint (packaging policy)"
 check "every package rover built passes lint" "$ROVER" lint "$REPO"/pkgs/*.qpkg
@@ -187,6 +260,7 @@ check "/etc/hostname is a managed link" test "$(cat "$R/etc/hostname")" = mars -
 check "package /etc default (motd)" grep -qx 'Welcome to Qxd' "$R/etc/motd"
 check "localtime" test "$(readlink "$R/qxd/gens/1/etc/localtime")" = /usr/share/zoneinfo/Europe/Moscow
 check "console font with Cyrillic for a Russian locale" grep -qx 'FONT=cyr-sun16' "$R/etc/vconsole.conf"
+check "keymap us: one layout and no switching in graphical sessions" sh -c "grep -qx 'XKB_DEFAULT_LAYOUT=us' '$R/etc/qxd/keyboard' && grep -qx 'XKB_DEFAULT_OPTIONS=' '$R/etc/qxd/keyboard' && ! grep -q XkbOptions '$R/etc/X11/xorg.conf.d/00-keyboard.conf'"
 check "sysctl: zram swap, small dirty limits, map count for games" sh -c "grep -qx 'vm.swappiness = 180' '$R/etc/sysctl.d/10-qxd-memory.conf' && grep -qx 'vm.dirty_bytes = 268435456' '$R/etc/sysctl.d/10-qxd-memory.conf' && grep -qx 'vm.max_map_count = 1048576' '$R/etc/sysctl.d/10-qxd-memory.conf'"
 check "sysctl: TCP Fast Open, MTU probing, buffers for BBR" sh -c "grep -qx 'net.ipv4.tcp_fastopen = 3' '$R/etc/sysctl.d/20-qxd-net.conf' && grep -qx 'net.ipv4.tcp_mtu_probing = 1' '$R/etc/sysctl.d/20-qxd-net.conf' && grep -qx 'net.ipv4.tcp_rmem = 4096 131072 16777216' '$R/etc/sysctl.d/20-qxd-net.conf'"
 check "autologin without a display manager: on tty1" test "$(cat "$R/etc/qxd/autologin")" = alex
@@ -408,6 +482,7 @@ cat >"$R2/etc/qxd/system.toml" <<EOF
 [system]
 hostname = "venus"
 kernel = "none"
+keymap = "ru"
 
 [boot]
 loader = "none"
@@ -428,7 +503,11 @@ EOF
 check "switch with sessions = [tinywm]" "$ROVER" --root "$R2" switch
 G2=$R2/qxd/gens/1
 check "both sessions are installed" test -f "$G2/usr/share/wayland-sessions/tinywm.desktop" -a -x "$G2/usr/bin/hello"
-check "the default session is the desktop profile's" test "$(cat "$G2/etc/qxd/session")" = tiny-session
+check "the default session is the desktop profile's" test "$(cat "$G2/etc/qxd/session")" = tiny
+check "keymap ru: Latin first, Alt+Shift switches (qxd-session)" sh -c "grep -qx 'XKB_DEFAULT_LAYOUT=us,ru' '$G2/etc/qxd/keyboard' && grep -qx 'XKB_DEFAULT_OPTIONS=grp:alt_shift_toggle' '$G2/etc/qxd/keyboard'"
+check "... the same for Xorg" sh -c "grep -q 'Option \"XkbLayout\" \"us,ru\"' '$G2/etc/X11/xorg.conf.d/00-keyboard.conf' && grep -q 'Option \"XkbOptions\" \"grp:alt_shift_toggle\"' '$G2/etc/X11/xorg.conf.d/00-keyboard.conf'"
+check "... and for Plasma" sh -c "grep -qx 'LayoutList=us,ru' '$G2/etc/xdg/kxkbrc' && grep -qx 'Options=grp:alt_shift_toggle' '$G2/etc/xdg/kxkbrc'"
+check "SDDM theme breeze without qxd-theme" grep -qx 'Current=breeze' "$G2/etc/sddm.conf.d/10-qxd.conf"
 check "user services of both profiles" sh -c "grep -qx demo-user '$G2/etc/qxd/user-services' && grep -qx demo-wm-bar '$G2/etc/qxd/user-services'"
 check "display manager from the config, not from the window manager's profile" test -L "$R2/var/service/sddm"
 check "... and no greetd" test ! -e "$G2/etc/greetd/config.toml"

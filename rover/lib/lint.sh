@@ -98,6 +98,9 @@ lint_one() {
     done
     _n=$(meta_get "$_t/.qxd/meta" name) _v=$(meta_get "$_t/.qxd/meta" version)
     _r=$(meta_get "$_t/.qxd/meta" rev) _isa=$(meta_get "$_t/.qxd/meta" isa)
+    [ "$(meta_get "$_t/.qxd/meta" bootstrap)" != yes ] ||
+        lint_problem "$(t "built with --bootstrap: stage 2 builds it again from packages" \
+                          "собран с --bootstrap: Stage 2 соберёт его снова из пакетов")"
     [ "$LINT_FILE" = "$_n-$_v-$_r.$_isa.qpkg" ] ||
         lint_problem "$(t "file name does not match meta (expected $_n-$_v-$_r.$_isa.qpkg)" \
                           "имя файла не совпадает с meta (ожидалось $_n-$_v-$_r.$_isa.qpkg)")"

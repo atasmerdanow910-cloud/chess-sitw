@@ -69,7 +69,10 @@ rover — менеджер пакетов и системы Qxd Linux
 Пакеты:
   search СЛОВО   info ПАКЕТ   files ПАКЕТ   owns ПУТЬ   why ПАКЕТ   verify [ПАКЕТ...]
 Сборка и репозиторий:
-  build [-o КАТАЛОГ] [--isa x86-64|x86-64-v3] [--repo РЕПО] РЕЦЕПТ...
+  build [-o КАТАЛОГ] [--isa x86-64|x86-64-v3] [--repo РЕПО] [--bootstrap] РЕЦЕПТ...
+                          --bootstrap: makedepends уже есть в сборочном корне (первый
+                          проход Stage 2); пакет помечается и в репозиторий не идёт
+  fetch РЕЦЕПТ...         только скачать и проверить исходники (для сборки без сети)
   lint ПАКЕТ.qpkg...      проверить пакеты по правилам упаковки (docs, §4.3)
   index РЕПО --key КЛЮЧ   keygen КАТАЛОГ [ИМЯ]   init [--repo URL --key PUB]
 EOF
@@ -107,7 +110,10 @@ Restore points (Btrfs snapshots of the whole system but /home):
 Packages:
   search WORD   info PKG   files PKG   owns PATH   why PKG   verify [PKG...]
 Build and repository:
-  build [-o DIR] [--isa x86-64|x86-64-v3] [--repo REPO] RECIPE...
+  build [-o DIR] [--isa x86-64|x86-64-v3] [--repo REPO] [--bootstrap] RECIPE...
+                          --bootstrap: makedepends are already in the build root (the
+                          first pass of stage 2); the package is marked, no repository takes it
+  fetch RECIPE...         only download and check the sources (for a build without network)
   lint PKG.qpkg...        check packages against the packaging policy (docs, §4.3)
   index REPO --key KEY    keygen DIR [NAME]       init [--repo URL --key PUB]
 EOF
@@ -562,14 +568,20 @@ cmd_build() {
         -o) BUILD_OUT=$2; shift 2 ;;
         --isa) ROVER_ISA=$2; shift 2 ;;
         --repo) BUILD_REPO=$(cd "$2" && pwd); shift 2 ;;
+        --bootstrap) ROVER_BOOTSTRAP=1; export ROVER_BOOTSTRAP; shift ;;
         -*) die "$(t "unknown option $1" "неизвестный параметр $1")" ;;
         *) break ;;
         esac
     done
-    [ $# -gt 0 ] || die "$(t 'usage: rover build [-o DIR] RECIPE...' 'использование: rover build [-o КАТАЛОГ] РЕЦЕПТ...')"
+    [ $# -gt 0 ] || die "$(t 'usage: rover build [-o DIR] [--bootstrap] RECIPE...' 'использование: rover build [-o КАТАЛОГ] [--bootstrap] РЕЦЕПТ...')"
     mkdir -p "$BUILD_OUT"; BUILD_OUT=$(cd "$BUILD_OUT" && pwd)
     export ROVER_ISA="${ROVER_ISA:-x86-64}"
     build_main "$@"
+}
+
+cmd_fetch() {
+    [ $# -gt 0 ] || die "$(t 'usage: rover fetch RECIPE...' 'использование: rover fetch РЕЦЕПТ...')"
+    fetch_main "$@"
 }
 
 cmd_lint() {
@@ -615,7 +627,7 @@ cmd_activate() { need_qxd_root; rover_tmp; rover_lock; gen_activate_booted; }
 _cmd=${1:-help}
 [ $# -eq 0 ] || shift
 case $_cmd in
-init | check | switch | rollback | gens | diff | gc | install | remove | search | info | files | owns | why | verify | build | lint | index | keygen | recover | activate | snapshot)
+init | check | switch | rollback | gens | diff | gc | install | remove | search | info | files | owns | why | verify | build | fetch | lint | index | keygen | recover | activate | snapshot)
     "cmd_$_cmd" "$@" ;;
 boot-ok) cmd_boot_ok "$@" ;;
 boot) cmd_boot "$@" ;;

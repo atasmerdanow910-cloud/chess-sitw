@@ -48,6 +48,15 @@ repo_index() {
     [ -d "$_repo/pkgs" ] || die "$(t "no $_repo/pkgs directory" "нет каталога $_repo/pkgs")"
     [ -f "$_key" ] || die "$(t "no signing key $_key" "нет ключа подписи $_key")"
     rover_tmp
+    # A package of the first pass of stage 2 is built from the build root's
+    # files, not from packages: no repository takes it.
+    for _q in "$_repo"/pkgs/*.qpkg; do
+        [ -f "$_q" ] || continue
+        pkg_meta "$_q" >"$ROVER_TMP/m"
+        [ "$(meta_get "$ROVER_TMP/m" bootstrap)" != yes ] ||
+            die "$(t "${_q##*/} was built with --bootstrap: no repository takes it" \
+                     "${_q##*/} собран с --bootstrap: в репозиторий он не попадает")"
+    done
     for _q in "$_repo"/pkgs/*.qpkg; do
         [ -f "$_q" ] || continue
         pkg_meta "$_q" >"$ROVER_TMP/m"

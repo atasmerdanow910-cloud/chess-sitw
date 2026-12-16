@@ -54,6 +54,73 @@ _soname_pkg() {
     case $_base in *[0-9]) echo "$_base-$_maj" ;; *) echo "$_base$_maj" ;; esac
 }
 
+# sources_get fetch|unpack: download and check the sources of the recipe whose
+# variables are set (into $SRCCACHE); with unpack, also unpack them into $W/src.
+#   URL                a file, checked by the matching word of sha256
+#   URL>NAME           the same, kept as NAME (GitHub's archives are all TAG.tar.gz)
+#   git+URL#TAG        a git tag, checked by the commit it must point at (the
+#                      matching word of sha256: the full commit id), kept as a tar
+#                      of that commit: a build needs no git and no network
+#   PATH               a file or directory of the recipe (sha256 SKIP)
+sources_get() {
+    local _i _s _as _want _f _repo _tag _got
+    _i=0
+    for _s in $source; do
+        _i=$((_i + 1))
+        _want=$(printf '%s\n' "$sha256" | awk -v i="$_i" '{ print $i }')
+        _as=
+        case $_s in *'>'*) _as=${_s##*>} _s=${_s%>*} ;; esac
+        case $_as in */* | .*) die "QBUILD: $(t "bad file name after '>': $_as" "плохое имя файла после '>': $_as")" ;; esac
+        case $_s in
+        git+*://*)
+            case $_s in *'#'?*) ;; *) die "QBUILD: $(t "a git source needs #TAG: $_s" "у git-источника нет #ТЕГ: $_s")" ;; esac
+            _repo=${_s#git+} _tag=${_s##*#}
+            _repo=${_repo%#*}
+            printf '%s\n' "$_want" | grep -qx '[0-9a-f]\{40\}' ||
+                die "QBUILD: $(t "sha256 must give the commit of $_tag for $_s" "в sha256 должен быть коммит $_tag для $_s")"
+            _f=$SRCCACHE/${_as:-$name-$version}-git-$_want.tar
+            if [ ! -f "$_f" ]; then
+                have git || die "$(t "git is needed to fetch $_s (run rover fetch where it is)" \
+                                     "для $_s нужен git (выполните rover fetch там, где он есть)")"
+                say "$(t fetching скачиваю) $_repo $_tag"
+                rm -rf "$_f.git"
+                git -c advice.detachedHead=false clone -q --bare --depth 1 --branch "$_tag" "$_repo" "$_f.git" ||
+                    { rm -rf "$_f.git"; die "$(t "cannot download" "не удалось скачать") $_s"; }
+                _got=$(git -C "$_f.git" rev-parse 'HEAD^{commit}')
+                if [ "$_got" != "$_want" ]; then
+                    rm -rf "$_f.git"
+                    die "$(t "checksum mismatch" "контрольная сумма не совпала"): $_s $(t "is commit" "это коммит") $_got"
+                fi
+                git -C "$_f.git" archive --format=tar --prefix="$name-$version/" -o "$_f.part" "$_want" ||
+                    { rm -rf "$_f.git" "$_f.part"; die "$(t "cannot download" "не удалось скачать") $_s"; }
+                mv "$_f.part" "$_f"
+                rm -rf "$_f.git"
+            fi ;;
+        *://*)
+            # Nothing is downloaded that cannot be checked.
+            [ -n "$_want" ] && [ "$_want" != SKIP ] ||
+                die "QBUILD: $(t "no sha256 for $_s" "нет sha256 для $_s")"
+            _f=$SRCCACHE/${_as:-${_s##*/}}
+            if [ ! -f "$_f" ]; then
+                say "$(t fetching скачиваю) $_s"
+                { curl -fL --retry 3 -o "$_f.part" "$_s" && mv "$_f.part" "$_f"; } ||
+                    die "$(t "cannot download" "не удалось скачать") $_s"
+            fi
+            [ "$(sha256 "$_f")" = "$_want" ] || die "$(t "checksum mismatch" "контрольная сумма не совпала"): $_s" ;;
+        *)
+            _f=$recipedir/$_s
+            if [ -n "$_want" ] && [ "$_want" != SKIP ] && [ "$(sha256 "$_f")" != "$_want" ]; then
+                die "$(t "checksum mismatch" "контрольная сумма не совпала"): $_s"
+            fi ;;
+        esac
+        [ "$1" = unpack ] || continue
+        case $_f in
+        *.tar | *.tar.* | *.tgz | *.tbz2 | *.txz) tar -C "$W/src" -xf "$_f" ;;
+        *) cp -a "$_f" "$W/src/$_as" ;;
+        esac
+    done
+}
+
 # --- the build, run in a subshell so recipes cannot leak state ---------------------
 build_recipe() {
     set -e
@@ -90,31 +157,7 @@ build_recipe() {
 
     # 1. Sources: download, verify, unpack.
     mkdir -p "$SRCCACHE"
-    _i=0
-    for _s in $source; do
-        _i=$((_i + 1))
-        _want=$(printf '%s\n' "$sha256" | awk -v i="$_i" '{ print $i }')
-        case $_s in
-        *://*)
-            # Nothing is downloaded that cannot be checked.
-            [ -n "$_want" ] && [ "$_want" != SKIP ] ||
-                die "QBUILD: $(t "no sha256 for $_s" "нет sha256 для $_s")"
-            _f=$SRCCACHE/${_s##*/}
-            if [ ! -f "$_f" ]; then
-                say "$(t fetching скачиваю) $_s"
-                { curl -fL --retry 3 -o "$_f.part" "$_s" && mv "$_f.part" "$_f"; } ||
-                    die "$(t "cannot download" "не удалось скачать") $_s"
-            fi ;;
-        *) _f=$recipedir/$_s ;;
-        esac
-        if [ -n "$_want" ] && [ "$_want" != SKIP ] && [ "$(sha256 "$_f")" != "$_want" ]; then
-            die "$(t "checksum mismatch" "контрольная сумма не совпала"): $_s"
-        fi
-        case $_f in
-        *.tar.* | *.tgz | *.tbz2 | *.txz) tar -C "$W/src" -xf "$_f" ;;
-        *) cp -a "$_f" "$W/src/" ;;
-        esac
-    done
+    sources_get unpack
     if [ -n "$wrksrc" ]; then srcdir=$W/src/$wrksrc
     elif [ -d "$W/src/$name-$version" ]; then srcdir=$W/src/$name-$version
     else srcdir=$W/src; fi
@@ -135,8 +178,12 @@ build_recipe() {
     CXXFLAGS=$CFLAGS
     export CC CXX AR NM RANLIB STRIP OBJCOPY READELF CFLAGS CXXFLAGS CPPFLAGS LDFLAGS LC_ALL=C.UTF-8
 
-    # 3. Build dependencies from binary packages into a private sysroot.
-    if [ -n "$makedepends" ]; then
+    # 3. Build dependencies from binary packages into a private sysroot. The
+    # first pass of stage 2 (--bootstrap) has no packages yet: it takes them
+    # from the build root (stage 1) and marks the package for a rebuild.
+    if [ -n "$makedepends" ] && [ -n "${ROVER_BOOTSTRAP:-}" ]; then
+        echo "bootstrap: makedepends from the build root: $makedepends" >>"$log"
+    elif [ -n "$makedepends" ]; then
         [ -n "${BUILD_REPO:-}" ] && [ -f "$BUILD_REPO/index" ] ||
             die "$(t "makedepends need --repo with an index" "для makedepends нужен --repo с индексом")"
         for _d in $makedepends; do printf '%s\tmakedepends\n' "$_d"; done >"$W/bworld"
@@ -247,7 +294,7 @@ build_recipe() {
                 if [ -L "$_x" ]; then echo "$_x -> $(readlink "$_x")"; else sha256sum "$_x"; fi
             done)
         done
-        echo "$sha256 $ISA $CFLAGS $LDFLAGS ${ROVER_OPTIONS:-} $ROVER_VERSION" | sed "s|$W|@W@|g"
+        echo "$sha256 $ISA $CFLAGS $LDFLAGS ${ROVER_OPTIONS:-} $ROVER_VERSION ${ROVER_BOOTSTRAP:+bootstrap}" | sed "s|$W|@W@|g"
         cat "$W/bplan" 2>/dev/null | cut -f1 || true
         "$CC" --version 2>/dev/null | head -n 1
     } | sha256sum | cut -c1-16)
@@ -309,6 +356,7 @@ build_recipe() {
                 [ -z "$kernel" ] || echo "kernel=$kernel"
             fi
             [ -z "$activation" ] || echo "activation=$activation"
+            [ -z "${ROVER_BOOTSTRAP:-}" ] || echo "bootstrap=yes"
             echo "input=$_input"
             echo "built=$_built"
         } >"$_d/.qxd/meta"
@@ -319,6 +367,25 @@ build_recipe() {
         info "$(basename "$_out")  ($(pkg_id_dir "$_d"))"
     done
     _ok=1
+}
+
+# rover fetch RECIPE...: only step 1 of a build, for every recipe: what a
+# build without network (stage 2) needs is then in $SRCCACHE.
+fetch_main() {
+    local _r _rd
+    SRCCACHE=${ROVER_SRCCACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/rover/src}
+    mkdir -p "$SRCCACHE"
+    for _r in "$@"; do
+        [ -f "$_r/QBUILD" ] || die "$(t "no QBUILD in $_r" "нет QBUILD в $_r")"
+        _rd=$(cd "$_r" && pwd)
+        (
+            recipedir=$_rd name= version= source= sha256=
+            # shellcheck disable=SC1091
+            . "$_rd/QBUILD"
+            sources_get fetch
+        ) || die "$(t "fetch failed" "загрузка не удалась"): ${_rd##*/}"
+        info "${_rd##*/}: $(t "sources are in" "исходники в") $SRCCACHE"
+    done
 }
 
 build_main() {
@@ -335,6 +402,11 @@ build_main() {
         (build_recipe "$_rd" "$_w")
         _st=$?
         set -e
+        # The farm keeps every log, of a failed build too.
+        if [ -n "${ROVER_LOGDIR:-}" ] && [ -f "$_w/build.log" ]; then
+            mkdir -p "$ROVER_LOGDIR"
+            cp "$_w/build.log" "$ROVER_LOGDIR/${_rd##*/}.log"
+        fi
         [ "$_st" -eq 0 ] || die "$(t "build failed" "сборка не удалась"): ${_rd##*/}"
         [ -n "${ROVER_KEEP:-}" ] || rm -rf "$_w"
     done

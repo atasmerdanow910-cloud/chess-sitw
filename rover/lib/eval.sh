@@ -57,7 +57,7 @@ profile_vars() {
     _v=$(flat_get "$_pf" profile.display_manager)
     [ -z "$_v" ] || EVAL_DM=$_v
     _v=$(flat_get "$_pf" profile.session)
-    [ -z "$_v" ] || EVAL_SESSION=$_v
+    [ -z "$_v" ] || EVAL_SESSION=$_v EVAL_SESSION_NAME=$1
     _v=$(flat_get "$_pf" profile.session_file)
     [ -n "$_v" ] || [ -z "$(flat_get "$_pf" profile.session)" ] || _v=$1.desktop
     [ -z "$_v" ] || EVAL_SESSION_FILE=$_v
@@ -80,7 +80,7 @@ map_apply() {
 eval_world() {
     local _p _v
     : >"$ROVER_TMP/world"; : >"$ROVER_TMP/services"; : >"$ROVER_TMP/user-services"
-    EVAL_SEEN= EVAL_DM=none EVAL_SESSION= EVAL_SESSION_FILE=
+    EVAL_SEEN= EVAL_DM=none EVAL_SESSION= EVAL_SESSION_NAME= EVAL_SESSION_FILE=
     profile_apply base
     _p=$(cfg_get desktop.profile none)
     # More sessions first: what the desktop profile sets (default session,
@@ -121,5 +121,5 @@ eval_world() {
     awk -F'\t' 'FILENAME == ARGV[1] { off[$0] = 1; next } !($1 in off) && !seen[$1]++' \
         "$ROVER_TMP/packages.off" "$ROVER_TMP/world" >"$ROVER_TMP/world.new"
     mv "$ROVER_TMP/world.new" "$ROVER_TMP/world"
-    EVAL_SESSION=${EVAL_SESSION:-}
+    EVAL_SESSION=${EVAL_SESSION:-} EVAL_SESSION_NAME=${EVAL_SESSION_NAME:-}
 }
