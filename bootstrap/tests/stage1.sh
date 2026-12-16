@@ -101,7 +101,7 @@ for f in zlib liblzma libzstd ncursesw ncurses readline libmagic; do
     if [ -f "$_pc" ] && grep -q '^prefix=/usr$' "$_pc"; then ok "pkg-config: $f.pc (prefix=/usr)"; else bad "pkg-config: $f.pc missing or not prefix=/usr"; fi
 done
 if [ -f "$S/usr/share/misc/magic.mgc" ]; then ok "/usr/share/misc/magic.mgc"; else bad "/usr/share/misc/magic.mgc is missing"; fi
-for t in l/linux x/xterm-256color x/xterm-kitty k/konsole-256color f/foot a/alacritty; do
+for t in l/linux x/xterm-256color k/kitty k/konsole-256color f/foot a/alacritty; do
     if [ -f "$S/usr/share/terminfo/$t" ]; then ok "terminfo: ${t#*/}"; else bad "terminfo: ${t#*/} is missing"; fi
 done
 
@@ -136,7 +136,7 @@ run "diff -u, patch, cmp" "patched" sh_in '
     cd "$1" && mkdir dp && cd dp || exit 1
     seq 1 50 >a && seq 1 50 | sed "s/^25\$/twenty-five/" >b
     diff -u a b >ab.patch; [ $? = 1 ] || exit 1
-    cp a c && patch -s c ab.patch && cmp c b && echo patched' sh "$IN"
+    cp a c && patch -s c ab.patch && cmp c b && echo patched' "$IN"
 
 echo "== text tools in UTF-8"
 run "grep -E" "2" sh_in 'printf "one\ntwo\nthree\n" | grep -cE "t(wo|hree)"'
@@ -157,9 +157,9 @@ run "gzip, bzip2, xz, zstd: pack, test, unpack" "gzip bzip2 xz zstd" sh_in '
     gzip -9 -k n && bzip2 -9 -k n && xz -9 -k n && zstd -19 -q -k n || exit 1
     gzip -t n.gz && bzip2 -t n.bz2 && xz -t n.xz && zstd -t -q n.zst || exit 1
     zcat n.gz | cmp - n && bzcat n.bz2 | cmp - n && xzcat n.xz | cmp - n && zstdcat n.zst | cmp - n &&
-        echo gzip bzip2 xz zstd' sh "$IN"
+        echo gzip bzip2 xz zstd' "$IN"
 # zstd was built with zlib and liblzma: it unpacks their formats too.
-run "zstd unpacks .gz and .xz" "yes" sh_in 'cd "$1/pk" && zstd -dcq n.gz | cmp - n && zstd -dcq n.xz | cmp - n && echo yes' sh "$IN"
+run "zstd unpacks .gz and .xz" "yes" sh_in 'cd "$1/pk" && zstd -dcq n.gz | cmp - n && zstd -dcq n.xz | cmp - n && echo yes' "$IN"
 run "tar with each compressor (and back, found by its magic)" "gzip bzip2 xz zstd" sh_in '
     cd "$1" && mkdir -p tar/tree/sub && cd tar && seq 1 20000 >tree/sub/numbers && echo qxd >tree/name || exit 1
     done=""
@@ -167,23 +167,23 @@ run "tar with each compressor (and back, found by its magic)" "gzip bzip2 xz zst
         tar -c --$z -f t.$z tree && mkdir x.$z && tar -x -f t.$z -C x.$z && diff -r tree x.$z/tree || exit 1
         done="$done${done:+ }$z"
     done
-    echo "$done"' sh "$IN"
+    echo "$done"' "$IN"
 like "file: an ELF program" '^ELF 64-bit LSB pie executable, x86-64, .*interpreter /lib64/ld-linux-x86-64\.so\.2' inroot file -b /usr/bin/bash
 like "file: zstd data" '^Zstandard compressed data' inroot file -b "$IN/tar/t.zstd"
 run "file: MIME type" "application/x-xz" inroot file -b --mime-type "$IN/tar/t.xz"
 
 echo "== terminals"
-run "tput reads terminfo" "8 256 256" sh_in 'printf "%s %s %s\n" "$(tput -T linux colors)" "$(tput -T xterm-256color colors)" "$(tput -T xterm-kitty colors)"'
-like "infocmp" '^xterm-kitty[|]KovIdTTY,' sh_in 'infocmp -x xterm-kitty | grep -v "^#"'
+run "tput reads terminfo" "8 256 256" sh_in 'printf "%s %s %s\n" "$(tput -T linux colors)" "$(tput -T xterm-256color colors)" "$(tput -T kitty colors)"'
+like "infocmp" "^kitty[|]KovId's TTY," sh_in 'infocmp -x kitty | grep -v "^#"'
 
 echo "== the libraries, used by programs (cross-compiled, run in the root)"
 build packers -O2 "$D/packers.c" -lz -llzma -lzstd -lbz2 &&
     run "zlib, liblzma, libzstd, libbz2" "zlib=OK xz=OK zstd=OK bzip2=OK" inroot "$IN/packers"
 build terminfo -O2 "$D/terminfo.c" -lncursesw &&
-    run "ncursesw reads terminfo" "linux=8 xterm-256color=256 xterm-kitty=256 konsole-256color=256 foot=256 alacritty=256" \
-        inroot "$IN/terminfo" linux xterm-256color xterm-kitty konsole-256color foot alacritty
+    run "ncursesw reads terminfo" "linux=8 xterm-256color=256 kitty=256 konsole-256color=256 foot=256 alacritty=256" \
+        inroot "$IN/terminfo" linux xterm-256color kitty konsole-256color foot alacritty
 build readline -O2 "$D/readline.c" -lreadline &&
-    run "readline and its history" "history=3 last=third" sh_in 'printf "first\nsecond\n\nthird\n" | "$1/readline"' sh "$IN"
+    run "readline and its history" "history=3 last=third" sh_in 'printf "first\nsecond\n\nthird\n" | "$1/readline"' "$IN"
 build magic -O2 "$D/magic.c" -lmagic &&
     like "libmagic with the root's database" '^/usr/bin/bash: ELF 64-bit LSB pie executable, x86-64' inroot "$IN/magic" /usr/bin/bash
 
@@ -246,21 +246,21 @@ else
     for t in ar nm ranlib strip objcopy objdump readelf size strings addr2line; do
         if inroot "$t" --version 2>&1 | grep -qi llvm; then ok "$t is LLVM's"; else bad "$t: not LLVM's ($(inroot "$t" --version 2>&1 | head -n 1))"; fi
     done
-    if run "cc: hello, compiled and run in the root" "hello from Qxd" sh_in 'cd "$1" && cc -O2 -o hello-native hello.c && ./hello-native' sh "$IN"; then
+    if run "cc: hello, compiled and run in the root" "hello from Qxd" sh_in 'cd "$1" && cc -O2 -o hello-native hello.c && ./hello-native' "$IN"; then
         _c=$("$READELF" -p .comment "$D/hello-native" | sed -n 's/^ *\[ *[0-9a-f]*\] *//p' | sort -u | tr '\n' ';')
         case $_c in *GCC*) bad "hello-native: GCC in .comment: $_c" ;; *"clang version $LLVM_VER"*) ok "hello-native .comment: $_c" ;; *) bad "hello-native .comment: $_c" ;; esac
     fi
     run "c++: exceptions, threads, thread_local (libc++, libunwind)" \
         "caught: thrown 10 frames down; threads: 10; thread_local destructors: 4" \
-        sh_in 'cd "$1" && c++ -O2 -std=c++23 -pthread -o cxx-native cxx.cpp && ./cxx-native' sh "$IN"
+        sh_in 'cd "$1" && c++ -O2 -std=c++23 -pthread -o cxx-native cxx.cpp && ./cxx-native' "$IN"
     run "cc: the compression libraries" "zlib=OK xz=OK zstd=OK bzip2=OK" \
-        sh_in 'cd "$1" && cc -O2 -o packers-native packers.c -lz -llzma -lzstd -lbz2 && ./packers-native' sh "$IN"
+        sh_in 'cd "$1" && cc -O2 -o packers-native packers.c -lz -llzma -lzstd -lbz2 && ./packers-native' "$IN"
     # A package built from source inside the root: zlib's configure (a long
     # shell script), make, and its own tests. lld needs --undefined-version
     # for zlib.map, as in bootstrap/stage1/01-cross-tools.sh.
     cp "$QXD_SOURCES/zlib-1.3.2.tar.xz" "$D/"
     out=$(sh_in 'cd "$1" && tar -xf zlib-1.3.2.tar.xz && cd zlib-1.3.2 &&
-        LDFLAGS=-Wl,--undefined-version ./configure --prefix=/usr >configure.out && make -j"$2" >make.out && make test' sh "$IN" "$QXD_JOBS" 2>&1) || true
+        LDFLAGS=-Wl,--undefined-version ./configure --prefix=/usr >configure.out && make -j"$2" >make.out && make test' "$IN" "$QXD_JOBS" 2>&1) || true
     case $out in
     *"*** zlib test OK ***"*"*** zlib shared test OK ***"*) ok "zlib built in the root: configure, make, make test (static and shared tests OK)" ;;
     *) bad "zlib in the root: $(echo "$out" | tail -n 5 | tr '\n' ' ')" ;;
@@ -284,21 +284,21 @@ print("%d.%d.%d" % sys.version_info[:3], "zlib bz2 lzma readline curses json sha
     run "pkg-config" "1.3.2 -lz" sh_in 'printf "%s %s\n" "$(pkg-config --modversion zlib)" "$(pkg-config --libs zlib)"'
     run "autoreconf, configure, make (autoconf + automake)" "hello from qxd-hello 1.0, zlib 1.3.2" sh_in '
         cd "$1/autotools" && autoreconf -fi >autoreconf.out 2>&1 && ./configure >configure.out &&
-            make >make.out && ./qxd-hello' sh "$IN"
+            make >make.out && ./qxd-hello' "$IN"
     run "cmake + ninja (C++23)" "hello from cmake and ninja: 30" sh_in '
         cd "$1/cmake" && cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release >cmake.out &&
-            ninja -C build >ninja.out && ./build/hello-cmake' sh "$IN"
+            ninja -C build >ninja.out && ./build/hello-cmake' "$IN"
     run "meson + ninja (zlib through pkg-config)" "hello from meson, zlib 1.3.2" sh_in '
-        cd "$1/meson" && meson setup build >meson.out && ninja -C build >ninja.out && ./build/hello-meson' sh "$IN"
+        cd "$1/meson" && meson setup build >meson.out && ninja -C build >ninja.out && ./build/hello-meson' "$IN"
     run "bison + flex" "14 -9" sh_in '
         cd "$1" && bison -d calc.y && flex calc.l && cc -O2 -o calc calc.tab.c lex.yy.c &&
-            printf "2+3*4\n(1+2)*-3\n" | ./calc | tr "\n" " " | sed "s/ \$//"' sh "$IN"
+            printf "2+3*4\n(1+2)*-3\n" | ./calc | tr "\n" " " | sed "s/ \$//"' "$IN"
     run "gperf" "rover=yes systemd=no clang=yes gcc=no" sh_in '
-        cd "$1" && gperf keywords.gperf >keywords.c && cc -O2 -o keywords keywords.c && ./keywords rover systemd clang gcc' sh "$IN"
+        cd "$1" && gperf keywords.gperf >keywords.c && cc -O2 -o keywords keywords.c && ./keywords rover systemd clang gcc' "$IN"
     run "msgfmt + gettext in Russian" "Привет от Qxd" sh_in '
         cd "$1" && mkdir -p locale/ru/LC_MESSAGES && msgfmt -o locale/ru/LC_MESSAGES/qxd-test.mo ru.po &&
-            cc -O2 -o greet greet.c && LC_ALL=ru_RU.UTF-8 ./greet "$1/locale"' sh "$IN"
-    run "makeinfo" "Qxd Linux: clang, glibc, runit." sh_in 'cd "$1" && makeinfo --plaintext hello.texi | grep "^Qxd Linux"' sh "$IN"
+            cc -O2 -o greet greet.c && LC_ALL=ru_RU.UTF-8 ./greet "$1/locale"' "$IN"
+    run "makeinfo" "Qxd Linux: clang, glibc, runit." sh_in 'cd "$1" && makeinfo --plaintext hello.texi | grep "^Qxd Linux"' "$IN"
     run "bc -l" "3.14159265358979323844" sh_in 'echo "scale=20; 4*a(1)" | bc -l'
     like "m4, autoconf, automake versions" '^autoconf \(GNU Autoconf\) 2\.73 automake \(GNU automake\) 1\.19' \
         sh_in 'printf "%s %s\n" "$(autoconf --version | head -n 1)" "$(automake --version | head -n 1)"'
@@ -309,7 +309,7 @@ printf '     %-26s %s\n' "programs in /usr/bin" "$(find "$S/usr/bin" \( -type f 
 for f in usr/bin/bash usr/bin/clang usr/lib/libLLVM.so usr/lib/libclang-cpp.so; do
     if [ -e "$S/$f" ]; then printf '     %-26s %s\n' "/$f" "$(du -hL "$S/$f" | cut -f1)"; fi
 done
-printf '     %-26s %s\n' "the root" "$(du -sh "$S" | cut -f1)"
+printf '     %-26s %s\n' "the root" "$(du -shx "$S" | cut -f1)"
 
 echo "stage 1: $pass passed, $fail failed"
 [ "$fail" = 0 ]

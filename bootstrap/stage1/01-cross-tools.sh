@@ -173,6 +173,12 @@ step_ncurses() {
 
 step_readline() {
     src readline-8.3.tar.gz
+    # Its shared-library rules add -Wl,-rpath,/usr/lib (as LFS, take it out).
+    sed -i 's/-Wl,-rpath,[^ ]*//' support/shobj-conf
+    # A reinstall would keep the libraries it replaces as lib*.so.8.3.old,
+    # which ldconfig can pick up (as LFS: install without them).
+    sed -i '/MV.*old/d' Makefile.in
+    sed -i '/{OLDSUFF}/c:' support/shlib-install
     cross_configure --disable-static --with-curses
     make -j"$QXD_JOBS" SHLIB_LIBS=-lncursesw
     make DESTDIR="$S" SHLIB_LIBS=-lncursesw install
@@ -282,6 +288,10 @@ step_make() {
         return 1
     fi
     cross_configure --without-guile
+    # make's default $(CXX) is the C++ compiler configure was given: here the
+    # cross compiler of the build machine, which the root does not have.
+    sed -i 's|^#define MAKE_CXX .*|#define MAKE_CXX "c++"|' src/config.h
+    grep -qx '#define MAKE_CXX "c++"' src/config.h
     make -j"$QXD_JOBS"
     make DESTDIR="$S" install
 }

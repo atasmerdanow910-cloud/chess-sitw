@@ -87,12 +87,15 @@ SHOTS=КАТАЛОГ sh live/tests/run.sh ...           # и снимки мен
   glibc 2.44, собранная clang'ом; llvm-libgcc (`libgcc_s.so.1` из LLVM libunwind);
   libc++abi/libc++ с нашим патчем для `pthread_cancel` через C++-код; локали C, en_US, ru_RU.
   Ни одного бинарника GCC; программы на C и C++ работают в chroot sysroot (65 проверок).
+- **Stage 1** — самодостаточный rootfs. Кросс-clang'ом под glibc 2.44 собраны bash,
+  coreutils, make, ncurses, readline, zlib, xz, zstd, bzip2, file и остальные базовые
+  утилиты, затем LLVM 23.1.7 для самой новой системы, а уже её clang'ом внутри неё (chroot) —
+  perl 5.44, Python 3.15, CMake, Ninja, Meson, autotools, bison, flex, gettext, texinfo.
+  Ни одного файла от GCC, ни RUNPATH, ни путей сборочной машины; все программы PIE, RELRO,
+  `-z now` (177 проверок).
 
-В работе: Stage 1 — самодостаточный rootfs. Кросс-clang'ом под glibc 2.44 собраны bash,
-coreutils, make, ncurses, readline, zlib, xz, zstd, bzip2, file и остальные базовые утилиты,
-затем LLVM 23.1.7 для самой новой системы: её clang и lld работают внутри неё (chroot).
-Сейчас уже этим clang'ом внутри собираются perl, Python, CMake, Ninja и остальное для
-Stage 2. Ещё нет Stage 2 (нативная пересборка в стерильном chroot, бинарный репозиторий). Поэтому оба ISO пока собираются из тестовых пакетов
+В работе: Stage 2 (нативная пересборка каждого пакета в стерильном chroot, бинарный
+репозиторий). Пока его нет, оба ISO собираются из тестовых пакетов
 вокруг настоящих ядра, Limine и qxd-boot; конфиги настоящих носителей (`live/base.toml`,
 `live/desktop.toml`) уже называют пакеты дистрибутива.
 

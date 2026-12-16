@@ -1,9 +1,9 @@
 /* Stage 1 test: GNU readline (on ncursesw) reads lines from standard input
  * and keeps them in its history. Prints: history=N last=<the last line> */
+#include <stdio.h> /* readline's headers use FILE without including it */
+#include <stdlib.h>
 #include <readline/history.h>
 #include <readline/readline.h>
-#include <stdio.h>
-#include <stdlib.h>
 
 int main(void)
 {

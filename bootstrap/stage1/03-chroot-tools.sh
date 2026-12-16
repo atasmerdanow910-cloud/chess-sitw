@@ -57,8 +57,13 @@ inside() {
         /usr/bin/bash -euxo pipefail -c "cd \"\$top\"; $1"
 }
 
-# done_with: the build tree goes once the package is installed.
-done_with() { rm -rf "${S:?}$top"; }
+# done_with: the build tree goes once the package is installed, and so do
+# libtool archives (.la): pkg-config describes the libraries, and .la files
+# drag their dependencies into every link.
+done_with() {
+    rm -rf "${S:?}$top"
+    find "$S/usr/lib" -name '*.la' -type f -delete
+}
 
 step_pkgconf() {
     unpack pkgconf-2.5.1.tar.xz
@@ -76,11 +81,13 @@ step_perl() {
     # The layout of LFS and of most distributions: core, vendor (packages)
     # and site (the administrator's) libraries apart. The link flags are
     # set whole, as Gentoo does: Configure fills in its defaults (with the
-    # -shared of libperl.so and of the modules) only for unset ones, and
-    # "-A" sets them before that.
+    # -shared of the modules) only for unset ones, and "-A" sets them before
+    # that. libperl is static here: a shared one is found through a RUNPATH
+    # into its CORE directory, and the root has none (the perl of stage 2
+    # has libperl.so in /usr/lib).
     inside '
         v=5.44
-        sh Configure -des -D prefix=/usr -D vendorprefix=/usr -D useshrplib \
+        sh Configure -des -D prefix=/usr -D vendorprefix=/usr -U useshrplib \
             -D privlib=/usr/lib/perl5/$v/core_perl -D archlib=/usr/lib/perl5/$v/core_perl \
             -D sitelib=/usr/lib/perl5/$v/site_perl -D sitearch=/usr/lib/perl5/$v/site_perl \
             -D vendorlib=/usr/lib/perl5/$v/vendor_perl -D vendorarch=/usr/lib/perl5/$v/vendor_perl \
@@ -171,8 +178,10 @@ step_gettext() {
 
 step_texinfo() {
     unpack texinfo-7.3.tar.xz
+    # texi2any in Perl alone: its C parts are private libraries found
+    # through a RUNPATH (/usr/lib/texi2any/lib), which the root does not have.
     inside '
-        ./configure --prefix=/usr
+        ./configure --prefix=/usr --disable-perl-xs
         make -j"$JOBS"
         make install'
     done_with

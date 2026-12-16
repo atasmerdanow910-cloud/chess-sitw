@@ -53,6 +53,11 @@ part_configure() {
         tar -C "$W/src" -xf "$QXD_SOURCES/$_top.tar.xz" "$@" "$_top"
         printf '%s\n' "$*" >"$SRC/.qxd-unpacked"
     fi
+    # llvm-config would carry the source and build directories (to tell a
+    # build tree from an installation): nothing of the build machine goes
+    # into the root.
+    sed -i -e 's|"@LLVM_SRC_ROOT@"|""|' -e 's|"@LLVM_OBJ_ROOT@"|""|' \
+        "$SRC/llvm/tools/llvm-config/BuildVariables.inc.in"
     rm -rf "$B"
     cmake -G Ninja -S "$SRC/llvm" -B "$B" -Wno-dev \
         -DCMAKE_BUILD_TYPE=Release \
@@ -67,6 +72,7 @@ part_configure() {
         -DCMAKE_AR="$T/bin/llvm-ar" -DCMAKE_NM="$T/bin/llvm-nm" -DCMAKE_RANLIB="$T/bin/llvm-ranlib" \
         -DCMAKE_C_FLAGS="$CFLAGS" -DCMAKE_CXX_FLAGS="$CFLAGS" \
         -DCMAKE_EXE_LINKER_FLAGS="$QXD_LDFLAGS" -DCMAKE_SHARED_LINKER_FLAGS="$QXD_LDFLAGS" \
+        -DCMAKE_SKIP_INSTALL_RPATH=ON \
         -DLLVM_HOST_TRIPLE="$TGT" -DLLVM_DEFAULT_TARGET_TRIPLE="$TGT" \
         -DLLVM_TARGETS_TO_BUILD=X86 \
         -DLLVM_ENABLE_PROJECTS="clang;lld" \
