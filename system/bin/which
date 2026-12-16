@@ -1,0 +1,56 @@
+#!/bin/sh
+# which [-as] COMMAND...: where each COMMAND is in $PATH, the file a shell
+# would run. -a: every match in $PATH, not only the first; -s: print
+# nothing, only the exit status. A command that is not found is named on
+# stderr; the exit status is 0 when every command was found, 1 otherwise,
+# 2 for wrong usage.
+usage() { echo "usage: which [-as] command..." >&2; exit 2; }
+all='' silent=''
+while [ $# -gt 0 ]; do
+    case $1 in
+    --) shift; break ;;
+    -?*)
+        _o=${1#-}
+        while [ -n "$_o" ]; do
+            case $_o in
+            a*) all=1 ;;
+            s*) silent=1 ;;
+            *) usage ;;
+            esac
+            _o=${_o#?}
+        done ;;
+    *) break ;;
+    esac
+    shift
+done
+[ $# -gt 0 ] || usage
+set -f # the elements of $PATH are not patterns
+rc=0
+for cmd in "$@"; do
+    found=''
+    case $cmd in
+    */*)
+        if [ -f "$cmd" ] && [ -x "$cmd" ]; then
+            found=1
+            [ -n "$silent" ] || printf '%s\n' "$cmd"
+        fi ;;
+    ?*)
+        _ifs=$IFS
+        IFS=:
+        for dir in ${PATH-}; do
+            IFS=$_ifs
+            [ -n "$dir" ] || dir=. # an empty element is the current directory
+            if [ -f "$dir/$cmd" ] && [ -x "$dir/$cmd" ]; then
+                found=1
+                [ -n "$silent" ] || printf '%s\n' "$dir/$cmd"
+                [ -n "$all" ] || break
+            fi
+        done
+        IFS=$_ifs ;;
+    esac
+    if [ -z "$found" ]; then
+        rc=1
+        [ -n "$silent" ] || printf 'which: no %s in (%s)\n' "$cmd" "${PATH-}" >&2
+    fi
+done
+exit "$rc"

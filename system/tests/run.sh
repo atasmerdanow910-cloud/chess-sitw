@@ -233,13 +233,47 @@ if command -v runsvdir >/dev/null && command -v sv >/dev/null; then
 else
     echo "  skip  (needs runit: runsvdir and sv)"
 fi
+# The getty's arguments, with stand-ins for setsid and agetty: a virtual
+# console and the first serial port, from the same script.
+G=$T/getty
+mkdir -p "$G/bin" "$G/agetty-tty2" "$G/agetty-ttyS0"
+printf '#!/bin/sh\nexec "$@"\n' >"$G/bin/setsid"
+printf '#!/bin/sh\necho "$*" >"%s/args"\n' "$G" >"$G/bin/agetty"
+chmod 755 "$G/bin/setsid" "$G/bin/agetty"
+(cd "$G/agetty-tty2" && PATH=$G/bin:$PATH sh "$SYS/sv/agetty-tty1/run")
+check "getty: a virtual console at 38400 as linux" test "$(cat "$G/args")" = "--noclear tty2 38400 linux"
+(cd "$G/agetty-ttyS0" && PATH=$G/bin:$PATH sh "$SYS/sv/agetty-tty1/run")
+check "getty: the serial port, speeds from 115200 down, as vt220" \
+    test "$(cat "$G/args")" = "--noclear ttyS0 115200,57600,38400,9600 vt220"
+printf 'GETTY_ARGS="--noclear --skip-login"\n' >"$G/agetty-ttyS0/conf"
+(cd "$G/agetty-ttyS0" && PATH=$G/bin:$PATH sh "$SYS/sv/agetty-tty1/run")
+check "getty: GETTY_ARGS from ./conf" test "$(cat "$G/args")" = "--noclear --skip-login ttyS0 115200,57600,38400,9600 vt220"
+
+# which: the path a shell would run, -a every match, -s only the status.
+W=$T/which
+mkdir -p "$W/a" "$W/b" "$W/c"
+printf '#!/bin/sh\n' >"$W/a/tool"; cp "$W/a/tool" "$W/b/tool"; : >"$W/c/tool"
+chmod 755 "$W/a/tool" "$W/b/tool"
+SH=$(command -v sh) # PATH below names only the test directories
+wh() { PATH="$W/c:$W/a:$W/b" "$SH" "$SYS/bin/which" "$@"; }
+check "which: the first executable in PATH (not a plain file before it)" test "$(wh tool)" = "$W/a/tool"
+check "which -a: every match in PATH order" test "$(wh -a tool | tr '\n' ' ')" = "$W/a/tool $W/b/tool "
+check "which: a missing command is named, exit 1" sh -c "
+    out=\$(PATH='$W/a' '$SH' '$SYS/bin/which' tool nosuch 2>&1); rc=\$?
+    test \$rc = 1 && test \"\$out\" = \"\$(printf '%s\\n%s' '$W/a/tool' 'which: no nosuch in ($W/a)')\""
+check "which -s: nothing printed, only the status" sh -c "
+    test -z \"\$(PATH='$W/a' '$SH' '$SYS/bin/which' -s tool nosuch 2>&1)\"; PATH='$W/a' '$SH' '$SYS/bin/which' -s tool"
+check "which: a path is checked as it is" test "$(wh "$W/a/tool")" = "$W/a/tool"
+check "which: no command or a wrong option is wrong usage (2)" sh -c "
+    sh '$SYS/bin/which' 2>/dev/null; a=\$?; sh '$SYS/bin/which' -x ls 2>/dev/null; b=\$?; test \$a\$b = 22"
+
 for f in "$SYS"/sv/*/run "$SYS"/sv/*/check "$SYS"/bin/* "$SYS"/runit/1 "$SYS"/runit/2 "$SYS"/runit/3 "$SYS"/runit/ctrlaltdel; do
     [ -L "$f" ] || sh -n "$f" || echo "syntax: $f"
 done >"$T/out" 2>&1
 check "every script parses" test ! -s "$T/out"
 if command -v shellcheck >/dev/null; then
     check "shellcheck (warnings)" shellcheck -s sh -S warning -e SC1091,SC2034 "$SYS"/runit/1 "$SYS"/runit/2 "$SYS"/runit/3 \
-        "$SYS"/runit/ctrlaltdel "$SYS"/runit/functions "$SYS"/bin/qxd-sv-wait "$SYS"/bin/qxd-sv-log $(ls "$SYS"/sv/*/run "$SYS"/sv/*/check | grep -v /log/)
+        "$SYS"/runit/ctrlaltdel "$SYS"/runit/functions "$SYS"/bin/qxd-sv-wait "$SYS"/bin/qxd-sv-log "$SYS"/bin/which $(ls "$SYS"/sv/*/run "$SYS"/sv/*/check | grep -v /log/)
 fi
 
 section "qxd-base package"
@@ -251,7 +285,8 @@ if "$ROVER" build -o "$T/pkgs" "$SYS" >"$T/out" 2>&1; then
     zstd -dcq "$P" | tar -xOf - .qxd/meta >"$T/pkg.meta"
     check "qxd-boot inside" has "$T/pkg.list" ' usr/lib/qxd/qxd-boot$'
     check "/etc/runit/* as links in etc-defaults" sh -c "grep -q 'etc-defaults/runit/1 -> /usr/lib/qxd/runit/1' '$T/pkg.list' && grep -q 'etc-defaults/runit/stopit -> /run/runit/stopit' '$T/pkg.list'"
-    check "getty on tty1-6, provides sv:" sh -c "grep -q 'sv:agetty-tty6' '$T/pkg.meta' && grep -q 'sv:qxd-boot-ok' '$T/pkg.meta'"
+    check "getty on tty1-6 and ttyS0, provides sv:" sh -c "grep -q 'sv:agetty-tty6' '$T/pkg.meta' && grep -q 'sv:agetty-ttyS0' '$T/pkg.meta' && grep -q 'sv:qxd-boot-ok' '$T/pkg.meta'"
+    check "which in /usr/bin" has "$T/pkg.list" ' usr/bin/which$'
     check "activation at the next boot" has "$T/pkg.meta" '^activation=boot$'
     check "depmod trigger: modules.dep made per generation" has "$T/pkg.list" ' usr/share/qxd/triggers/depmod$'
     # The trigger as rover runs it on a foreign host, with a stand-in depmod.

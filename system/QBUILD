@@ -32,9 +32,10 @@ do_install() {
     ln -s /run/runit/stopit "$destdir/etc/runit/stopit"
     ln -s /run/runit/reboot "$destdir/etc/runit/reboot"
     install -D -m 755 bin/qxd-sv-wait "$destdir/usr/bin/qxd-sv-wait"
+    install -D -m 755 bin/which "$destdir/usr/bin/which"
     install -D -m 755 bin/qxd-sv-log "$destdir/usr/lib/qxd/qxd-sv-log"
     for _s in $base_services; do cp -a "sv/$_s" "$destdir/usr/share/qxd/sv/"; done
-    for _n in 2 3 4 5 6; do cp -a sv/agetty-tty1 "$destdir/usr/share/qxd/sv/agetty-tty$_n"; done
+    for _n in tty2 tty3 tty4 tty5 tty6 ttyS0; do cp -a sv/agetty-tty1 "$destdir/usr/share/qxd/sv/agetty-$_n"; done
     # modules.dep and friends for every kernel of a generation, made when the
     # generation is built (kernel packages ship none: DEPMOD=true). Our kmod
     # keeps the classic /lib/modules: with -b .../usr it finds usr/lib/modules.
