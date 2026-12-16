@@ -1,0 +1,54 @@
+# util-linux: the system tools Qxd starts with - mount and umount, agetty
+# (the login prompts runit supervises), setsid, fsck, swapon, zramctl, blkid,
+# lsblk, fdisk, sfdisk, losetup, wipefs, dmesg, kill, more, nsenter, unshare,
+# switch_root - and libblkid, libuuid, libmount, libsmartcols, libfdisk.
+#
+# Not built here: login, su, runuser, chfn and chsh need PAM (Qxd takes
+# login and su from shadow); sulogin and newgrp need libcrypt (libxcrypt,
+# next in the base); lastlog2 needs SQLite; setpriv needs libcap-ng; the
+# Python binding. No program is installed setuid or setgid: rover's policy
+# gives a package's programs privileges through caps=, not through file
+# modes.
+name=util-linux
+version=2.42.2
+rev=1
+summary="Miscellaneous system utilities for Linux (mount, agetty, fdisk, lsblk, ...)"
+license="GPL-2.0-or-later AND LGPL-2.1-or-later AND BSD-3-Clause AND BSD-4-Clause-UC AND MIT AND LicenseRef-PublicDomain"
+url=https://github.com/util-linux/util-linux
+# Upstream's release tarball, kept byte for byte by the Ubuntu archive
+# (util-linux_2.42.2.orig.tar.xz; the same check as bootstrap/sources).
+source="https://archive.ubuntu.com/ubuntu/pool/main/u/util-linux/util-linux_$version.orig.tar.xz>util-linux-$version.tar.xz"
+sha256="03a05d3adf9602ef128f2da05b84b3205ce60c351e5737c0370f74000679ce8a"
+build_style=gnu
+makedepends="pkgconf ncurses-dev readline-dev zlib-dev file-dev"
+configure_args="--runstatedir=/run --enable-usrdir-path --enable-fs-paths-default=/usr/bin
+    --disable-login --disable-su --disable-runuser --disable-chfn-chsh --disable-sulogin
+    --disable-newgrp --disable-liblastlog2 --disable-pam-lastlog2 --disable-setpriv
+    --disable-pylibmount --without-python --without-systemd --without-udev
+    --without-libuser --without-audit --without-selinux --without-smack --without-econf
+    --disable-makeinstall-chown --disable-makeinstall-setuid --disable-makeinstall-tty-setgid
+    --disable-asciidoc --disable-poman"
+
+do_check() {
+    make -j"$JOBS" check-programs
+    # The test suite as nobody (numeric ids: the build root has no user
+    # database). Tests that need root (loop devices, mounts) say they are
+    # skipped, and no test can touch the machine that runs the build.
+    chown -R 65534:65534 .
+    # rover's work directory is private (mode 700): let nobody pass through
+    # the directories above this one (not list them).
+    d=$PWD
+    while d=${d%/*}; [ -n "$d" ]; do chmod o+x "$d"; done
+    # The test of UDP-Lite over IPv6 takes only EPROTONOSUPPORT for "the
+    # kernel has none"; a kernel that answers EAFNOSUPPORT (the build
+    # machine's, when this was written) would fail it. It runs wherever the
+    # kernel has UDP-Lite over IPv6.
+    x=
+    python3 -I -c 'import socket; socket.socket(socket.AF_INET6, socket.SOCK_DGRAM, 136)' 2>/dev/null ||
+        x=--exclude=lsfd/mkfds-udp6-lite
+    # SHELL: script(1) runs the user's shell, and nobody's is /usr/bin/false.
+    chroot --userspec=65534:65534 --skip-chdir / env -i PATH=/usr/bin LC_ALL=C.UTF-8 HOME=/tmp \
+        TMPDIR=/tmp SHELL=/usr/bin/sh sh -c 'cd "$1" && tests/run.sh --parallel="$2" --nonroot $3' sh \
+        "$PWD" "$JOBS" "$x"
+    chown -R 0:0 .
+}

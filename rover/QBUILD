@@ -1,0 +1,33 @@
+# rover: the package manager of Qxd - packages from a signed repository,
+# generations built from them, atomic switches and rollback, restore points
+# (Btrfs snapshots) before updates, and the builds of packages (QBUILD
+# recipes). A POSIX shell program: /usr/bin/rover finds its modules in
+# /usr/lib/rover and its build styles in /usr/share/rover.
+name=rover
+version=0.1.0
+rev=1
+summary="Qxd package manager: generations, atomic updates and rollback, builds"
+license=MIT
+url="https://github.com/atasmerdanow910-cloud/chess-sitw"
+build_style=custom
+source="bin lib share"
+sha256="SKIP SKIP SKIP"
+# What it runs: tar and zstd (packages), openssl (signatures), curl (a
+# repository over https), mount and flock (util-linux), awk, sed, grep,
+# find and the coreutils.
+depends="bash coreutils findutils gawk sed grep tar zstd openssl util-linux curl"
+
+do_check() {
+    # The version the program reports is the version of this package.
+    grep -qx "ROVER_VERSION=$version" lib/common.sh
+    for f in bin/rover lib/*.sh share/styles/*.sh; do sh -n "$f"; done
+    sh bin/rover --version | grep -q "$version"
+}
+
+do_install() {
+    install -Dm755 bin/rover "$destdir/usr/bin/rover"
+    for f in lib/*; do install -Dm644 "$f" "$destdir/usr/lib/rover/${f##*/}"; done
+    mkdir -p "$destdir/usr/share/rover"
+    cp -R share/. "$destdir/usr/share/rover/"
+    chmod -R u=rwX,go=rX "$destdir/usr/share/rover"
+}
