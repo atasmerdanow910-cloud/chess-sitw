@@ -97,6 +97,56 @@ check "... and unpacked into the build" sh -c "zstd -dcq '$T/thing/thing-1.0-1.x
 sed -i 's|>thing-1.0.tar.gz|>../thing.tar.gz|' "$T/recipes/thing/QBUILD"
 refuse "a NAME with a directory is refused" "bad file name after '>': ../thing.tar.gz" \
     env ROVER_SRCCACHE="$T/cache" "$ROVER" build -o "$T/thing2" "$T/recipes/thing"
+# A recipe that installs nothing makes no package: that is a failed build.
+mkdir -p "$T/recipes/nothing"
+cat >"$T/recipes/nothing/QBUILD" <<'EOF'
+name=nothing
+version=1.0
+rev=1
+summary="installs nothing"
+license=MIT
+build_style=custom
+do_install() { :; }
+EOF
+refuse "a recipe that installs nothing fails (no package, no success)" "no package was made" \
+    "$ROVER" build -o "$T/nothing" "$T/recipes/nothing"
+# A .zip source is unpacked like a tarball.
+mkdir -p "$T/recipes/zthing"
+python3 -I - "$T/up/zthing-1.0.zip" <<'PYEOF2'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as z:
+    z.writestr("zthing-1.0/README", "zipped\n")
+    z.writestr("zthing-1.0/sub/data.txt", "deep\n")
+PYEOF2
+cat >"$T/recipes/zthing/QBUILD" <<EOF
+name=zthing
+version=1.0
+rev=1
+summary="a source in a zip file"
+license=MIT
+source="file://$T/up/zthing-1.0.zip"
+sha256="$(sha256sum "$T/up/zthing-1.0.zip" | cut -d' ' -f1)"
+build_style=custom
+do_install() {
+    install -Dm644 README "\$destdir/usr/share/zthing/README"
+    install -Dm644 sub/data.txt "\$destdir/usr/share/zthing/data.txt"
+}
+EOF
+check "a .zip source is unpacked into the build" env ROVER_SRCCACHE="$T/cache" "$ROVER" build -o "$T/zthing" "$T/recipes/zthing"
+check "... with its directories" sh -c "zstd -dcq '$T/zthing/zthing-1.0-1.x86-64.qpkg' | tar -xOf - usr/share/zthing/data.txt | grep -qx deep"
+mkdir -p "$T/py-only"
+# The programs of the system itself, not whatever PATH finds first.
+for _p in sh env cat sed awk grep tr cut sort uniq head tail wc mkdir rm cp mv ln chmod touch find xargs date \
+    basename dirname readlink realpath stat id tar zstd sha256sum curl python3 install od mktemp diff cmp nproc; do
+    for _d in /usr/local/bin /usr/bin /bin; do
+        [ ! -x "$_d/$_p" ] || { ln -sf "$_d/$_p" "$T/py-only/$_p"; break; }
+    done
+done
+check "... also where only Python can unpack it" env PATH="$T/py-only" ROVER_SRCCACHE="$T/cache" \
+    "$ROVER" build -o "$T/zthing-py" "$T/recipes/zthing"
+# (Not the same bytes: the input hash names the compiler, and there is none
+# here. The same files with the same modes and contents.)
+check "... to the same files" sh -c "[ \"\$(zstd -dcq '$T/zthing/zthing-1.0-1.x86-64.qpkg' | tar -xOf - .qxd/files)\" = \"\$(zstd -dcq '$T/zthing-py/zthing-1.0-1.x86-64.qpkg' | tar -xOf - .qxd/files)\" ]"
 # git+URL#TAG: checked by the commit the tag must point at, kept as a tar.
 G=$T/gitup
 git init -q "$G" && printf 'one\n' >"$G/README" && git -C "$G" add README &&

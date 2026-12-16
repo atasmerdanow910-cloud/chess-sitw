@@ -62,6 +62,7 @@ _soname_pkg() {
 #                      matching word of sha256: the full commit id), kept as a tar
 #                      of that commit: a build needs no git and no network
 #   PATH               a file or directory of the recipe (sha256 SKIP)
+# Tar archives and .zip files are unpacked, anything else is copied.
 sources_get() {
     local _i _s _as _want _f _repo _tag _got
     _i=0
@@ -116,9 +117,20 @@ sources_get() {
         [ "$1" = unpack ] || continue
         case $_f in
         *.tar | *.tar.* | *.tgz | *.tbz2 | *.txz) tar -C "$W/src" -xf "$_f" ;;
+        *.zip) unzip_to "$_f" "$W/src" ;;
         *) cp -a "$_f" "$W/src/$_as" ;;
         esac
     done
+}
+
+# Unpack zip file $1 into $2 with what the build root has: bsdtar, unzip or
+# Python (each keeps the files inside $2).
+unzip_to() {
+    if have bsdtar; then bsdtar -C "$2" -xf "$1"
+    elif have unzip; then unzip -q "$1" -d "$2"
+    elif have python3; then python3 -I -m zipfile -e "$1" "$2"
+    else die "$(t "unpacking $1 needs bsdtar, unzip or python3" "чтобы распаковать $1, нужен bsdtar, unzip или python3")"
+    fi
 }
 
 # --- the build, run in a subshell so recipes cannot leak state ---------------------
@@ -199,8 +211,13 @@ build_recipe() {
     fi
 
     # 4. Steps: recipe functions (do_*) replace those of the build style.
+    # The log names each step and who does it, even when it prints nothing.
     _step() {
-        if command -v "do_$1" >/dev/null 2>&1; then "do_$1"; else "style_$1"; fi
+        if command -v "do_$1" >/dev/null 2>&1; then
+            echo "==> $1: do_$1 of the recipe"; "do_$1"
+        else
+            echo "==> $1: $build_style"; "style_$1"
+        fi
     }
     say "$(t building собираю) $name $version-$rev ($ISA, $build_style)"
     cd "$srcdir"
@@ -212,7 +229,8 @@ build_recipe() {
     _step prepare >>"$log" 2>&1
     _step configure >>"$log" 2>&1
     _step build >>"$log" 2>&1
-    [ -n "${ROVER_NOCHECK:-}" ] || _step check >>"$log" 2>&1
+    if [ -n "${ROVER_NOCHECK:-}" ]; then echo "==> check: skipped (ROVER_NOCHECK)" >>"$log"
+    else _step check >>"$log" 2>&1; fi
     mkdir -p "$destdir"
     _step install >>"$log" 2>&1
 
@@ -300,8 +318,12 @@ build_recipe() {
     } | sha256sum | cut -c1-16)
     _built=$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo 1970-01-01T00:00:00Z)
     mkdir -p "$BUILD_OUT"
-    for _pk in $(cd "$P" && ls); do
-        _d=$P/$_pk
+    # (A glob, not $(ls): a failing command in the words of "for" would not
+    # stop the build, and it would end "well" without a package.)
+    _made=0
+    for _d in "$P"/*; do
+        [ -d "$_d" ] || continue
+        _pk=${_d##*/}
         mkdir -p "$_d/usr" "$_d/.qxd"
         _nfiles=$(find "$_d/usr" ! -type d | wc -l)
         if [ "$_nfiles" -eq 0 ]; then
@@ -365,7 +387,10 @@ build_recipe() {
         tar -C "$_d" --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$SOURCE_DATE_EPOCH" \
             --format=gnu -cf - .qxd/meta .qxd/files usr | zstd -q -f "-${ROVER_ZSTD_LEVEL:-19}" -T0 -o "$_out"
         info "$(basename "$_out")  ($(pkg_id_dir "$_d"))"
+        _made=$((_made + 1))
     done
+    [ "$_made" -gt 0 ] ||
+        die "$(t "no package was made: the recipe installed nothing into \$destdir" "не собрано ни одного пакета: рецепт ничего не установил в \$destdir")"
     _ok=1
 }
 
