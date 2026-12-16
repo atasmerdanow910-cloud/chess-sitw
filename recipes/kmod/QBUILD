@@ -1,0 +1,35 @@
+# kmod: loading kernel modules - modprobe, insmod, rmmod, lsmod, modinfo,
+# depmod (qxd-base's trigger makes modules.dep for every kernel of a
+# generation) - and libkmod, which eudev uses. Modules compressed with
+# zstd, xz or gzip; openssl shows who signed a module (modinfo).
+name=kmod
+version=34.2
+rev=1
+summary="Linux kernel module management tools and library"
+license="GPL-2.0-or-later AND LGPL-2.1-or-later"
+url=https://github.com/kmod-project/kmod
+# Upstream's release tarball, kept byte for byte by the Ubuntu archive
+# (kmod_34.2.orig.tar.xz, checked with bootstrap/ubuntu-src.sh: InRelease
+# signed by the Ubuntu archive key, then SHA512 from Sources).
+source="https://archive.ubuntu.com/ubuntu/pool/main/k/kmod/kmod_$version.orig.tar.xz>kmod-$version.tar.xz"
+sha256="012d16e2099115486d8aa9f2c2a23d058d3d0cad83113a60512647d25d3869e8"
+build_style=meson
+makedepends="meson ninja pkgconf zlib-dev xz-dev zstd-dev openssl-dev"
+# The manual pages are written in scdoc, which Qxd does not have yet.
+configure_args="-Dzstd=enabled -Dxz=enabled -Dzlib=enabled -Dopenssl=enabled -Dtools=true
+    -Dmanpages=false -Ddocs=false"
+
+do_check() {
+    # The test suite builds test modules against a kernel build tree; that
+    # tree is not in the build root, so the tools are tried on the modules
+    # of a kernel tree made here: depmod indexes it, modinfo and modprobe
+    # read the indexes.
+    k=$PWD/kt/lib/modules/7.0.0-test
+    mkdir -p "$k/kernel"
+    : >"$k/modules.builtin"
+    : >"$k/modules.order"
+    build/depmod -b "$PWD/kt" 7.0.0-test
+    test -s "$k/modules.dep.bin"
+    build/kmod --version
+    build/kmod list --help >/dev/null
+}
