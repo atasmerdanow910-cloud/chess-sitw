@@ -18,7 +18,7 @@ else
 fi
 # shellcheck source=../lib/common.sh
 . "$ROVER_LIB/common.sh"
-for _m in config store repo eval gen build lint; do
+for _m in config store repo eval gen snap build lint; do
     # shellcheck disable=SC1090
     . "$ROVER_LIB/$_m.sh"
 done
@@ -46,9 +46,10 @@ rover — менеджер пакетов и системы Qxd Linux
                           (индекс на установочном носителе; подпись проверяется так же)
 
 Система:
-  switch [--dry-run] [--live|--boot] [--force] [--offline] [--gen N]
+  switch [--dry-run] [--live|--boot] [--force] [--offline] [--no-snapshot] [--gen N]
                           привести систему к /etc/qxd/system.toml (новое поколение);
-                          --offline: ошибка, если чего-то нет в хранилище-источнике
+                          --offline: ошибка, если чего-то нет в хранилище-источнике;
+                          на Btrfs перед изменением делается снимок (точка восстановления)
   install ПАКЕТ...        добавить в [packages].install и выполнить switch
   remove ПАКЕТ...         убрать из системы и выполнить switch
   rollback [--boot|--live] [--keep-config] [N]
@@ -60,6 +61,11 @@ rover — менеджер пакетов и системы Qxd Linux
                           (выполняется при каждой загрузке, runit stage 1)
   boot                    пересобрать меню загрузки (после правки /etc/fstab, /etc/crypttab)
   boot-ok                 отметить загрузку успешной (сервис qxd-boot-ok)
+Точки восстановления (Btrfs-снимки всей системы, кроме /home):
+  snapshot list           снимки: дата, поколение, ядро, причина
+  snapshot create [ИМЯ [ЗАМЕТКА]]   снимок сейчас      snapshot delete ИМЯ...
+  snapshot restore ИМЯ    вернуть систему к снимку при следующей загрузке
+                          (нынешнее состояние сохраняется снимком); --cancel отменяет
 Пакеты:
   search СЛОВО   info ПАКЕТ   files ПАКЕТ   owns ПУТЬ   why ПАКЕТ   verify [ПАКЕТ...]
 Сборка и репозиторий:
@@ -78,9 +84,10 @@ rover - the package and system manager of Qxd Linux
                           (the index on an installation medium; its signature is checked as usual)
 
 System:
-  switch [--dry-run] [--live|--boot] [--force] [--offline] [--gen N]
+  switch [--dry-run] [--live|--boot] [--force] [--offline] [--no-snapshot] [--gen N]
                           make the system match /etc/qxd/system.toml (new generation);
-                          --offline: fail if anything is missing from the seed store
+                          --offline: fail if anything is missing from the seed store;
+                          on Btrfs a snapshot (restore point) comes first
   install PKG...          add to [packages].install, then switch
   remove PKG...           take out of the system, then switch
   rollback [--boot|--live] [--keep-config] [N]
@@ -92,6 +99,11 @@ System:
                           (run at every boot by runit stage 1)
   boot                    rebuild the boot menu (after editing /etc/fstab, /etc/crypttab)
   boot-ok                 mark the running boot as good (qxd-boot-ok service)
+Restore points (Btrfs snapshots of the whole system but /home):
+  snapshot list           the snapshots: date, generation, kernel, reason
+  snapshot create [NAME [NOTE]]     take one now       snapshot delete NAME...
+  snapshot restore NAME   return the system to a snapshot at the next boot
+                          (the present state is kept as a snapshot); --cancel undoes it
 Packages:
   search WORD   info PKG   files PKG   owns PATH   why PKG   verify [PKG...]
 Build and repository:
@@ -239,8 +251,8 @@ cmd_check() {
 }
 
 cmd_switch() {
-    local _dry _mode _force _gen _old _r _same _n _fetch _id _v _file _sum _size _act _q _new _why _offline _kib _seeded
-    _dry= _mode= _force= _gen= _offline=
+    local _dry _mode _force _gen _old _r _same _n _fetch _id _v _file _sum _size _act _q _new _why _offline _kib _seeded _nosnap
+    _dry= _mode= _force= _gen= _offline= _nosnap=
     while [ $# -gt 0 ]; do
         case $1 in
         --dry-run | -n) _dry=1 ;;
@@ -249,6 +261,7 @@ cmd_switch() {
         --force) _force=1 ;;
         --gen) _gen=$2; shift ;;
         --offline) _offline=1 ;;
+        --no-snapshot) _nosnap=1 ;;
         *) die "$(t "unknown argument $1" "неизвестный аргумент $1")" ;;
         esac
         shift
@@ -320,13 +333,18 @@ cmd_switch() {
                  "без сети: $_fetch пакет(ов) выше нет в хранилище-источнике; ничего не изменено")"
     fi
     if [ -n "$_dry" ]; then journal_end dry-run; TX_OPEN=; return 0; fi
+    if [ -f "$STATE/restore-next" ]; then
+        warn "$(t "snapshot $(cat "$STATE/restore-next") is to be restored at the next boot: it sets this update aside (rover snapshot restore --cancel)" \
+                  "при следующей загрузке будет восстановлен снимок $(cat "$STATE/restore-next"): это обновление уйдёт в сторону (rover snapshot restore --cancel)")"
+    fi
 
+    # Nothing has changed yet: this state is the restore point.
+    [ -n "$_nosnap" ] || snap_before_update "$(gen_current)"
     journal_set phase FETCH
     while IFS="$TAB" read -r _id _n _v _file _sum _size _act; do
         [ ! -d "$STORE/$_id" ] || continue
         if store_seed "$_id"; then continue; fi
         _q=$(repo_fetch_pkg "$_file" "$_sum")
-        journal_set phase STORE
         journal_set phase STORE
         store_add "$_q" "$_id" >/dev/null
     done <"$ROVER_TMP/plan"
@@ -579,12 +597,25 @@ cmd_boot() {
     say "$(t "boot menu rebuilt: $(cfg_get boot.esp /boot)/limine.conf" "меню загрузки обновлено: $(cfg_get boot.esp /boot)/limine.conf")"
 }
 cmd_recover() { need_qxd_root; rover_tmp; rover_lock; rover_recover; }
+cmd_snapshot() {
+    local _sub
+    _sub=${1:-list}
+    [ $# -eq 0 ] || shift
+    case $_sub in
+    list) snap_cmd_list "$@" ;;
+    create) snap_cmd_create "$@" ;;
+    delete) snap_cmd_delete "$@" ;;
+    restore) snap_cmd_restore "$@" ;;
+    *) die "$(t "usage: rover snapshot list | create [NAME [NOTE]] | delete NAME... | restore NAME | restore --cancel" \
+                "использование: rover snapshot list | create [ИМЯ [ЗАМЕТКА]] | delete ИМЯ... | restore ИМЯ | restore --cancel")" ;;
+    esac
+}
 cmd_activate() { need_qxd_root; rover_tmp; rover_lock; gen_activate_booted; }
 
 _cmd=${1:-help}
 [ $# -eq 0 ] || shift
 case $_cmd in
-init | check | switch | rollback | gens | diff | gc | install | remove | search | info | files | owns | why | verify | build | lint | index | keygen | recover | activate)
+init | check | switch | rollback | gens | diff | gc | install | remove | search | info | files | owns | why | verify | build | lint | index | keygen | recover | activate | snapshot)
     "cmd_$_cmd" "$@" ;;
 boot-ok) cmd_boot_ok "$@" ;;
 boot) cmd_boot "$@" ;;

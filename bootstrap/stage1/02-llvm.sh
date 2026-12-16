@@ -146,4 +146,6 @@ for p; do
     touch "$W/done/llvm-$p"
     echo "llvm $p: ok"
 done
-step "stage 1.2 done: $("$S/usr/bin/clang" --version 2>/dev/null | head -n 1 || echo "clang for $TGT")"
+# The new clang runs on the new glibc: ask it inside the root (as root).
+v=$(chroot "$S" /usr/bin/clang --version 2>/dev/null | head -n 1) || v=
+step "stage 1.2 done: ${v:-clang for $TGT}"

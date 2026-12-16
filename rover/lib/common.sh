@@ -15,6 +15,7 @@ rover_paths() {
     STATE=$QXD/state
     CACHE=$QXD/cache
     RUNQXD=$RR/run/qxd
+    SNAPS=$RR/.snapshots
     CONFIG=${ROVER_CONFIG:-$RR/etc/qxd/system.toml}
     SVDIR=$RR/var/lib/qxd/sv
     SERVICEDIR=$RR/var/service

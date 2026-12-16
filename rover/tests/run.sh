@@ -438,5 +438,123 @@ check "the sddm system user" grep -q '^sddm:x:' "$R2/etc/passwd"
 sed -i 's/^profile = "tiny"$/profile = "none"/' "$R2/etc/qxd/system.toml"
 refuse "sessions without a desktop profile" "desktop.sessions needs desktop.profile" "$ROVER" --root "$R2" switch
 
+section "restore points (Btrfs snapshots before updates)"
+sed -i 's/^\[storage\]$/[storage]\nsnapshots = true/' "$R/etc/qxd/system.toml"
+sed -i 's/^hostname = .*/hostname = "mars2"/' "$R/etc/qxd/system.toml"
+rv switch >"$T/snap.out" 2>&1; _st=$?
+check "not the Btrfs layout: the switch goes on and says why there is no restore point" sh -c "test $_st = 0 && grep -q 'no restore point: snapshots need / on the subvolume @' '$T/snap.out'"
+refuse "rover snapshot list outside the Btrfs layout" "restore points need the Btrfs layout of qxd-install" rv snapshot list
+if [ "$(id -u)" != 0 ] || ! command -v mkfs.btrfs >/dev/null || ! command -v btrfs >/dev/null || ! command -v losetup >/dev/null; then
+    echo "  skip  (needs root, mkfs.btrfs, btrfs and losetup)"
+else
+    # The layout of qxd-install: / on @, /home on @home, @snapshots on
+    # /.snapshots. The root of the tests above moves onto it.
+    BI=$T/btrfs.img BT=$T/btop RB=$T/broot
+    truncate -s 512M "$BI"
+    mkfs.btrfs -q "$BI"
+    BLOOP=$(losetup -f --show "$BI")
+    trap 'umount "$RB/.snapshots" "$RB/home" "$RB" "$BT" 2>/dev/null; losetup -d "$BLOOP" 2>/dev/null; [ -n "${TEST_KEEP:-}" ] || rm -rf "$T"' EXIT
+    mkdir -p "$BT" "$RB"
+    mount "$BLOOP" "$BT"
+    for _sv in @ @home @snapshots; do btrfs -q subvolume create "$BT/$_sv"; done
+    cp -a "$R"/. "$BT/@/"
+    cp -a "$BT/@/home/." "$BT/@home/"
+    rm -rf "$BT/@/home" && mkdir "$BT/@/home"
+    mount_root() {
+        mount -o subvol=@ "$BLOOP" "$RB" && mount -o subvol=@home "$BLOOP" "$RB/home" &&
+            mkdir -p "$RB/.snapshots" && mount -o subvol=@snapshots "$BLOOP" "$RB/.snapshots"
+    }
+    umount_root() { umount "$RB/.snapshots" "$RB/home" "$RB"; }
+    mount_root
+    rr() { "$ROVER" --root "$RB" "$@"; }
+    pre() { find "$RB/.snapshots" -mindepth 1 -maxdepth 1 -type d -name 'pre-update-*' | sort; }
+    G0=$(readlink "$RB/qxd/gens/current")
+    sed -i 's/^snapshots = true$/snapshots = true\nsnapshots_keep = 2/; s/^hostname = .*/hostname = "phobos"/' "$RB/etc/qxd/system.toml"
+    rr switch >"$T/snap1.out" 2>&1; _st=$?
+    check "switch takes a restore point before it changes anything" sh -c "test $_st = 0 && grep -q 'restore point pre-update-' '$T/snap1.out' || { cat '$T/snap1.out'; exit 1; }"
+    SN=$(pre | tail -n 1)
+    check "... one read-only snapshot in /.snapshots" sh -c "test $(pre | wc -l) = 1 && btrfs property get -ts '$SN' ro | grep -qx ro=true"
+    check "... of the state before: generation $G0 is its default" sh -c "test \"\$(readlink '$SN/qxd/gens/current')\" = $G0 && test \"\$(readlink '$RB/qxd/gens/current')\" != $G0"
+    check "... without the switch's journal, /.snapshots or /home in it" sh -c "test ! -e '$SN/qxd/state/journal' && test -z \"\$(ls -A '$SN/.snapshots')\" && test -d '$SN/home' && test ! -e '$SN/home/alex'"
+    check "... its note: when and why" sh -c "grep -q '^date=20' '$SN.info' && grep -qx 'reason=switch' '$SN.info' && grep -qx 'from=$G0' '$SN.info'"
+    N1=${SN##*/}
+    K0=$(sed -n 's/^kernel=//p' "$SN/qxd/gens/$G0/meta")
+    check "boot menu: a Restore points directory after the generations" sh -c "awk '/^\\/Qxd Linux/ { g = NR } /^\\/Restore points\$/ { r = NR } END { exit !(g && r > g) }' '$RB/boot/limine.conf'"
+    check "... with an entry that restores $N1 through qxd-boot" grep -q "^    cmdline: root=UUID=1234-root rw rootflags=subvol=@ init=/qxd/gens/current/usr/lib/qxd/qxd-boot qxd.restore=$N1 quiet\$" "$RB/boot/limine.conf"
+    check "... titled with its generation and kernel, explained in a comment" sh -c "grep -qx '//$N1: generation $G0, kernel $K0' '$RB/boot/limine.conf' && grep -q '^    comment: 20[0-9-]* [0-9:]* UTC, before an update (generation $G0 was the default)\$' '$RB/boot/limine.conf'"
+    check "rover snapshot list" sh -c "'$ROVER' --root '$RB' snapshot list | grep -q '^$N1 .* $G0 *$K0 *before an update (generation $G0 was the default)\$'"
+
+    sed -i 's/^hostname = .*/hostname = "deimos"/' "$RB/etc/qxd/system.toml"
+    rr switch >"$T/snap2.out" 2>&1
+    sed -i 's/^hostname = .*/hostname = "olympus"/' "$RB/etc/qxd/system.toml"
+    rr switch >"$T/snap.out" 2>&1
+    check "snapshots_keep = 2: the oldest automatic restore point goes" sh -c "test $(pre | wc -l) = 2 && test ! -e '$SN' && test ! -e '$SN.info' && grep -q 'old restore point $N1 removed' '$T/snap.out' ||
+        { ls '$RB/.snapshots'; echo N1=$N1; cat '$T/snap2.out' '$T/snap.out'; exit 1; }"
+    check "... and leaves the boot menu" sh -c "! grep -q 'qxd.restore=$N1\\( \\|\$\\)' '$RB/boot/limine.conf' && test \$(grep -c '^//pre-update-' '$RB/boot/limine.conf') = 2"
+    sed -i 's/^hostname = .*/hostname = "tharsis"/' "$RB/etc/qxd/system.toml"
+    rr switch --no-snapshot >"$T/snap.out" 2>&1; _st=$?
+    check "switch --no-snapshot" sh -c "test $_st = 0 && test $(pre | wc -l) = 2 && ! grep -q 'restore point' '$T/snap.out'"
+
+    check "snapshot create NAME NOTE: by hand" rr snapshot create keep-me "before trying sway"
+    check "... read-only, with its note, in the menu" sh -c "btrfs property get -ts '$RB/.snapshots/keep-me' ro | grep -qx ro=true && grep -qx 'note=before trying sway' '$RB/.snapshots/keep-me.info' && grep -q '^//keep-me: generation' '$RB/boot/limine.conf'"
+    sed -i 's/^hostname = .*/hostname = "elysium"/' "$RB/etc/qxd/system.toml"
+    rr switch >"$T/snap.out" 2>&1
+    check "... never removed by snapshots_keep" sh -c "test -d '$RB/.snapshots/keep-me' && test $(pre | wc -l) = 2"
+    refuse "names of automatic snapshots are rover's" "are for rover's own snapshots" rr snapshot create pre-update-mine
+    refuse "a snapshot name is not a path" "bad snapshot name" rr snapshot create ../escape
+    refuse "an existing name" "snapshot keep-me already exists" rr snapshot create keep-me
+
+    # A kernel only a snapshot still has: rover puts it back onto the ESP
+    # for the restore entry, and gc keeps it there while the snapshot lives.
+    btrfs -q subvolume snapshot "$RB" "$RB/.snapshots/old-kernel"
+    OG=$(readlink "$RB/.snapshots/old-kernel/qxd/gens/current")
+    sed -i 's/^kernel=.*/kernel=6.99.1-qxd/' "$RB/.snapshots/old-kernel/qxd/gens/$OG/meta"
+    mkdir -p "$RB/.snapshots/old-kernel/qxd/gens/$OG/usr/lib/modules/6.99.1-qxd"
+    echo "old kernel" >"$RB/.snapshots/old-kernel/qxd/gens/$OG/usr/lib/modules/6.99.1-qxd/vmlinuz"
+    btrfs property set -ts "$RB/.snapshots/old-kernel" ro true
+    check "rover boot: a restore point's kernel comes back to the ESP from the snapshot" sh -c "'$ROVER' --root '$RB' boot >/dev/null 2>&1 && grep -qx 'old kernel' '$RB/boot/qxd/6.99.1-qxd/vmlinuz' && grep -qx '//old-kernel: generation $OG, kernel 6.99.1-qxd' '$RB/boot/limine.conf'"
+    check "... gc keeps it while the snapshot is there" sh -c "'$ROVER' --root '$RB' gc >/dev/null 2>&1 && test -f '$RB/boot/qxd/6.99.1-qxd/vmlinuz'"
+    check "snapshot delete" rr snapshot delete old-kernel
+    check "... then gc takes the kernel off the ESP" sh -c "test ! -e '$RB/.snapshots/old-kernel' && '$ROVER' --root '$RB' gc >/dev/null 2>&1 && test ! -e '$RB/boot/qxd/6.99.1-qxd'"
+
+    N2=$(pre | head -n 1); N2=${N2##*/}
+    G2=$(readlink "$RB/.snapshots/$N2/qxd/gens/current")
+    check "snapshot restore NAME: asked for the next boot" rr snapshot restore "$N2"
+    check "... the first menu entry restores it, so it is what boots" sh -c "awk '/^\\// { print; exit }' '$RB/boot/limine.conf' | grep -qx '/Restore snapshot $N2 (asked for with rover snapshot restore)' && awk '/^    cmdline:/ { print; exit }' '$RB/boot/limine.conf' | grep -q ' qxd.restore=$N2 quiet\$'"
+    check "... the list says so" sh -c "'$ROVER' --root '$RB' snapshot list | grep -q '^$N2 .*\\[restored at the next boot\\]'"
+    refuse "... it cannot be deleted meanwhile" "is to be restored at the next boot" rr snapshot delete "$N2"
+    sed -i 's/^hostname = .*/hostname = "hellas"/' "$RB/etc/qxd/system.toml"
+    rr switch --no-snapshot >"$T/snap.out" 2>&1; _st=$?
+    check "... a switch meanwhile is warned about" sh -c "test $_st = 0 && grep -q 'snapshot $N2 is to be restored at the next boot: it sets this update aside' '$T/snap.out'"
+    check "snapshot restore --cancel" sh -c "'$ROVER' --root '$RB' snapshot restore --cancel >/dev/null 2>&1 && test ! -e '$RB/qxd/state/restore-next' && awk '/^\\// { print; exit }' '$RB/boot/limine.conf' | grep -q '^/Qxd Linux - generation'"
+    refuse "snapshot restore of a snapshot that is not there" "no snapshot nothing-here" rr snapshot restore nothing-here
+
+    # qxd-boot did not restore (it said why in /run/qxd/restore): rover
+    # activate reports it and takes the asked-for restore out of the menu.
+    rr snapshot restore "$N2" >/dev/null 2>&1
+    printf 'snapshot=%s\nresult=failed\nreason=no snapshot %s in @snapshots\n' "$N2" "$N2" >"$RB/run/qxd/restore"
+    rr activate >"$T/snap.out" 2>&1
+    check "a restore that failed at boot is reported by rover activate" grep -q "snapshot $N2 was not restored: no snapshot $N2 in @snapshots" "$T/snap.out"
+    check "... and is no longer asked for" sh -c "test ! -e '$RB/qxd/state/restore-next' && ! grep -q '^/Restore snapshot' '$RB/boot/limine.conf'"
+
+    # What qxd-boot does for qxd.restore=$N2 (system/tests/run.sh tests that
+    # part): @ moves aside, a writable copy of the snapshot takes its place,
+    # with the note. Then rover activate runs in the restored root.
+    HOST_BEFORE=$(grep '^hostname' "$RB/.snapshots/$N2/etc/qxd/system.toml")
+    umount_root
+    mv "$BT/@" "$BT/@snapshots/before-restore-20261216-120000"
+    btrfs -q subvolume snapshot "$BT/@snapshots/$N2" "$BT/@"
+    printf 'snapshot=%s\naside=@snapshots/before-restore-20261216-120000\n' "$N2" >"$BT/@/qxd/state/restored"
+    mount_root
+    rr activate >"$T/snap.out" 2>&1
+    check "restored root: rover activate says what happened" grep -q "the system was restored to snapshot $N2; the state before it is kept as snapshot before-restore-20261216-120000" "$T/snap.out"
+    check "... the boot menu is the restored state's: generation $G2 first" sh -c "awk '/^\\// { print; exit }' '$RB/boot/limine.conf' | grep -q '^/Qxd Linux - generation $G2 '"
+    check "... the state set aside is a restore point, with its reason" sh -c "grep -qx '//before-restore-20261216-120000: generation [0-9]*, kernel $K0' '$RB/boot/limine.conf' && grep -qx 'reason=restore' '$RB/.snapshots/before-restore-20261216-120000.info' && '$ROVER' --root '$RB' snapshot list | grep -q '^before-restore-20261216-120000 .*the system before restoring $N2\$'"
+    check "... system.toml is that of generation $G2, the edited one kept" sh -c "cmp -s '$RB/qxd/gens/$G2/config.toml' '$RB/etc/qxd/system.toml' && grep -qx '$HOST_BEFORE' '$RB/qxd/state/system.toml.before-restore'"
+    check "... the note is gone, the history has it" sh -c "test ! -e '$RB/qxd/state/restored' && grep -q ' restore snapshot=$N2 aside=before-restore-20261216-120000 gen=$G2\$' '$RB/qxd/state/history'"
+    check "... /home was not touched" test -f "$RB/home/alex/.profile"
+    check "... and nothing more happens at the next boot" sh -c "! '$ROVER' --root '$RB' activate 2>&1 | grep -q 'restored'"
+fi
+
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

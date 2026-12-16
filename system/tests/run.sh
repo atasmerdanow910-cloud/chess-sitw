@@ -45,7 +45,13 @@ else
         # takes the namespace's PID 1 along.
         timeout -s KILL "${BOOT_TIMEOUT:-10}" unshare --kill-child -m -p -f --propagation private sh -c '
             mount -t proc proc "$1/proc" && mount --bind "$2" "$1/proc/cmdline" || exit 99
-            exec chroot "$1" "$3"' sh "${BOOT_ROOT:-$R}" "$T/cmdline" "/qxd/gens/${2:-2}/usr/lib/qxd/qxd-boot" >"$T/boot.out" 2>&1
+            # BOOT_BLOCK_NEWROOT: a /run where the restored root cannot be
+            # mounted (a file in place of /run/qxd/newroot).
+            if [ -n "$4" ]; then
+                mount -t tmpfs -o mode=0755 run "$1/run" && mkdir "$1/run/qxd" && : >"$1/run/qxd/newroot" || exit 98
+            fi
+            exec chroot "$1" "$3"' sh "${BOOT_ROOT:-$R}" "$T/cmdline" "/qxd/gens/${2:-2}/usr/lib/qxd/qxd-boot" \
+            "${BOOT_BLOCK_NEWROOT:-}" >"$T/boot.out" 2>&1
     }
     tries() { cat "$R/qxd/state/boot/$1.tries" 2>/dev/null || echo none; }
 
@@ -90,6 +96,7 @@ else
     boot "root=UUID=x rw qxd.gen=2 qxd.restore=pre-update-1"
     cp "$T/boot.out" "$T/out"
     check "qxd.restore on a root that is not Btrfs: says so, boots as usual" sh -c "grep -q 'qxd.restore needs a Btrfs root; booting without restoring' '$T/boot.out' && grep -q '^booted=../../qxd/gens/2$' '$T/boot.out'"
+    check "... and leaves the reason for rover in /run/qxd/restore" sh -c "grep -qx 'restore:snapshot=pre-update-1' '$T/boot.out' && grep -qx 'result=failed' '$T/boot.out' && grep -qx 'reason=qxd.restore needs a Btrfs root' '$T/boot.out'"
 fi
 
 section "qxd-boot: restore points (a real Btrfs on a loop device)"
@@ -121,6 +128,7 @@ else
     cp "$T/boot.out" "$T/out"
     check "restore: says what it did" has "$T/boot.out" 'qxd-boot: restored the system to snapshot pre-update-1; the state before is kept as @snapshots/before-restore-'
     check "... and boots the restored state at once (no reboot)" sh -c "grep -q '^marker=state before the update$' '$T/boot.out' && grep -q '^pid=1$' '$T/boot.out' && grep -q '^booted=../../qxd/gens/2$' '$T/boot.out'"
+    check "... by the restored root's own qxd-boot, which restores nothing more" sh -c "! grep -q '^restore:' '$T/boot.out' && test \$(grep -c 'restored the system' '$T/boot.out') = 1"
     check "... the root subvolume is now a writable copy of the snapshot" sh -c "test \"\$(cat '$BT/@/etc/marker')\" = 'state before the update' && btrfs property get -ts '$BT/@' ro | grep -qx ro=false"
     aside=$(ls -d "$BT"/@snapshots/before-restore-* 2>/dev/null | head -n 1)
     check "... the state it replaced is kept, not deleted" sh -c "test -n '$aside' && test \"\$(cat '$aside/etc/marker')\" = 'state after the update'"
@@ -131,9 +139,31 @@ else
     BOOT_ROOT=$BR boot "root=UUID=x rw qxd.gen=2 qxd.restore=pre-update-9"
     cp "$T/boot.out" "$T/out"
     check "a snapshot that is not there: says so, changes nothing" sh -c "grep -q 'no snapshot pre-update-9 in @snapshots; booting without restoring' '$T/boot.out' && grep -q '^marker=state before the update$' '$T/boot.out' && test \$(ls -d '$BT'/@snapshots/before-restore-* | wc -l) = 1"
+    check "... reported in /run/qxd/restore" sh -c "grep -qx 'restore:snapshot=pre-update-9' '$T/boot.out' && grep -qx 'result=failed' '$T/boot.out' && grep -qx 'reason=no snapshot pre-update-9 in @snapshots' '$T/boot.out'"
     BOOT_ROOT=$BR boot "root=UUID=x rw qxd.gen=2 qxd.restore=../../@"
     cp "$T/boot.out" "$T/out"
     check "qxd.restore is a name, never a path" sh -c "grep -q 'is not a snapshot name; booting without restoring' '$T/boot.out' && test \$(ls -d '$BT'/@snapshots/before-restore-* | wc -l) = 1"
+    echo "state after the restore" >"$BT/@/etc/marker"
+    btrfs subvolume list "$BT" | awk '{ print $NF }' | sort >"$T/subvols.before"
+    BOOT_ROOT=$BR BOOT_BLOCK_NEWROOT=1 boot "root=UUID=x rw qxd.gen=2 qxd.restore=pre-update-1"
+    cp "$T/boot.out" "$T/out"
+    btrfs subvolume list "$BT" | awk '{ print $NF }' | sort >"$T/subvols.after"
+    check "the copy cannot be mounted: all undone, this boot goes on unchanged" sh -c "grep -q 'cannot mount the restored root: Not a directory; booting without restoring' '$T/boot.out' && grep -q '^marker=state after the restore$' '$T/boot.out' && grep -q '^booted=../../qxd/gens/2$' '$T/boot.out'"
+    check "... the same subvolumes as before, @ the same state" sh -c "cmp -s '$T/subvols.before' '$T/subvols.after' && test \"\$(cat '$BT/@/etc/marker')\" = 'state after the restore'"
+    check "... reported as failed" sh -c "grep -qx 'result=failed' '$T/boot.out' && grep -qx 'reason=cannot mount the restored root: Not a directory' '$T/boot.out'"
+    # Two restores within one second want the same name for the state set
+    # aside: the names of this second and the next few are taken here.
+    umount "$BR"
+    mount -o subvol=@ "$LOOP" "$BR"
+    for _s in 0 1 2 3 4 5 6 7 8 9; do
+        _d=$BT/@snapshots/before-restore-$(date -u -d "+$_s sec" +%Y%m%d-%H%M%S)
+        mkdir -p "$_d" && : >"$_d/taken"
+    done
+    BOOT_ROOT=$BR boot "root=UUID=x rw qxd.gen=2 qxd.restore=pre-update-1"
+    cp "$T/boot.out" "$T/out"
+    _kept=$(sed -n 's|.*is kept as @snapshots/\(before-restore-[0-9-]*\)$|\1|p' "$T/boot.out")
+    check "the name for the state set aside is taken: it gets -2" sh -c "case '$_kept' in before-restore-*-*-2) ;; *) exit 1 ;; esac &&
+        test \$(stat -c %i '$BT/@snapshots/$_kept') = 256 && grep -qx 'aside=@snapshots/$_kept' '$BT/@/qxd/state/restored'"
 fi
 
 section "runit stage helpers"

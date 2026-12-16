@@ -314,7 +314,11 @@ step_bootloader() {
 step_finalize() {
     local _l
     step finalize "$(t "finishing" "завершение")"
-    [ "$FS" != btrfs ] || run btrfs -q subvolume snapshot -r "$T" "$T/.snapshots/install"
+    if [ "$FS" = btrfs ]; then
+        # The system as installed: the first restore point, in the boot menu.
+        run btrfs -q subvolume snapshot -r "$T" "$T/.snapshots/install"
+        run "$ROVER" --root "$T" boot
+    fi
     [ -z "${QI_ESP_MTOOLS:-}" ] ||
         run_sh "cd '$T/boot' && MTOOLS_SKIP_CHECK=1 mcopy -s -o -m -i '$ESP_DEV' * ::/"
     [ -n "$QI_DRY" ] || { mkdir -p "$T/var/log"; cp "$QI_LOG" "$T/var/log/qxd-install.log"; chmod 600 "$T/var/log/qxd-install.log"; }

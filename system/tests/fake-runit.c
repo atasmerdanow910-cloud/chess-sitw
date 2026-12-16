@@ -29,6 +29,14 @@ int main(void)
 		close(fd);
 		printf("marker=%s", buf);
 	}
+	/* What qxd-boot reports of a qxd.restore it did not carry out. */
+	fd = open("/run/qxd/restore", O_RDONLY);
+	if (fd >= 0) {
+		n = read(fd, buf, sizeof buf - 1);
+		buf[n > 0 ? n : 0] = '\0';
+		close(fd);
+		printf("restore:%s", buf);
+	}
 	fd = open("/run/qxd/fallback", O_RDONLY);
 	if (fd < 0) {
 		printf("fallback=none\n");

@@ -35,11 +35,11 @@
 ## Тесты
 
 ```sh
-sh rover/tests/run.sh        # 162 проверки: сборка пакетов, репозиторий, поколения, откат, несколько сеансов
-sh system/tests/run.sh       # 38: qxd-boot, стадии runit, сервисы (root: unshare)
+sh rover/tests/run.sh        # 204 проверки: сборка пакетов, репозиторий, поколения, откат, точки восстановления на Btrfs (root)
+sh system/tests/run.sh       # 54: qxd-boot, восстановление из снимка на настоящем Btrfs, стадии runit, сервисы (root)
 sh installer/tests/run.sh    # 100: план, оба сценария TUI, настоящая установка на loop (root)
-sh kernel/tests/run.sh       # 71: слияние и проверка фрагментов конфига ядра
-sh kernel/tests/smoke.sh out/arch/x86/boot/bzImage [MODDIR]   # 20: загрузка ядра в QEMU
+sh kernel/tests/run.sh       # 95: фрагменты конфига ядра, патчи BORE и BBRv3
+sh kernel/tests/smoke.sh out/arch/x86/boot/bzImage [MODDIR]   # 31: загрузка в QEMU, BORE, BBRv3, sysctl, zram
 sh live/tests/run.sh BZIMAGE MODDIR LIMINE_BIN   # 91: оба ISO в QEMU — DVD, флешка, RAM, BIOS и UEFI
 sh bootstrap/tests/stage0.sh  # 65: sysroot Stage 0 — glibc, llvm-libgcc, libc++ (root: chroot)
 sh installer/tests/screens.sh КАТАЛОГ            # снимки экранов установщика (PNG)
@@ -74,15 +74,25 @@ SHOTS=КАТАЛОГ sh live/tests/run.sh ...           # и снимки мен
   Оба образа загружаются в QEMU с DVD, с флешки, из RAM, через BIOS и UEFI (91 проверка).
 - **Загрузка** — `qxd-boot`, стадии runit, базовые сервисы (udev, zram, dbus, elogind,
   greetd/SDDM, NetworkManager, earlyoom).
-- **Ядро 7.3.9** — конфиг из фрагментов, собрано clang 23.1.7 с ThinLTO и kCFI, грузится в
-  QEMU до `qxd-boot` и выбранного поколения.
+- **Точки восстановления** — на Btrfs перед каждым `rover switch` делается снимок всей
+  системы (`/.snapshots/pre-update-…`, только чтение), ещё один — сразу после установки. Все
+  снимки видны в меню загрузки, раздел «Restore points»: выбрал — `qxd-boot` подменяет подтом
+  `@` копией снимка ещё до запуска runit, а прежнее состояние сохраняет как
+  `before-restore-…`. Если что-то не получилось, всё возвращается как было. Команды
+  `rover snapshot list|create|delete|restore`, старые снимки удаляет `rover gc`.
+- **Ядро 7.3.9** — конфиг из фрагментов, собрано clang 23.1.7 с ThinLTO и kCFI, с
+  планировщиком BORE поверх EEVDF и TCP BBRv3 по умолчанию (очередь fq), sysctl для zram и
+  отзывчивости при 4 ГБ памяти; грузится в QEMU до `qxd-boot` и выбранного поколения.
 - **Stage 0** — clang/lld 23.1.7 из исходников и sysroot цели `x86_64-qxd-linux-gnu`:
   glibc 2.44, собранная clang'ом; llvm-libgcc (`libgcc_s.so.1` из LLVM libunwind);
   libc++abi/libc++ с нашим патчем для `pthread_cancel` через C++-код; локали C, en_US, ru_RU.
   Ни одного бинарника GCC; программы на C и C++ работают в chroot sysroot (65 проверок).
 
-Ещё нет: Stage 1 (кросс-сборка самодостаточного rootfs) и Stage 2 (нативная пересборка в
-стерильном chroot, бинарный репозиторий). Поэтому оба ISO пока собираются из тестовых пакетов
+В работе: Stage 1 — самодостаточный rootfs. Кросс-clang'ом под glibc 2.44 собраны bash,
+coreutils, make, ncurses, readline, zlib, xz, zstd, bzip2, file и остальные базовые утилиты,
+затем LLVM 23.1.7 для самой новой системы: её clang и lld работают внутри неё (chroot).
+Сейчас уже этим clang'ом внутри собираются perl, Python, CMake, Ninja и остальное для
+Stage 2. Ещё нет Stage 2 (нативная пересборка в стерильном chroot, бинарный репозиторий). Поэтому оба ISO пока собираются из тестовых пакетов
 вокруг настоящих ядра, Limine и qxd-boot; конфиги настоящих носителей (`live/base.toml`,
 `live/desktop.toml`) уже называют пакеты дистрибутива.
 

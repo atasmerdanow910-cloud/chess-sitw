@@ -20,6 +20,7 @@ boot.esp                     str
 storage                      table
 storage.filesystem           str   btrfs ext4 xfs
 storage.snapshots            bool
+storage.snapshots_keep       int
 storage.zram_size            str
 storage.zram_algorithm       str   zstd lz4 lzo-rle
 hardware                     table

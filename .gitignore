@@ -1,0 +1,3 @@
+# Python bytecode from running the branding and live scripts
+__pycache__/
+*.pyc

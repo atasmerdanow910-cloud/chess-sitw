@@ -74,7 +74,10 @@ step_pkgconf() {
 step_perl() {
     unpack perl-5.44.0.tar.xz
     # The layout of LFS and of most distributions: core, vendor (packages)
-    # and site (the administrator's) libraries apart.
+    # and site (the administrator's) libraries apart. The link flags are
+    # set whole, as Gentoo does: Configure fills in its defaults (with the
+    # -shared of libperl.so and of the modules) only for unset ones, and
+    # "-A" sets them before that.
     inside '
         v=5.44
         sh Configure -des -D prefix=/usr -D vendorprefix=/usr -D useshrplib \
@@ -82,7 +85,7 @@ step_perl() {
             -D sitelib=/usr/lib/perl5/$v/site_perl -D sitearch=/usr/lib/perl5/$v/site_perl \
             -D vendorlib=/usr/lib/perl5/$v/vendor_perl -D vendorarch=/usr/lib/perl5/$v/vendor_perl \
             -D man1dir=/usr/share/man/man1 -D man3dir=/usr/share/man/man3 \
-            -A ldflags="$LDFLAGS" -A lddlflags="$LDFLAGS"
+            -D optimize="$CFLAGS" -D ldflags="$LDFLAGS" -D lddlflags="-shared $CFLAGS $LDFLAGS"
         make -j"$JOBS"
         make install'
     done_with

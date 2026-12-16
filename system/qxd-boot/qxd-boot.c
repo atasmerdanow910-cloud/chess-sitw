@@ -287,6 +287,39 @@ static void move_api(const char *root, int back)
 	}
 }
 
+static char restore_why[256];
+
+static void not_restored(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+
+/* qxd.restore is not carried out: say why, and keep it for /run/qxd/restore. */
+static void not_restored(const char *fmt, ...)
+{
+	va_list ap;
+
+	va_start(ap, fmt);
+	vsnprintf(restore_why, sizeof restore_why, fmt, ap);
+	va_end(ap);
+	say("%s; booting without restoring", restore_why);
+}
+
+/* Undo steps 1 and 2 of restore(): drop the copy NEW (a subvolume in TOP)
+ * and give the moved root CUR its place back. */
+static int undo_restore(const char *top, const char *sub, const char *aside, const char *cur)
+{
+	struct btrfs_ioctl_vol_args args;
+	int fd, ok;
+
+	memset(&args, 0, sizeof args);
+	snprintf(args.name, sizeof args.name, "%s", sub + 1);
+	fd = open(top, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	ok = fd >= 0 && ioctl(fd, BTRFS_IOC_SNAP_DESTROY, &args) == 0 && rename(aside, cur) == 0;
+	if (!ok)
+		say("cannot undo the restore: %s", strerror(errno));
+	if (fd >= 0)
+		close(fd);
+	return ok;
+}
+
 /*
  * qxd.restore=NAME: return the system to the state rover saved in the
  * read-only snapshot @snapshots/NAME before an update.
@@ -299,59 +332,72 @@ static void move_api(const char *root, int back)
  *      /dev /proc /sys moved into it, moved over /, chroot), by its own
  *      qxd-boot of the generation the menu entry names.
  *
- * No reboot: the boot menu still lists the generations of the newer state,
- * and rover rewrites it in runit stage 1 when it finds the note. Returns
- * only when nothing was changed, or when the copy is made but cannot be
- * switched to now (then the next boot uses it).
+ * All or nothing: when step 3 fails, the copy is dropped and the root moved
+ * back, and this boot goes on as if qxd.restore were not there. No reboot:
+ * the boot menu still lists the generations of the state set aside, and
+ * rover rewrites it in runit stage 1 when it finds the note. Returns only
+ * when nothing was changed (0), or, if undoing failed, with the copy in
+ * place for the next boot (1).
  */
-static void restore(const char *name, const char *gen)
+static int restore(const char *name, const char *gen)
 {
 	static char *argv[] = { NULL, RESTORED, NULL };
 	static const char top[] = "/run/qxd/top", newroot[] = "/run/qxd/newroot";
-	char dev[256], sub[256], src[384], cur[512], aside[512], opts[300], stamp[32];
+	char dev[256], sub[256], src[384], cur[512], aside[512], opts[300], stamp[32], kept[64];
 	char state[600], note[400], init[64], cgen[16];
 	struct btrfs_ioctl_vol_args_v2 args;
 	unsigned long flags = 0;
 	struct statfs sf;
 	struct tm tm;
 	time_t now;
-	int dst, from, err;
+	int dst, from, err, i;
 
 	if (!snapshot_name(name)) {
-		say("qxd.restore=%.64s is not a snapshot name; booting without restoring", name);
-		return;
+		not_restored("qxd.restore=%.64s is not a snapshot name", name);
+		return 0;
 	}
 	if (statfs("/", &sf) != 0 || (unsigned long)sf.f_type != BTRFS_SUPER_MAGIC ||
 	    root_btrfs(dev, sizeof dev, sub, sizeof sub, &flags) != 0) {
-		say("qxd.restore needs a Btrfs root; booting without restoring");
-		return;
+		not_restored("qxd.restore needs a Btrfs root");
+		return 0;
 	}
 	if (sub[0] != '/' || sub[1] == '\0' || strchr(sub + 1, '/') != NULL) {
-		say("the root is subvolume %s, not one of the top level; booting without restoring", sub);
-		return;
+		not_restored("the root is subvolume %.200s, not one of the top level", sub);
+		return 0;
 	}
 	mkdir("/run/qxd", 0755);
 	mkdir(top, 0700);
 	if (mount(dev, top, "btrfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, "subvolid=5") != 0) {
-		say("cannot mount the top level of %s: %s; booting without restoring", dev, strerror(errno));
-		return;
+		not_restored("cannot mount the top level of %.200s: %s", dev, strerror(errno));
+		return 0;
 	}
 	snprintf(src, sizeof src, "%s/" SNAPSHOTS "/%s", top, name);
 	snprintf(cur, sizeof cur, "%s%s", top, sub);
 	if (!subvolume(src) || !subvolume(cur)) {
-		say("no snapshot %s in " SNAPSHOTS "; booting without restoring", name);
+		not_restored("no snapshot %s in " SNAPSHOTS, name);
 		umount(top);
-		return;
+		return 0;
 	}
 
 	now = time(NULL);
 	gmtime_r(&now, &tm);
 	strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", &tm);
-	snprintf(aside, sizeof aside, "%s/" SNAPSHOTS "/before-restore-%s", top, stamp);
-	if (rename(cur, aside) != 0) {
-		say("cannot move %s aside: %s; booting without restoring", sub, strerror(errno));
+	/* A second restore within the same second gets -2, -3, ... */
+	for (i = 1; i < 10; i++) {
+		if (i == 1)
+			snprintf(kept, sizeof kept, "before-restore-%s", stamp);
+		else
+			snprintf(kept, sizeof kept, "before-restore-%s-%d", stamp, i);
+		snprintf(aside, sizeof aside, "%s/" SNAPSHOTS "/%s", top, kept);
+		if (rename(cur, aside) == 0)
+			break;
+		if (errno != EEXIST && errno != ENOTEMPTY)
+			i = 10;
+	}
+	if (i >= 10) {
+		not_restored("cannot move %.200s aside: %s", sub, strerror(errno));
 		umount(top);
-		return;
+		return 0;
 	}
 	memset(&args, 0, sizeof args);
 	dst = open(top, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
@@ -366,38 +412,55 @@ static void restore(const char *name, const char *gen)
 	if (err) {
 		if (rename(aside, cur) != 0)
 			say("cannot move %s back: %s", sub, strerror(errno));
-		say("cannot copy snapshot %s: %s; booting without restoring", name, strerror(err));
+		not_restored("cannot copy snapshot %s: %s", name, strerror(err));
 		umount(top);
-		return;
+		return 0;
 	}
 	snprintf(state, sizeof state, "%s/qxd/state", cur);
 	mkdir(state, 0755);
-	snprintf(note, sizeof note, "snapshot=%s\naside=" SNAPSHOTS "/before-restore-%s\n", name, stamp);
+	snprintf(note, sizeof note, "snapshot=%s\naside=" SNAPSHOTS "/%s\n", name, kept);
 	if (put(state, "restored", note) != 0)
 		say("cannot leave a note in %s: %s", state, strerror(errno));
 	sync();
-	umount(top);
-	say("restored the system to snapshot %s; the state before is kept as " SNAPSHOTS "/before-restore-%s",
-	    name, stamp);
 
 	snprintf(opts, sizeof opts, "subvol=%s", sub);
 	mkdir(newroot, 0755);
 	if (mount(dev, newroot, "btrfs", flags, opts) != 0) {
-		say("cannot mount the restored root: %s; it is used from the next boot", strerror(errno));
-		return;
+		err = errno;
+		if (!undo_restore(top, sub, aside, cur)) {
+			umount(top);
+			say("snapshot %s is restored but cannot be mounted (%s): it is used from the next boot",
+			    name, strerror(err));
+			return 1;
+		}
+		umount(top);
+		not_restored("cannot mount the restored root: %s", strerror(err));
+		return 0;
 	}
 	move_api(newroot, 0);
 	if (chdir(newroot) != 0 || mount(newroot, "/", NULL, MS_MOVE, NULL) != 0) {
-		say("cannot switch to the restored root: %s; it is used from the next boot", strerror(errno));
+		err = errno;
 		move_api(newroot, 1);
 		if (chdir("/") != 0 || umount(newroot) != 0)
 			say("cannot unmount %s: %s", newroot, strerror(errno));
-		return;
+		if (!undo_restore(top, sub, aside, cur)) {
+			umount(top);
+			say("snapshot %s is restored but cannot be switched to (%s): it is used from the next boot",
+			    name, strerror(err));
+			return 1;
+		}
+		umount(top);
+		not_restored("cannot switch to the restored root: %s", strerror(err));
+		return 0;
 	}
+	/* Still reachable from the old root until the chroot below. */
+	if (umount2(top, MNT_DETACH) != 0)
+		say("cannot unmount %s: %s", top, strerror(errno));
 	if (chroot(".") != 0 || chdir("/") != 0) {
 		say("cannot enter the restored root: %s", strerror(errno));
 		emergency();
 	}
+	say("restored the system to snapshot %s; the state before is kept as " SNAPSHOTS "/%s", name, kept);
 	/* The generation the entry names, or the restored root's default. */
 	if (!exists(gen)) {
 		current(cgen, sizeof cgen);
@@ -414,7 +477,7 @@ int main(int argc, char **argv)
 {
 	static char *const runit[] = { "runit-init", NULL };
 	char cmdline[4096], gen[16], cur[16], good[16], noroll[8], snap[80];
-	char path[64], buf[24], note[400] = "";
+	char path[64], buf[24], note[400] = "", text[400];
 	const char *pick;
 	int tries;
 
@@ -432,8 +495,16 @@ int main(int argc, char **argv)
 	param(cmdline, "qxd.gen", gen, sizeof gen);
 	param(cmdline, "qxd.autorollback", noroll, sizeof noroll);
 	param(cmdline, "qxd.restore", snap, sizeof snap);
-	if (snap[0] && !(argc > 1 && strcmp(argv[1], RESTORED) == 0))
-		restore(snap, gen);
+	if (snap[0] && !(argc > 1 && strcmp(argv[1], RESTORED) == 0)) {
+		/* Back here only without a switch: tell rover (rover activate). */
+		if (restore(snap, gen))
+			snprintf(text, sizeof text, "snapshot=%.79s\nresult=next-boot\n", snap);
+		else
+			snprintf(text, sizeof text, "snapshot=%.79s\nresult=failed\nreason=%s\n", snap, restore_why);
+		mkdir("/run/qxd", 0755);
+		if (put("/run/qxd", "restore", text) != 0)
+			say("cannot write /run/qxd/restore: %s", strerror(errno));
+	}
 	current(cur, sizeof cur);
 	slurp(STATE "/good", good, sizeof good);
 	if (!valid(good))
