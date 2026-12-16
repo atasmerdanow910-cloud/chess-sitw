@@ -268,6 +268,19 @@ if have xvfb-run && have dunst; then
     check "dunst reads dunstrc (no warning about it)" sh -c "XDG_CONFIG_HOME='$T/none' xvfb-run -a timeout 3 dunst -config '$E/xdg/dunst/dunstrc' -verbosity info >'$T/dunst.out' 2>&1; grep -qi 'dunstrc' '$T/dunst.out' && ! grep -i 'warn\|invalid\|unknown' '$T/dunst.out'"
 else skipped "dunst" "no dunst or xvfb-run here"; fi
 
+# Every icon a bar shows is in a font the bar names (bar_icons.py): waybar's
+# CSS with its configurations, i3bar's font with i3status.
+section "icons of the bars"
+if have fc-match && have fc-query && [ -n "$(fc-list 'Font Awesome 7 Free Solid' family)" ] &&
+    [ -n "$(fc-list 'Font Awesome 7 Brands' family)" ]; then
+    check "waybar: every icon of its settings is in a font its CSS names" \
+        py "$HERE/bar_icons.py" css "$SS/waybar/style.css" "$SS"/waybar/*.jsonc
+    check "i3bar: every icon of i3status is in a font of the bar" \
+        py "$HERE/bar_icons.py" i3 "$SS/i3/config" "$E/xdg/i3status/config"
+else
+    skipped "icons of the bars" "Font Awesome 7 (package font-awesome) is not installed here"
+fi
+
 section "GTK, fonts, cursors, GNOME"
 check "GTK 3 and 4 settings: INI, dark, Inter" py - "$E/xdg/gtk-3.0/settings.ini" "$E/xdg/gtk-4.0/settings.ini" <<'PYEOF'
 import configparser, sys

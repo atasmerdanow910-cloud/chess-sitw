@@ -1,8 +1,10 @@
 /* Qxd Linux: the bar of Hyprland, niri and sway (package qxd-theme): three
    islands of tinted glass over the wallpaper. Yours would be
-   ~/.config/waybar/style.css. */
+   ~/.config/waybar/style.css. The icons are Font Awesome 7 (package
+   font-awesome): its Solid face by the name that only Solid has, since at
+   normal weight "Font Awesome 7 Free" would be Regular, with few icons. */
 * {
-    font-family: "Inter", "Font Awesome 6 Free", "Font Awesome 6 Brands", sans-serif;
+    font-family: "Inter", "Font Awesome 7 Free Solid", "Font Awesome 7 Brands", sans-serif;
     font-size: 13px;
     min-height: 0;
     border: none;

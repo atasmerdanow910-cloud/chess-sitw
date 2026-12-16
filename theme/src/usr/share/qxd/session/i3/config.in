@@ -101,7 +101,7 @@ bindsym XF86MonBrightnessDown exec --no-startup-id brightnessctl set 5%-
 bar {
     status_command i3status
     position top
-    font pango:Inter, Font Awesome 6 Free, Font Awesome 6 Brands 10
+    font pango:Inter, Font Awesome 7 Free Solid, Font Awesome 7 Brands 10
     tray_output primary
     separator_symbol " · "
     colors {
