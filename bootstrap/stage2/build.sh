@@ -9,6 +9,8 @@
 #     has nothing but a loopback; the sources are fetched before (rover
 #     fetch, on the build machine, checked against the recipe) into
 #     $QXD_WORK/srccache, which the build sees read-only;
+#   - a mount namespace of its own: what a build or its tests mount goes
+#     away with it, the machine never sees it;
 #   - rover and the recipe come from this checkout, read-only;
 #   - only the output directory is written (default $QXD_WORK/stage2/pkgs),
 #     and the build logs ($QXD_WORK/stage2/logs/RECIPE.log).
@@ -40,6 +42,26 @@ done
 for t in unshare chroot mount umount; do command -v "$t" >/dev/null || die "$t is missing"; done
 mkdir -p "$OUT" "$CACHE" "$W" "$LOGS"
 OUT=$(cd "$OUT" && pwd)
+
+# Brings up the loopback interface of the current network namespace
+# (SIOCGIFFLAGS, then SIOCSIFFLAGS with IFF_UP), with the Python of the root.
+lo_up='import fcntl, socket, struct
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+r = fcntl.ioctl(s, 0x8913, struct.pack("16sh22x", b"lo", 0))
+flags = struct.unpack("16sh22x", r)[1]
+fcntl.ioctl(s, 0x8914, struct.pack("16sh22x", b"lo", flags | 1))'
+
+# build_etc ROOT: what programs and their test suites expect in /etc of any
+# system, unless the root has it: the users root and nobody with their
+# groups, localhost, an empty fstab. (In the build's scratch layer: the
+# stage-1 root itself does not change.)
+build_etc() {
+    [ -e "$1/etc/passwd" ] || printf '%s\n' 'root:x:0:0:root:/root:/usr/bin/sh' \
+        'nobody:x:65534:65534:nobody:/var/empty:/usr/bin/false' >"$1/etc/passwd"
+    [ -e "$1/etc/group" ] || printf '%s\n' 'root:x:0:' 'tty:x:5:' 'wheel:x:10:' 'nobody:x:65534:' >"$1/etc/group"
+    [ -e "$1/etc/hosts" ] || printf '%s\n' '127.0.0.1 localhost' '::1 localhost' >"$1/etc/hosts"
+    [ -e "$1/etc/fstab" ] || echo '# <file system> <mount point> <type> <options> <dump> <pass>' >"$1/etc/fstab"
+}
 
 # bind_ro SRC DST: SRC seen read-only at DST.
 bind_ro() {
@@ -89,6 +111,7 @@ for r in "$@"; do
     mount -t overlay qxd-stage2 -o "lowerdir=$S,upperdir=$B/upper,workdir=$B/work" "$B/root" ||
         die "cannot mount an overlay of $S"
     chroot_mount "$B/root"
+    build_etc "$B/root"
     bind_ro "$top/rover" "$B/root/qxd/rover"
     bind_ro "$rd" "$B/root/qxd/recipes/$name"
     bind_ro "$CACHE" "$B/root/qxd/cache"
@@ -99,7 +122,10 @@ for r in "$@"; do
     sde=$(git -C "$rd" log -1 --format=%ct -- . 2>/dev/null || true)
     [ -n "$sde" ] || sde=1
     step "building $name in a sterile root (no network)${boot:+, first pass}"
-    unshare --net --uts --ipc chroot "$B/root" /usr/bin/env -i \
+    # In the build's namespaces: loopback up (test suites talk to 127.0.0.1
+    # and ::1; there is no other interface), then the build.
+    unshare --net --uts --ipc --mount sh -c 'chroot "$1" /usr/bin/python3 -I -c "$2" && shift 2 && exec "$@"' sh \
+        "$B/root" "$lo_up" chroot "$B/root" /usr/bin/env -i \
         HOME=/root PATH=/usr/bin LC_ALL=C.UTF-8 TERM=dumb TMPDIR=/tmp \
         SOURCE_DATE_EPOCH="$sde" ROVER_SRCCACHE=/qxd/cache ROVER_LOGDIR=/qxd/logs ROVER_JOBS="$QXD_JOBS" ROVER_KEEP= \
         /usr/bin/sh /qxd/rover/bin/rover build $boot -o /qxd/out "/qxd/recipes/$name" ||
