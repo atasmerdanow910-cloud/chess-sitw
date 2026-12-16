@@ -25,7 +25,7 @@
 | [`rover/`](rover) | пакетный менеджер: хранилище `/qxd/store`, поколения, транзакции и откат, рецепты `QBUILD`, подписанный репозиторий |
 | [`installer/`](installer) | `qxd-install`: «Готовая система» (диск, имя, пароль — всё остальное само), «Собери сам» (меню как у void-installer, LUKS2, разделы, затем chroot) и ручная установка по шагам |
 | [`live/`](live) | live-носители: `mklive.sh --edition base\|desktop` собирает `qxd-base-x86_64.iso` и `qxd-desktop-kde-wm-x86_64.iso` для DVD и флешки (BIOS + UEFI), русское меню Limine, initramfs `qxd-live-init` на C, пакет `qxd-live` |
-| [`recipes/`](recipes) | рецепты пакетов `QBUILD` с патчами: Limine, fastfetch, Font Awesome |
+| [`recipes/`](recipes) | рецепты пакетов `QBUILD` с патчами: runit, util-linux, procps-ng, Limine, fastfetch, Font Awesome |
 | [`theme/`](theme) | `qxd-theme`: космическая тема для всех столов — KDE, Konsole, kitty, fastfetch, GTK, Hyprland, niri, sway, i3, waybar, mako, экран входа SDDM; всё из одной палитры (`gen_theme.py`) |
 | [`session/`](session) | `qxd-session`: как стартует каждый стол из экрана входа — окружение, настройки Qxd для Hyprland/niri/sway/i3 с раскладкой из `system.toml`, панель, обои, уведомления, блокировка, автозапуск |
 | [`profiles/`](profiles) | профили рабочих столов и оконных менеджеров: Plasma, GNOME, XFCE, LXQt, Cinnamon, MATE, Budgie, Hyprland, niri, sway, i3, bspwm, dwm, Openbox |
@@ -37,8 +37,8 @@
 ## Тесты
 
 ```sh
-sh rover/tests/run.sh        # 204 проверки: сборка пакетов, репозиторий, поколения, откат, точки восстановления на Btrfs (root)
-sh system/tests/run.sh       # 54: qxd-boot, восстановление из снимка на настоящем Btrfs, стадии runit, сервисы (root)
+sh rover/tests/run.sh        # 234 проверки: сборка пакетов, репозиторий, поколения, откат, точки восстановления на Btrfs (root)
+sh system/tests/run.sh       # 64: qxd-boot, восстановление из снимка на настоящем Btrfs, стадии runit, сервисы, getty, which (root)
 sh installer/tests/run.sh    # 100: план, оба сценария TUI, настоящая установка на loop (root)
 sh kernel/tests/run.sh       # 95: фрагменты конфига ядра, патчи BORE и BBRv3
 sh kernel/tests/smoke.sh out/arch/x86/boot/bzImage [MODDIR]   # 31: загрузка в QEMU, BORE, BBRv3, sysctl, zram
@@ -65,7 +65,7 @@ SHOTS=КАТАЛОГ sh live/tests/run.sh ...           # и снимки мен
   обрыва питания, подписанный репозиторий, воспроизводимая сборка пакетов из `QBUILD`,
   меню загрузки с параметрами машины (LUKS, гибернация) из `/etc/fstab` и `/etc/crypttab`.
   Источники: архивы и `.zip` по sha256, git-теги по полному хэшу коммита (`git+URL#TAG`),
-  `rover fetch` скачивает их заранее, чтобы сама сборка шла без сети (232 проверки).
+  `rover fetch` скачивает их заранее, чтобы сама сборка шла без сети (234 проверки).
 - **qxd-install** — стартовый экран с двумя сценариями: «Готовая система» (3 экрана: диск,
   имя и пароль, «Установить») и «Собери сам» (меню как у void-installer, затем chroot);
   предварительная проверка до изменения диска, настоящая установка на loop-устройство (btrfs с
@@ -98,9 +98,12 @@ SHOTS=КАТАЛОГ sh live/tests/run.sh ...           # и снимки мен
   Ни одного файла от GCC, ни RUNPATH, ни путей сборочной машины; все программы PIE, RELRO,
   `-z now` (177 проверок).
 - **Stage 2** — `bootstrap/stage2/build.sh` собирает пакеты rover'ом внутри корня Stage 1:
-  у каждого пакета свой overlay, без сети (свои namespace сети, UTS и IPC), с пустым
-  окружением; rover, рецепт и кэш исходников видны только для чтения. Первые пакеты:
-  fastfetch 2.72.0 (21 тест прошёл при сборке) и Font Awesome 7.3.1.
+  у каждого пакета свой overlay, без сети (свои namespace сети, UTS, IPC и монтирования), с
+  пустым окружением; rover, рецепт и кэш исходников видны только для чтения. Собраны:
+  runit 2.3.1, util-linux 2.42.2 (364 теста), procps-ng 4.0.7, rover, qxd-base,
+  fastfetch 2.72.0 (21 тест) и Font Awesome 7.3.1. Корень Stage 1 с этими пакетами
+  загружается в QEMU ядром Qxd: PID 1 — runit, getty на последовательной консоли, у каждой
+  программы в `.comment` — clang 23.1.7 и LLD 23.1.7.
 - **Тема `qxd-theme`** — каждый файл читает его собственная программа (kitty, `sway -C`,
   `i3 -C`, rofi, dunst, picom, fontconfig, glib-compile-schemas); экран входа SDDM работает в
   Qt Quick и проверяется нажатиями клавиш и кликами; каждая иконка панелей есть в шрифтах,
