@@ -1,0 +1,15 @@
+# Profiles of the live test: "base" (always applied) brings qxd-boot and the
+# stand-in runit-init; "desk" marks the Desktop generation.
+name=qxd-profiles
+version=1
+rev=1
+summary="System profiles (live test fixture)"
+license=MIT
+source="profiles"
+sha256="SKIP"
+build_style=custom
+
+do_install() {
+    mkdir -p "$destdir/usr/share/qxd/profiles"
+    cp profiles/*.toml "$destdir/usr/share/qxd/profiles/"
+}

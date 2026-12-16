@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Wallpaper/Images",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Qxd Linux"
+            }
+        ],
+        "Id": "QxdSpace",
+        "License": "MIT",
+        "Name": "Qxd Space",
+        "Name[ru]": "Qxd Космос"
+    }
+}

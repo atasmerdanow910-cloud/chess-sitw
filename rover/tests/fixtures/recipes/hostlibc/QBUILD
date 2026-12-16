@@ -1,0 +1,9 @@
+# Stand-in for the C library and shell of the test host: the fixtures are
+# linked against the host libc, so something in the snapshot must provide it.
+name=hostlibc
+version=1
+rev=1
+summary="C library of the build host (test fixture)"
+license=MIT
+build_style=meta
+provides="so:libc.so.6 so:ld-linux-x86-64.so.2 so:libm.so.6 cmd:sh"

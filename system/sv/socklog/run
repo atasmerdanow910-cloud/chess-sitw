@@ -1,0 +1,3 @@
+#!/bin/sh
+# syslog for the programs that want one: /dev/log into svlogd (socklog package).
+exec chpst -U nobody socklog unix /dev/log

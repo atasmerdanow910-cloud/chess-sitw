@@ -1,0 +1,47 @@
+# The glue of a Qxd system that belongs to no upstream project: qxd-boot (the
+# PID 1 trampoline), the runit stages, the run-script helpers and the services
+# of the base. Services of other packages live in sv/ too (one place to read
+# and test them all); each of those packages installs its own directory.
+name=qxd-base
+version=0.1.0
+rev=1
+summary="Qxd Linux base: qxd-boot, runit stages, core services"
+license=MIT
+url="https://github.com/atasmerdanow910-cloud/chess-sitw"
+build_style=custom
+source="qxd-boot runit bin sv"
+sha256="SKIP SKIP SKIP SKIP"
+depends="runit rover util-linux coreutils kmod eudev"
+activation=boot
+base_services="agetty-tty1 udevd udev-coldplug zram qxd-boot-ok"
+
+do_build() {
+    # shellcheck disable=SC2086 # the flags are word lists
+    $CC $CFLAGS -static -Os -Wall -Wextra -Werror -o qxd-boot/qxd-boot qxd-boot/qxd-boot.c $LDFLAGS
+}
+
+do_install() {
+    install -D -m 755 qxd-boot/qxd-boot "$destdir/usr/lib/qxd/qxd-boot"
+    mkdir -p "$destdir/usr/lib/qxd/runit" "$destdir/etc/runit" "$destdir/usr/share/qxd/sv"
+    for _f in 1 2 3 ctrlaltdel; do
+        install -m 755 "runit/$_f" "$destdir/usr/lib/qxd/runit/$_f"
+        ln -s "/usr/lib/qxd/runit/$_f" "$destdir/etc/runit/$_f"
+    done
+    install -m 644 runit/functions "$destdir/usr/lib/qxd/runit/functions"
+    # runit writes these: they live in /run (see stage 1).
+    ln -s /run/runit/stopit "$destdir/etc/runit/stopit"
+    ln -s /run/runit/reboot "$destdir/etc/runit/reboot"
+    install -D -m 755 bin/qxd-sv-wait "$destdir/usr/bin/qxd-sv-wait"
+    install -D -m 755 bin/which "$destdir/usr/bin/which"
+    install -D -m 755 bin/qxd-sv-log "$destdir/usr/lib/qxd/qxd-sv-log"
+    for _s in $base_services; do cp -a "sv/$_s" "$destdir/usr/share/qxd/sv/"; done
+    for _n in tty2 tty3 tty4 tty5 tty6 ttyS0; do cp -a sv/agetty-tty1 "$destdir/usr/share/qxd/sv/agetty-$_n"; done
+    # modules.dep and friends for every kernel of a generation, made when the
+    # generation is built (kernel packages ship none: DEPMOD=true). Our kmod
+    # keeps the classic /lib/modules: with -b .../usr it finds usr/lib/modules.
+    mkdir -p "$destdir/usr/share/qxd/triggers"
+    cat >"$destdir/usr/share/qxd/triggers/depmod" <<'EOT'
+watch=usr/lib/modules
+exec=for _d in "$QXD_GEN_ROOT"/usr/lib/modules/*/kernel; do [ -d "$_d" ] || continue; _v=${_d%/kernel}; depmod -b "$QXD_GEN_ROOT/usr" "${_v##*/}" || exit 1; done
+EOT
+}

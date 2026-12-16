@@ -1,0 +1,4 @@
+#!/bin/sh
+# Per-user services (turnstile package): at a user's first login, pam_turnstile
+# asks it to start runsvdir ~/.local/share/qxd/sv and the session bus.
+exec turnstiled

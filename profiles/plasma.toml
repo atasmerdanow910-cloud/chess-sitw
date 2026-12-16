@@ -1,0 +1,19 @@
+[profile]
+name = "plasma"
+title = "KDE Plasma 6"
+summary = "KDE Plasma 6: полный рабочий стол, привычный после Windows"
+summary_en = "KDE Plasma 6: a full desktop, familiar after Windows"
+kind = "de"
+weight = "heavy"
+order = 1
+min_ram_mb = 4096
+status = "stable"
+inherits = ["desktop"]
+packages = ["plasma-desktop", "plasma-workspace", "kwin", "systemsettings", "plasma-nm", "plasma-pa", "bluedevil", "powerdevil", "kscreen", "kscreenlocker", "kde-gtk-config", "breeze", "breeze-gtk", "xdg-desktop-portal-kde", "polkit-kde-agent-1", "kwallet-pam", "dolphin", "konsole", "kate", "ark", "spectacle", "gwenview", "okular", "plasma-systemmonitor", "discover"]
+session = "startplasma-wayland"
+session_type = "wayland"
+desktop_names = "KDE"
+portals = ["kde", "gtk"]
+polkit_agent = "polkit-kde-agent-1"
+locker = "kscreenlocker"
+keyring = "kwallet"

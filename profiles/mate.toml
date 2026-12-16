@@ -1,0 +1,19 @@
+[profile]
+name = "mate"
+title = "MATE"
+summary = "Продолжение классического GNOME 2: просто и надёжно"
+summary_en = "The continuation of classic GNOME 2: simple and reliable"
+kind = "de"
+weight = "light"
+order = 6
+min_ram_mb = 1024
+status = "stable"
+inherits = ["desktop"]
+packages = ["mate-session-manager", "marco", "mate-panel", "mate-settings-daemon", "mate-control-center", "mate-power-manager", "mate-screensaver", "mate-polkit", "mate-terminal", "caja", "pluma", "eom", "atril", "network-manager-applet", "xorg-server", "xinit", "xf86-input-libinput", "gnome-keyring"]
+session = "mate-session"
+session_type = "x11"
+desktop_names = "MATE"
+portals = ["gtk"]
+polkit_agent = "mate-polkit"
+locker = "mate-screensaver"
+keyring = "gnome-keyring"

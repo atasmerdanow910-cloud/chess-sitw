@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Install Qxd Linux
+Name[ru]=Установить Qxd Linux
+Comment=Install the ready system on this computer, or build your own
+Comment[ru]=Установить готовую систему на этот компьютер или собрать свою
+Icon=qxd-logo
+Exec=doas qxd-install
+Terminal=true
+Categories=System;

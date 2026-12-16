@@ -1,0 +1,95 @@
+/* Qxd Linux: the bar of Hyprland, niri and sway (package qxd-theme): three
+   islands of tinted glass over the wallpaper. Yours would be
+   ~/.config/waybar/style.css. The icons are Font Awesome 7 (package
+   font-awesome): its Solid face by the name that only Solid has, since at
+   normal weight "Font Awesome 7 Free" would be Regular, with few icons. */
+* {
+    font-family: "Inter", "Font Awesome 7 Free Solid", "Font Awesome 7 Brands", sans-serif;
+    font-size: 13px;
+    min-height: 0;
+    border: none;
+    border-radius: 0;
+}
+
+window#waybar {
+    background: transparent;
+    color: {{fg}};
+}
+
+.modules-left,
+.modules-center,
+.modules-right {
+    background: {{surface.rgba:0.62}};
+    border: 1px solid {{accent.rgba:0.28}};
+    border-radius: 14px;
+    padding: 0 8px;
+}
+
+#image.qxd {
+    padding: 0 4px 0 2px;
+}
+
+#workspaces button {
+    color: {{fg_dim}};
+    padding: 0 8px;
+    margin: 4px 1px;
+    border-radius: 10px;
+}
+
+#workspaces button:hover {
+    background: {{accent.rgba:0.16}};
+    box-shadow: none;
+}
+
+#workspaces button.active,
+#workspaces button.focused {
+    color: {{bg}};
+    background: linear-gradient(90deg, {{accent}}, {{accent2}});
+}
+
+#workspaces button.urgent {
+    color: {{bg}};
+    background: {{c1}};
+}
+
+#window {
+    color: {{fg_dim}};
+    padding: 0 8px;
+}
+
+#clock {
+    color: {{ice}};
+    font-weight: 600;
+    padding: 0 10px;
+}
+
+#pulseaudio, #network, #bluetooth, #cpu, #memory, #battery, #language, #tray {
+    padding: 0 8px;
+}
+
+#language {
+    color: {{accent}};
+    font-weight: 600;
+}
+
+#pulseaudio.muted, #network.disconnected, #bluetooth.off {
+    color: {{fg_dim}};
+}
+
+#battery.warning:not(.charging) {
+    color: {{c3}};
+}
+
+#battery.critical:not(.charging) {
+    color: {{c1}};
+}
+
+tooltip {
+    background: {{surface.rgba:0.94}};
+    border: 1px solid {{accent.rgba:0.35}};
+    border-radius: 10px;
+}
+
+tooltip label {
+    color: {{fg}};
+}

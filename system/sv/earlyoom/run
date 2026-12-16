@@ -1,0 +1,4 @@
+#!/bin/sh
+# Kills the biggest process before the kernel thrashes (earlyoom package).
+exec 2>&1
+exec earlyoom -r 3600 -m 4 -s 10 --avoid '^(runit|runsv|runsvdir|udevd|dbus-daemon|elogind|greetd)$'

@@ -1,0 +1,4 @@
+#!/bin/sh
+# eudev: device events, module autoloading, /dev permissions (elogind's
+# uaccess helper adds ACLs for the active session).
+exec udevd

@@ -1,0 +1,19 @@
+# Qxd Linux (package qxd-theme): defaults of GNOME settings, read by GTK 4,
+# libadwaita through the desktop portal, and GNOME itself.
+[org.gnome.desktop.interface]
+color-scheme='prefer-dark'
+gtk-theme='Adwaita-dark'
+icon-theme='Adwaita'
+cursor-theme='Adwaita'
+font-name='Inter 10'
+document-font-name='Inter 10'
+monospace-font-name='JetBrains Mono 10'
+accent-color='blue'
+
+[org.gnome.desktop.background]
+picture-uri='file:///usr/share/backgrounds/qxd/qxd-space.jpg'
+picture-uri-dark='file:///usr/share/backgrounds/qxd/qxd-space.jpg'
+picture-options='zoom'
+
+[org.gnome.desktop.screensaver]
+picture-uri='file:///usr/share/backgrounds/qxd/qxd-space.jpg'

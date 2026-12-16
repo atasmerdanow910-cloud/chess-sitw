@@ -1,0 +1,7 @@
+[profile]
+name = "desk"
+summary = "Live test desktop"
+kind = "de"
+inherits = ["base"]
+packages = ["live-desk"]
+session = "live-desk-session"

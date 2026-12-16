@@ -1,0 +1,2 @@
+#!/bin/sh
+exec test -e /run/udev/coldplug-done

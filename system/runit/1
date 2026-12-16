@@ -1,0 +1,64 @@
+#!/bin/sh
+# runit stage 1: one-time setup, kept short (the target is well under 300 ms).
+# qxd-boot has mounted /dev, /proc and /run and pointed /run/qxd/booted at
+# the generation being booted. Nothing here stops the boot: a problem is
+# reported and the boot goes on (exit 100 would make runit shut down).
+PATH=/usr/bin
+. /usr/lib/qxd/runit/functions
+
+mount_once proc /proc proc nosuid,noexec,nodev
+mount_once sysfs /sys sys nosuid,noexec,nodev
+mount_once devtmpfs /dev dev mode=0755,nosuid
+mount_once tmpfs /run run mode=0755,nosuid,nodev
+for _d in /dev/pts /dev/shm /run/runit /run/lock /run/user; do
+    [ -d "$_d" ] || mkdir -m 0755 "$_d"
+done
+mount_once devpts /dev/pts devpts mode=0620,gid=5,nosuid,noexec
+mount_once tmpfs /dev/shm shm mode=1777,nosuid,nodev
+mount_once cgroup2 /sys/fs/cgroup cgroup2 nsdelegate,nosuid,nodev,noexec
+[ ! -d /sys/firmware/efi/efivars ] || mount_once efivarfs /sys/firmware/efi/efivars efivarfs nosuid,noexec,nodev
+
+# runit's control files live in /run: /etc/runit/{stopit,reboot} link here.
+: >/run/runit/stopit
+: >/run/runit/reboot
+chmod 0 /run/runit/stopit /run/runit/reboot
+
+modules_load
+
+# The root file system is mounted read-write by the kernel; check and mount
+# the others (ESP, /home and /var subvolumes, /tmp) and the swap file.
+[ ! -x /usr/bin/fsck ] || fsck -A -R -a -T -t noopts=_netdev || warn "fsck reported problems"
+mount -a -t noproc,nosysfs,nodevtmpfs,nonfs,nonfs4,nocifs,nosmbfs -O no_netdev || warn "mount -a failed"
+swapon -a 2>/dev/null || true
+
+# Finish an update cut short by a power loss, then bring /etc, users, tmpfiles
+# and services to the generation qxd-boot picked (after switch --boot, a
+# fallback, or a choice in the boot menu). Needs /home and /var mounted.
+rover recover || warn "rover recover failed"
+rover activate || warn "rover activate failed: /etc and services may lag behind the booted generation"
+
+hostname_set
+sysctl_apply
+# MGLRU keeps what was used in the last second resident: under memory
+# pressure earlyoom or the OOM killer acts instead of the system thrashing.
+[ ! -w /sys/kernel/mm/lru_gen/min_ttl_ms ] || echo 1000 >/sys/kernel/mm/lru_gen/min_ttl_ms
+keymap_set
+random_seed_load
+[ ! -x /usr/bin/ip ] || ip link set lo up || warn "cannot bring up lo"
+
+if [ -s /run/qxd/fallback ]; then
+    printf '\n\033[1;33mQxd: %s\033[0m\n\n' "$(cat /run/qxd/fallback)"
+fi
+
+# qxd.rescue (an entry of the live medium's boot menu): a root shell before
+# any service starts; leaving it goes on with the boot. The live session has
+# no root password; an installed system asks for it (sulogin).
+case " $(cat /proc/cmdline 2>/dev/null) " in
+*" qxd.rescue "*)
+    printf '\nQxd rescue shell: no service runs yet; exit continues the boot.\n' >/dev/console
+    printf 'Оболочка восстановления: сервисы ещё не запущены; exit продолжит загрузку.\n\n' >/dev/console
+    if [ -d /run/qxd/live ]; then sh -l
+    elif command -v sulogin >/dev/null; then sulogin
+    else warn "no sulogin: no rescue shell"; fi </dev/console >/dev/console 2>&1 ;;
+esac
+exit 0

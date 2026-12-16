@@ -1,0 +1,112 @@
+# Qxd Linux: sway as it comes (package qxd-theme, palette "Qxd Space").
+# qxd-session starts sway with this file while you have no
+# ~/.config/sway/config: "qxd-session --export sway" puts a copy there for
+# you to change. The keyboard layouts are those of system.toml.
+
+set $mod Mod4
+set $term kitty
+set $menu fuzzel
+set $files thunar
+set $browser firefox
+
+font pango:Inter 10
+default_border pixel 2
+default_floating_border pixel 2
+gaps inner 6
+gaps outer 6
+floating_modifier $mod normal
+focus_follows_mouse yes
+
+#                       border      background  text        indicator    child_border
+client.focused          #3cc8ff #111829 #d7e3f4 #1e6fd9 #3cc8ff
+client.focused_inactive #26324f #0a0f1c #8a9bb8 #26324f #26324f
+client.unfocused        #26324f #0a0f1c #8a9bb8 #26324f #26324f
+client.urgent           #ff5c7a #ff5c7a #0a0f1c #ff5c7a #ff5c7a
+
+input type:keyboard {
+    xkb_layout @XKB_LAYOUT@
+    xkb_options @XKB_OPTIONS@
+}
+
+input type:touchpad {
+    tap enabled
+    natural_scroll enabled
+    dwt enabled
+}
+
+# Wallpaper, bar, notifications, polkit agent, idle lock, XDG autostart.
+exec qxd-session --autostart
+
+# Programs
+bindsym $mod+Return exec $term
+bindsym $mod+d exec $menu
+bindsym $mod+e exec $files
+bindsym $mod+b exec $browser
+bindsym $mod+l exec loginctl lock-session
+bindsym Print exec grim - | wl-copy
+bindsym $mod+Shift+s exec grim -g "$(slurp)" - | wl-copy
+
+# Windows
+bindsym $mod+q kill
+bindsym $mod+Left focus left
+bindsym $mod+Down focus down
+bindsym $mod+Up focus up
+bindsym $mod+Right focus right
+bindsym $mod+Shift+Left move left
+bindsym $mod+Shift+Down move down
+bindsym $mod+Shift+Up move up
+bindsym $mod+Shift+Right move right
+bindsym $mod+f fullscreen
+bindsym $mod+v floating toggle
+bindsym $mod+space focus mode_toggle
+bindsym $mod+a focus parent
+bindsym $mod+s layout stacking
+bindsym $mod+w layout tabbed
+bindsym $mod+t layout toggle split
+bindsym $mod+h splith
+bindsym $mod+j splitv
+bindsym $mod+Shift+minus move scratchpad
+bindsym $mod+minus scratchpad show
+bindsym $mod+Shift+c reload
+bindsym $mod+Shift+e exec swaynag -t warning -m 'Leave sway? / Выйти из sway?' -B 'Yes / Да' 'swaymsg exit'
+
+# Workspaces 1-9
+bindsym $mod+1 workspace number 1
+bindsym $mod+2 workspace number 2
+bindsym $mod+3 workspace number 3
+bindsym $mod+4 workspace number 4
+bindsym $mod+5 workspace number 5
+bindsym $mod+6 workspace number 6
+bindsym $mod+7 workspace number 7
+bindsym $mod+8 workspace number 8
+bindsym $mod+9 workspace number 9
+bindsym $mod+Shift+1 move container to workspace number 1
+bindsym $mod+Shift+2 move container to workspace number 2
+bindsym $mod+Shift+3 move container to workspace number 3
+bindsym $mod+Shift+4 move container to workspace number 4
+bindsym $mod+Shift+5 move container to workspace number 5
+bindsym $mod+Shift+6 move container to workspace number 6
+bindsym $mod+Shift+7 move container to workspace number 7
+bindsym $mod+Shift+8 move container to workspace number 8
+bindsym $mod+Shift+9 move container to workspace number 9
+
+mode "resize" {
+    bindsym Left resize shrink width 20px
+    bindsym Down resize grow height 20px
+    bindsym Up resize shrink height 20px
+    bindsym Right resize grow width 20px
+    bindsym Return mode "default"
+    bindsym Escape mode "default"
+}
+bindsym $mod+r mode "resize"
+
+# Sound and brightness keys (also on the lock screen)
+bindsym --locked XF86AudioRaiseVolume exec wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+
+bindsym --locked XF86AudioLowerVolume exec wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-
+bindsym --locked XF86AudioMute exec wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle
+bindsym --locked XF86AudioMicMute exec wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle
+bindsym --locked XF86MonBrightnessUp exec brightnessctl set 5%+
+bindsym --locked XF86MonBrightnessDown exec brightnessctl set 5%-
+
+# Snippets of packages (the portal environment and the like).
+include /etc/sway/config.d/*

@@ -1,0 +1,20 @@
+#!/bin/sh
+# Confirms this boot (rover boot-ok) once the system has been up for 30
+# seconds: the display manager, or else the first getty, ran that long
+# without being restarted. Until a generation is confirmed, qxd-boot counts
+# its boot attempts and after two failures starts the last good one.
+exec 2>&1
+SVDIR=${SVDIR:-/var/service}
+[ ! -e /run/qxd/boot-ok ] || exec sleep infinity
+for _s in greetd sddm lightdm agetty-tty1; do
+    [ ! -e "$SVDIR/$_s" ] || break
+done
+while :; do
+    _up=$(sv status "$SVDIR/$_s" 2>/dev/null | sed -n 's/^run: [^:]*: (pid [0-9]*) \([0-9]*\)s.*/\1/p')
+    [ "${_up:-0}" -lt 30 ] || break
+    sleep 5
+done
+rover boot-ok || exit 1
+: >/run/qxd/boot-ok
+echo "boot confirmed ($_s up for ${_up}s)"
+exec sleep infinity

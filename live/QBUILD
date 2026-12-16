@@ -1,0 +1,30 @@
+# The live session of the Qxd Linux medium (live/mklive.sh): the live init
+# (qxd-live-init, which mklive.sh puts into the initramfs of the medium), a
+# password-less doas for the live user, the greeting with the next steps and
+# the "Install Qxd Linux" icon on the desktop. Only the live configs
+# (live/base.toml, live/desktop.toml) name this package; qxd-install leaves
+# it out of the systems it installs.
+name=qxd-live
+version=0.1.0
+rev=1
+summary="Qxd Linux live session: live init, installer icon, greeting"
+license=MIT
+url="https://github.com/atasmerdanow910-cloud/chess-sitw"
+build_style=custom
+source="init files"
+sha256="SKIP SKIP"
+depends="qxd-install opendoas"
+
+do_build() {
+    # shellcheck disable=SC2086 # the flags are word lists
+    $CC $CFLAGS -static -Os -Wall -Wextra -Werror -o init/qxd-live-init init/qxd-live-init.c $LDFLAGS
+}
+
+do_install() {
+    install -D -m 755 init/qxd-live-init "$destdir/usr/lib/qxd/qxd-live-init"
+    install -D -m 644 files/doas.conf "$destdir/usr/share/qxd/etc-defaults/doas.conf"
+    install -D -m 644 files/motd "$destdir/usr/share/qxd/etc-defaults/motd"
+    install -D -m 644 files/qxd-install.desktop "$destdir/usr/share/applications/qxd-install.desktop"
+    # On the desktop of the live user (the home is made from skel at each boot).
+    install -D -m 755 files/qxd-install.desktop "$destdir/usr/share/qxd/skel/Desktop/qxd-install.desktop"
+}

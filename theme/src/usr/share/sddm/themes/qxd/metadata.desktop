@@ -1,0 +1,14 @@
+[SddmGreeterTheme]
+Name=Qxd Space
+Description=The login screen of Qxd Linux: deep space and tinted glass
+Author=Qxd Linux
+License=MIT
+Type=sddm-theme
+Version=1.0
+Website=https://github.com/atasmerdanow910-cloud/chess-sitw
+Screenshot=preview.jpg
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=qxd
+Theme-API=2.0
+QtVersion=6

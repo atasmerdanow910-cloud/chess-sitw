@@ -1,0 +1,22 @@
+%{
+/* Stage 1 test: a perfect hash table from gperf. Says for each argument
+ * whether it is one of the words below. */
+#include <stdio.h>
+#include <string.h>
+%}
+%language=ANSI-C
+%define lookup-function-name is_keyword
+%readonly-tables
+%%
+runit
+rover
+clang
+glibc
+%%
+int main(int argc, char **argv)
+{
+    for (int i = 1; i < argc; i++)
+        printf("%s%s=%s", i > 1 ? " " : "", argv[i], is_keyword(argv[i], strlen(argv[i])) ? "yes" : "no");
+    printf("\n");
+    return 0;
+}

@@ -1,0 +1,59 @@
+# Schema of /etc/qxd/system.toml: <key> <type> [allowed values... | ~regex]
+# A ~regex must match the whole value (POSIX ERE, no {m,n}).
+# '*' matches exactly one key segment. Unknown keys are errors, not warnings.
+system                       table
+system.hostname              str   ~[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?
+system.timezone              str   ~[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*
+system.locale                str   ~[A-Za-z0-9_.@-]+
+system.keymap                str   ~[A-Za-z0-9_.,-]+
+system.console_font          str   ~[A-Za-z0-9_.+-]+
+system.kernel                str   linux linux-lts none
+system.kernel_cmdline        arr
+system.channel               str   stable testing bleeding
+system.isa                   str   x86-64 x86-64-v3
+system.generations_keep      int
+boot                         table
+boot.loader                  str   limine none
+boot.timeout                 int
+boot.auto_rollback           bool
+boot.esp                     str
+storage                      table
+storage.filesystem           str   btrfs ext4 xfs
+storage.snapshots            bool
+storage.snapshots_keep       int
+storage.zram_size            str
+storage.zram_algorithm       str   zstd lz4 lzo-rle
+hardware                     table
+hardware.gpu                 arr
+hardware.firmware            arr
+hardware.microcode           str   intel amd none
+hardware.bluetooth           bool
+hardware.laptop              bool
+desktop                      table
+desktop.profile              str
+desktop.sessions             arr
+desktop.display_manager      str   greetd sddm none
+desktop.autologin            str
+services                     table
+services.enable              arr
+services.disable             arr
+packages                     table
+packages.install             arr
+packages.remove              arr
+users.*                      table
+users.*.full_name            str
+users.*.groups               arr
+users.*.shell                str
+users.*.uid                  int
+repo                         table
+repo.url                     arr
+repo.keys                    arr
+repo.snapshot                str
+build                        table
+build.enable                 bool
+build.cflags_extra           str
+build.lto                    str   thin full off
+build.rebuild                arr
+build.options.*              table
+build.options.*.enable       arr
+build.options.*.disable      arr

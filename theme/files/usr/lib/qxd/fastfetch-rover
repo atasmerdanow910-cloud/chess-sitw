@@ -1,0 +1,48 @@
+#!/bin/sh
+# Qxd Linux (package qxd-theme): the lines of fastfetch about rover.
+#
+#   fastfetch-rover generation   the running generation and how many packages
+#   fastfetch-rover rollback     what the boot menu offers to go back to
+#
+# Where Qxd is not installed (a build root, a container) it prints nothing,
+# and fastfetch leaves the line out.
+gens=${QXD_GENS:-/qxd/gens} snaps=${QXD_SNAPSHOTS:-/.snapshots} run=${QXD_RUN:-/run/qxd}
+
+# plural N WORD: "1 generation", "3 generations"
+plural() { if [ "$1" -eq 1 ]; then printf '%s %s' "$1" "$2"; else printf '%s %ss' "$1" "$2"; fi; }
+
+g=$(readlink "$run/booted" 2>/dev/null) || g=$(readlink "$gens/current" 2>/dev/null) || exit 0
+g=${g##*/}
+case $g in '' | *[!0-9]*) exit 0 ;; esac
+[ -f "$gens/$g/packages" ] || exit 0
+
+case ${1:-} in
+generation)
+    n=$(wc -l <"$gens/$g/packages" | tr -d ' ')
+    next=$(readlink "$gens/current" 2>/dev/null) || next=$g
+    next=${next##*/}
+    if [ "$next" = "$g" ]; then
+        printf '%s · %s\n' "$g" "$(plural "$n" package)"
+    else
+        printf '%s · %s (next boot: %s)\n' "$g" "$(plural "$n" package)" "$next"
+    fi ;;
+rollback)
+    older=0
+    for d in "$gens"/*; do
+        d=${d##*/}
+        case $d in '' | *[!0-9]*) continue ;; esac
+        [ "$d" -ge "$g" ] || older=$((older + 1))
+    done
+    points=0
+    for i in "$snaps"/*.info; do
+        [ -d "${i%.info}" ] && points=$((points + 1))
+    done
+    if [ "$points" -gt 0 ]; then
+        printf '%s, %s in the boot menu\n' "$(plural "$older" "older generation")" "$(plural "$points" "restore point")"
+    elif [ "$older" -gt 0 ]; then
+        printf '%s in the boot menu\n' "$(plural "$older" "older generation")"
+    fi ;;
+*)
+    echo "usage: fastfetch-rover generation|rollback" >&2
+    exit 2 ;;
+esac

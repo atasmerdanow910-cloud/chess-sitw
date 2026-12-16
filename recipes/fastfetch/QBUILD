@@ -1,0 +1,34 @@
+# fastfetch: what the system is, next to the Qxd planet. qxd-theme sets it up
+# for everyone: /etc/xdg/fastfetch/config.jsonc draws the planet from
+# /usr/share/qxd/fastfetch/logo.ans and shows the generation and the restore
+# points of rover. Most of what it reports comes from /proc and /sys; the
+# libraries of makedepends add the screen (Wayland, XCB, DRM), the GPU
+# (Vulkan, EGL, OpenCL, VA-API) and the desktop settings (GIO, dconf, D-Bus),
+# and are opened at run time only when they are installed.
+name=fastfetch
+version=2.72.0
+rev=1
+summary="Fast system information tool"
+license=MIT
+url=https://github.com/fastfetch-cli/fastfetch
+# GitHub's archives are not served to the build farm; the tag is checked by
+# the commit it points at.
+source="git+https://github.com/fastfetch-cli/fastfetch.git#$version"
+sha256="27b8f8bb21f19241b7b68f79af49f35ad61f4edc"
+build_style=cmake
+makedepends="cmake ninja pkgconf linux-headers zlib-dev wayland-dev libxcb-dev libxrandr-dev
+    libdrm-dev libva-dev vulkan-headers mesa-dev ocl-icd-dev glib-dev dconf-dev dbus-dev
+    sqlite-dev elfutils-dev"
+# A release build (no git suffix in the version), without the second
+# program flashfetch; rover's options decide LTO. Not for Qxd: the RPM
+# database, Enlightenment's eet, ImageMagick 6 and the VDPAU of old drivers.
+configure_args="-DSET_TWEAK=OFF -DBUILD_FLASHFETCH=OFF -DBUILD_TESTS=ON -DENABLE_LTO=OFF
+    -DENABLE_RPM=OFF -DENABLE_EET=OFF -DENABLE_IMAGEMAGICK6=OFF -DENABLE_VDPAU=OFF
+    -DENABLE_EMBEDDED_PCIIDS=OFF -DENABLE_EMBEDDED_AMDGPUIDS=OFF"
+options="+lto"
+
+do_check() {
+    ctest --test-dir build --output-on-failure -j "$JOBS"
+    # The program itself, on the build machine's /proc and /sys.
+    ./build/fastfetch --pipe -s os:kernel:cpu:memory --logo none
+}

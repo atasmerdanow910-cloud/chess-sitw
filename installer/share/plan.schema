@@ -1,0 +1,44 @@
+# Schema of an installation plan (plan.toml): what qxd-install does to the
+# disks. The installed system itself is described by the system.toml that
+# qxd-install generates from the plan (see lib/plan.sh: plan_system_toml).
+install                      table
+install.mode                 str   desktop base
+install.source               str   medium network
+install.disk                 str
+install.wipe                 bool
+install.firmware             str   auto uefi bios
+install.filesystem           str   btrfs ext4 xfs
+install.encrypt              bool
+install.cipher               str   auto aes-xts-plain64 xchacha12,aes-adiantum-plain64
+install.esp_size_mib         int
+install.swap                 str   zram zram+file none
+install.swapfile_mib         int
+install.mount_options        arr
+install.root_partition       str
+install.esp_partition        str
+install.format_esp           bool
+system                       table
+system.hostname              str   ~[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?
+system.timezone              str   ~[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*
+system.locale                str   ~[A-Za-z0-9_.@-]+
+system.keymap                str   ~[A-Za-z0-9_.,-]+
+system.kernel                str   linux linux-lts
+system.channel               str   stable testing bleeding
+system.isa                   str   auto x86-64 x86-64-v3
+system.kernel_cmdline        arr
+desktop                      table
+desktop.profile              str
+desktop.autologin            bool
+user                         table
+user.name                    str
+user.full_name               str
+user.password_hash           str
+user.root_password_hash      str
+packages                     table
+packages.install             arr
+services                     table
+services.enable              arr
+services.disable             arr
+repo                         table
+repo.url                     str
+repo.key                     str

@@ -1,0 +1,22 @@
+# What the live test boots after qxd-live-init: the real qxd-boot and
+# live-check.c as runit-init. run.sh copies both sources here.
+name=live-base
+version=1
+rev=1
+summary="qxd-boot and a stand-in runit-init (live test fixture)"
+license=MIT
+source="qxd-boot.c live-check.c"
+sha256="SKIP SKIP"
+build_style=custom
+
+do_build() {
+    # shellcheck disable=SC2086 # the flags are word lists
+    $CC $CFLAGS -static -Os -o qxd-boot qxd-boot.c $LDFLAGS
+    # shellcheck disable=SC2086
+    $CC $CFLAGS -static -Os -o runit-init live-check.c $LDFLAGS
+}
+
+do_install() {
+    install -D -m 755 qxd-boot "$destdir/usr/lib/qxd/qxd-boot"
+    install -D -m 755 runit-init "$destdir/usr/bin/runit-init"
+}

@@ -1,0 +1,15 @@
+# Limine: the boot loader of installed Qxd systems (rover writes its menu, one
+# entry per generation) and of the live media (live/mklive.sh). Built by
+# clang and lld (TOOLCHAIN_FOR_TARGET=llvm); patches/ adds the key
+# interface_countdown_text, so a Russian menu has no English line left.
+name=limine
+version=12.11.3
+rev=1
+summary="Limine boot loader for BIOS and UEFI"
+license=BSD-2-Clause
+url=https://github.com/limine-bootloader/limine
+source="https://github.com/limine-bootloader/limine/releases/download/v$version/limine-$version.tar.xz"
+sha256="5e910a82d49cd5006d7ef4cefdeed4851d1bfb0d47429a637910399b12d852f3"
+build_style=gnu
+makedepends="nasm mtools"
+configure_args="--enable-bios --enable-bios-cd --enable-bios-pxe --enable-uefi-x86-64 --enable-uefi-cd TOOLCHAIN_FOR_TARGET=llvm"

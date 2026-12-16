@@ -1,0 +1,23 @@
+name=qxd-base
+version=1
+rev=1
+summary="Base system (test fixture)"
+license=MIT
+build_style=custom
+depends="hostlibc"
+sysusers="u:demo-daemon:-:/var/lib/demo g:wheel:10 g:audio:- g:video:-"
+tmpfiles="d:/var/lib/demo:0750:demo-daemon:demo-daemon"
+
+do_install() {
+    mkdir -p "$destdir/etc" "$destdir/usr/share/qxd/sv/getty-demo/log" "$destdir/usr/share/qxd/skel"
+    echo "Welcome to Qxd" >"$destdir/etc/motd"
+    printf '#!/bin/sh\nexec sleep 1000\n' >"$destdir/usr/share/qxd/sv/getty-demo/run"
+    printf '#!/bin/sh\nexec svlogd -tt /var/log/getty-demo\n' >"$destdir/usr/share/qxd/sv/getty-demo/log/run"
+    chmod 755 "$destdir/usr/share/qxd/sv/getty-demo/run" "$destdir/usr/share/qxd/sv/getty-demo/log/run"
+    echo 'export EDITOR=nano' >"$destdir/usr/share/qxd/skel/.profile"
+    # Stands in for qxd-boot: rover offers restore points only with a
+    # qxd-boot that knows qxd.restore.
+    mkdir -p "$destdir/usr/lib/qxd"
+    printf '#!/bin/sh\n# qxd-boot stand-in (knows qxd.restore=NAME)\nexit 0\n' >"$destdir/usr/lib/qxd/qxd-boot"
+    chmod 755 "$destdir/usr/lib/qxd/qxd-boot"
+}

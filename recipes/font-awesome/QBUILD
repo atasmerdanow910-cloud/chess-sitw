@@ -1,0 +1,33 @@
+# Font Awesome Free: the icons of the bars of Qxd (waybar, i3bar with
+# i3status) and of many programs. The OpenType fonts of the official desktop
+# release: "Font Awesome 7 Free" (Solid, also named "Font Awesome 7 Free
+# Solid", and Regular) and "Font Awesome 7 Brands". qxd-theme names the
+# Solid face by that name: at normal weight fontconfig would otherwise pick
+# Regular, which has few icons.
+name=font-awesome
+version=7.3.1
+rev=1
+summary="Font Awesome Free icon fonts (Solid, Regular, Brands)"
+license="OFL-1.1 AND CC-BY-4.0"
+url=https://fontawesome.com
+source="https://github.com/FortAwesome/Font-Awesome/releases/download/$version/fontawesome-free-$version-desktop.zip"
+sha256="c61edde261707f33376a28e9a30bb8c70c1a20bf0bd975206b809f3b3b70add5"
+wrksrc="fontawesome-free-$version-desktop"
+build_style=custom
+
+do_install() {
+    for f in otfs/*.otf; do
+        install -Dm644 "$f" "$destdir/usr/share/fonts/font-awesome/${f##*/}"
+    done
+    install -Dm644 LICENSE.txt "$destdir/usr/share/licenses/$name/LICENSE.txt"
+}
+
+do_check() {
+    # The three faces of the release, and nothing else in otfs/.
+    set -- otfs/*.otf
+    [ $# -eq 3 ] || { echo "expected 3 fonts in otfs/, found $#" >&2; return 1; }
+    for f in "Font Awesome 7 Free-Solid-900" "Font Awesome 7 Free-Regular-400" "Font Awesome 7 Brands-Regular-400"; do
+        # An OpenType font with CFF outlines starts with "OTTO".
+        [ "$(head -c 4 "otfs/$f.otf")" = OTTO ] || { echo "not an OpenType font: $f.otf" >&2; return 1; }
+    done
+}

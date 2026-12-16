@@ -1,0 +1,20 @@
+#!/bin/sh
+# qxd-sv-wait SERVICE...: the only ordering between services. For run
+# scripts: waits up to QXD_SV_WAIT seconds (default 10) until every SERVICE
+# is up and passes its check script; otherwise says which one is missing and
+# exits 1, so runsv starts the caller again a second later.
+#
+#   #!/bin/sh
+#   qxd-sv-wait dbus || exit 1
+#   exec elogind
+export SVDIR="${SVDIR:-/var/service}"
+for _s in "$@"; do
+    if [ ! -e "$SVDIR/$_s" ]; then
+        echo "qxd-sv-wait: service $_s is not enabled (rover: services.enable)" >&2
+        exit 1
+    fi
+    sv -w "${QXD_SV_WAIT:-10}" check "$_s" >/dev/null 2>&1 || {
+        echo "qxd-sv-wait: waiting for $_s" >&2
+        exit 1
+    }
+done

@@ -1,0 +1,32 @@
+# The ready system ("1" on the start screen) as a plan: the whole disk, Btrfs
+# with snapshots, KDE Plasma; packages from the live medium, no network.
+# Run:  qxd-install --plan desktop.toml --yes      (--dry-run to preview)
+[install]
+mode = "desktop"
+source = "medium"
+disk = "/dev/nvme0n1"
+wipe = true
+filesystem = "btrfs"
+encrypt = false
+
+[system]
+hostname = "mars"
+timezone = "Europe/Moscow"
+locale = "ru_RU.UTF-8"
+keymap = "ru"
+
+[desktop]
+profile = "plasma"
+
+[user]
+name = "alex"
+full_name = "Alex"
+# The example password is "qxd": change it at the first login (passwd).
+# Make your own hash with: openssl passwd -6   (never a plain password here)
+password_hash = "$6$qxdexample$uEaeD/S8WD9JBNvA1DA.McL4IyJOv6x8YxgChh4AR9/mXDA.1NUc9JhYVKqt5j7x7cMW0SGfCXIzSHBLkf7zk/"
+
+# The mirror the installed system updates from (source = "medium" only says
+# where the installer itself takes the packages from).
+[repo]
+url = "https://repo.example/qxd"
+key = "/usr/share/qxd/keys/qxd.pub"

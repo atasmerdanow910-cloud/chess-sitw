@@ -1,0 +1,5 @@
+[profile]
+name = "base"
+summary = "Base system"
+packages = ["qxd-base"]
+services = ["getty-demo"]

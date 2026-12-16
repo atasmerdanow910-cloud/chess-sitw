@@ -1,0 +1,26 @@
+# Config values -> packages and services.
+[gpu.virtio]
+packages = []
+
+[gpu.intel]
+packages = ["no-such-intel-driver"]
+
+[storage.ext4]
+packages = []
+
+[storage.btrfs]
+packages = []
+
+[kernel.linux]
+packages = ["linux"]
+
+[loader.limine]
+packages = ["limine"]
+
+[bluetooth]
+packages = []
+services = []
+
+[display_manager.sddm]
+packages = ["sddm"]
+services = ["sddm"]

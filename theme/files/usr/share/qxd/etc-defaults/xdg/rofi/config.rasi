@@ -1,0 +1,10 @@
+/* Qxd Linux: the program menu of i3 (package qxd-theme); yours would be
+   ~/.config/rofi/config.rasi. */
+configuration {
+    modi: "drun,run,window";
+    show-icons: true;
+    terminal: "kitty";
+    drun-display-format: "{name}";
+}
+
+@theme "/usr/share/qxd/session/rofi/qxd.rasi"

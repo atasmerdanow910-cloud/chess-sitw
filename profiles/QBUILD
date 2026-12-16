@@ -1,0 +1,18 @@
+# The profiles of system.toml ([desktop] profile and sessions), versioned
+# with the packages they name, and the session files of the login screen
+# made from them (mksessions.sh).
+name=qxd-profiles
+version=0.2.0
+rev=1
+summary="Qxd Linux system profiles and login screen sessions"
+license=MIT
+url="https://github.com/atasmerdanow910-cloud/chess-sitw"
+build_style=custom
+source="."
+sha256="SKIP"
+
+do_install() {
+    mkdir -p "$destdir/usr/share/qxd/profiles"
+    cp ./*.toml "$destdir/usr/share/qxd/profiles/"
+    sh ./mksessions.sh . "$destdir"
+}

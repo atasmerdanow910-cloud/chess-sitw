@@ -1,0 +1,13 @@
+# Fake window manager: a second session next to the "tiny" desktop.
+name=tinywm
+version=1
+rev=1
+summary="Tiny window manager (test fixture)"
+license=MIT
+build_style=custom
+
+do_install() {
+    mkdir -p "$destdir/usr/share/wayland-sessions"
+    printf '[Desktop Entry]\nName=tinywm\nExec=tinywm\nType=Application\n' \
+        >"$destdir/usr/share/wayland-sessions/tinywm.desktop"
+}

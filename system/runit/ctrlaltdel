@@ -1,0 +1,5 @@
+#!/bin/sh
+# Ctrl-Alt-Del: a clean reboot through stage 3.
+PATH=/usr/bin
+chmod 100 /run/runit/reboot /run/runit/stopit
+echo "Ctrl-Alt-Del: rebooting" | wall 2>/dev/null || true

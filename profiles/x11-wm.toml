@@ -1,0 +1,10 @@
+# Общее для оконных менеджеров X11.
+[profile]
+name = "x11-wm"
+kind = "part"
+inherits = ["desktop"]
+packages = [
+    "xorg-server", "xinit", "xf86-input-libinput", "xrandr", "xsetroot",
+    "picom", "dunst", "feh", "xss-lock", "i3lock", "kitty", "rofi",
+    "polkit-gnome", "gnome-keyring", "pavucontrol", "brightnessctl", "thunar",
+]

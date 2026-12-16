@@ -1,0 +1,106 @@
+# What the bootstrap downloads, and how each download is checked.
+# One line per source: NAME KIND CHECK URL
+#
+#   KIND tar   a release tarball; CHECK is its sha256
+#   KIND git   a tag of a git repository (URL#TAG); CHECK is the commit id the
+#              tag must point at
+#
+# CHECK "-" means not recorded yet: fetch.sh refuses that source until someone
+# has checked the upstream signature and written the value here. A value is
+# only ever copied from a check, never typed from memory.
+#
+# How the values below were obtained (December 2026, in a build sandbox whose
+# network allows GitHub and the Ubuntu archive but not kernel.org,
+# sourceware.org, ftp.gnu.org or the hosts that publish the release keys):
+# - llvm-project: sha256 of the release tarball as downloaded from GitHub. Its
+#   detached signature (.sig) is not checked yet: check it against the LLVM
+#   release keys before the first release.
+# - linux: shallow clone of gregkh/linux (the stable tree's GitHub mirror),
+#   tag v7.3.9 = tag object a4f8e73382b6758ab356bb445ba5c7a509889f1b, signed
+#   by Greg Kroah-Hartman; the tag signature is not checked yet either.
+# - glibc, terminus and the Stage 1 sources from archive.ubuntu.com: the
+#   upstream release tarballs, byte for byte, as the Ubuntu archive keeps
+#   them (pool/.../NAME_VERSION.orig.tar.*). bootstrap/ubuntu-src.sh checks
+#   the chain and prints the line: dists/devel/InRelease against the Ubuntu
+#   archive key (gpgv, F6ECB3762474EDA9D21B7022871920D1991BC93C); Sources.xz
+#   against the SHA512 in InRelease; the tarball against the SHA512 in
+#   Sources; and, where the packaging ships them, against the upstream
+#   signature (.orig.tar.*.asc) with the key in debian/upstream/signing-key.asc.
+#   glibc: good signature by the glibc release manager Andreas K. Huettel,
+#   signing subkey FD19E6D31B192EE4DC63EAD3DC2B16215ED5412A of primary key
+#   35B17DF5752577CA0C541CEB94BFDF4484AD142F (the packaging's copy of the
+#   key had expired by the signing date; the Ubuntu chain holds regardless).
+#   glibc 2.44 is the first release that builds with clang (NEWS:
+#   "experimental", clang >= 18). The same file is on
+#   sourceware.org/pub/glibc and ftp.gnu.org/gnu/glibc.
+#   Terminus (the font of the boot menu, SIL OFL 1.1) has no upstream
+#   signature; the Ubuntu chain is its check.
+# - limine: sha256 of the release tarball as downloaded from GitHub (the boot
+#   loader of installed systems and of the live medium); its signature is not
+#   checked yet.
+llvm-project-23.1.7.src.tar.xz tar dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/llvm-project-23.1.7.src.tar.xz
+linux-7.3.9 git d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5 https://github.com/gregkh/linux.git#v7.3.9
+glibc-2.44.tar.xz tar 37f600f2bef3c5e8300147059568b2a2e40a7ad6ccc65ce942556d49429cc667 https://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.44.orig.tar.xz
+limine-12.11.3.tar.xz tar 5e910a82d49cd5006d7ef4cefdeed4851d1bfb0d47429a637910399b12d852f3 https://github.com/limine-bootloader/limine/releases/download/v12.11.3/limine-12.11.3.tar.xz
+terminus-font-4.49.tar.gz tar d844fa91cf89ef9703cd0441748993f62c14051307843022d1c5e15388a27cff https://archive.ubuntu.com/ubuntu/pool/universe/x/xfonts-terminus/xfonts-terminus_4.49.orig.tar.gz
+#
+# Stage 1 (bootstrap/stage1): the tools of a self-hosting root. From the
+# Ubuntu archive, each line printed by bootstrap/ubuntu-src.sh after the
+# chain above. Upstream signature good (packaging's key, or the same key from
+# another package's debian/upstream/signing-key.asc): coreutils (Pádraig
+# Brady), diffutils and grep (Jim Meyering), findutils (James Youngman),
+# patch (Andreas Gruenbacher), m4 (Eric Blake), ncurses (Thomas E. Dickey),
+# openssl (OpenSSL), file (Christos Zoulas; the packaging's copy of the key
+# had expired by the signing date), automake (Kamila Szewczyk), gettext
+# (Bruno Haible), texinfo (Gavin Smith). The others have no upstream
+# signature in the archive: the Ubuntu chain is their check. Debian
+# recompressed bash (upstream ships .tar.gz) and repacked tar, make, bison and
+# gawk without their GFDL manuals (+dfsg; gawk's version does not say so, its
+# debian/copyright has Files-Excluded: doc/*.texi doc/*.info): the program
+# sources are upstream's, but those four could not be compared with upstream
+# here (ftp.gnu.org is not reachable). Not taken: libtool 2.6.2, whose
+# .orig.tar.xz does NOT match the upstream signature its own packaging ships
+# (gpgv: BADSIG, key FA26CA784BE188927F22B99F6570EA01146F7354); nothing in
+# stage 1 needs it.
+# zlib and zstd come from their GitHub releases instead of Debian's repacks:
+# every file the Ubuntu-signed repack keeps (zlib 1.3.dfsg+really1.3.2,
+# libzstd 1.5.7+dfsg) is byte-identical in the GitHub tarball; the rest
+# (zlib contrib/ and old platforms, zstd Windows and CI files) is not built.
+zlib-1.3.2.tar.xz tar d7a0654783a4da529d1bb793b7ad9c3318020af77667bcae35f95d0e42a792f3 https://github.com/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.xz
+zstd-1.5.7.tar.gz tar eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3 https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz
+xz-5.8.3.tar.xz tar fff1ffcf2b0da84d308a14de513a1aa23d4e9aa3464d17e64b9714bfdd0bbfb6 https://archive.ubuntu.com/ubuntu/pool/main/x/xz-utils/xz-utils_5.8.3.orig.tar.xz
+bzip2-1.0.8.tar.gz tar ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269 https://archive.ubuntu.com/ubuntu/pool/main/b/bzip2/bzip2_1.0.8.orig.tar.gz
+ncurses-6.6+20260608.tar.gz tar 3b91eb714ba61b9ebfcfe09cf8e7c1c45cf2e8a6282f5887fb942db514ae93bd https://archive.ubuntu.com/ubuntu/pool/main/n/ncurses/ncurses_6.6+20260608.orig.tar.gz
+readline-8.3.tar.gz tar fe5383204467828cd495ee8d1d3c037a7eba1389c22bc6a041f627976f9061cc https://archive.ubuntu.com/ubuntu/pool/main/r/readline/readline_8.3.orig.tar.gz
+bash-5.3.tar.xz tar a70de6bb41f5e192534a5a1836b1d7fad9a8d4818a6e1506d70f38441552c17a https://archive.ubuntu.com/ubuntu/pool/main/b/bash/bash_5.3.orig.tar.xz
+coreutils-9.10.tar.xz tar 16535a9adf0b10037364e2d612aad3d9f4eca3a344949ced74d12faf4bd51d25 https://archive.ubuntu.com/ubuntu/pool/main/c/coreutils/coreutils_9.10.orig.tar.xz
+findutils-4.11.0.tar.xz tar bfd19cb06cc71f3352d567e90284d8cdac02ac89774bbeadf0b533b0c11432fd https://archive.ubuntu.com/ubuntu/pool/main/f/findutils/findutils_4.11.0.orig.tar.xz
+grep-3.12.tar.xz tar 2649b27c0e90e632eadcd757be06c6e9a4f48d941de51e7c0f83ff76408a07b9 https://archive.ubuntu.com/ubuntu/pool/main/g/grep/grep_3.12.orig.tar.xz
+sed-4.9.tar.xz tar 6e226b732e1cd739464ad6862bd1a1aba42d7982922da7a53519631d24975181 https://archive.ubuntu.com/ubuntu/pool/main/s/sed/sed_4.9.orig.tar.xz
+gawk-5.3.2.tar.xz tar 3b2a95bc6de68e2dc833ce547e366d62001274f8b892c6424f34f70d321cda70 https://archive.ubuntu.com/ubuntu/pool/main/g/gawk/gawk_5.3.2.orig.tar.xz
+tar-1.35+dfsg.tar.xz tar 9ae57e981c1e73c0eebc2b26c9b0c4497fe310ef1d516ea430efb5470b71f7a8 https://archive.ubuntu.com/ubuntu/pool/main/t/tar/tar_1.35+dfsg.orig.tar.xz
+gzip-1.14.tar.xz tar 01a7b881bd220bfdf615f97b8718f80bdfd3f6add385b993dcf6efd14e8c0ac6 https://archive.ubuntu.com/ubuntu/pool/main/g/gzip/gzip_1.14.orig.tar.xz
+make-dfsg-4.4.1.tar.xz tar 3b16b00ea1079af9f8096bbc71ff7cc00c249fc6a862003da3c42308a0adb0fe https://archive.ubuntu.com/ubuntu/pool/main/m/make-dfsg/make-dfsg_4.4.1.orig.tar.xz
+patch-2.8.1.tar.xz tar 3240c7959c5347c8ed347e3c4201c0337bf4240d5cf09d68889e58eeaba30e17 https://archive.ubuntu.com/ubuntu/pool/main/p/patch/patch_2.8.1.orig.tar.xz
+m4-1.4.21.tar.xz tar f25c6ab51548a73a75558742fb031e0625d6485fe5f9155949d6486a2408ab66 https://archive.ubuntu.com/ubuntu/pool/main/m/m4/m4_1.4.21.orig.tar.xz
+bison-3.8.2+dfsg.tar.xz tar dff8a3c96dd34121828f62a7fa49e1f7765815b89e59f564e8d2a9e71c177be5 https://archive.ubuntu.com/ubuntu/pool/main/b/bison/bison_3.8.2+dfsg.orig.tar.xz
+flex-2.6.4.tar.gz tar e87aae032bf07c26f85ac0ed3250998c37621d95f8bd748b31f15b33c45ee995 https://archive.ubuntu.com/ubuntu/pool/main/f/flex/flex_2.6.4.orig.tar.gz
+perl-5.44.0.tar.xz tar 505cf43912e9480495c344c70260452e32aa2a73c546a026b3f100053b23ce91 https://archive.ubuntu.com/ubuntu/pool/main/p/perl/perl_5.44.0.orig.tar.xz
+cmake-4.4.5.tar.gz tar a0c54c88abb8078dd8eccadb717fc6bb194bf18e7d44c86309910288886e04e2 https://archive.ubuntu.com/ubuntu/pool/main/c/cmake/cmake_4.4.5.orig.tar.gz
+ninja-1.13.2.tar.gz tar 974d6b2f4eeefa25625d34da3cb36bdcebe7fbce40f4c16ac0835fd1c0cbae17 https://archive.ubuntu.com/ubuntu/pool/universe/n/ninja-build/ninja-build_1.13.2.orig.tar.gz
+pkgconf-2.5.1.tar.xz tar cd05c9589b9f86ecf044c10a2269822bc9eb001eced2582cfffd658b0a50c243 https://archive.ubuntu.com/ubuntu/pool/main/p/pkgconf/pkgconf_2.5.1.orig.tar.xz
+openssl-4.0.3.tar.gz tar 325b5c806167c13b40b1ffeadfe0248197c00eccc4cf123ec1e28d2d2fd216d9 https://archive.ubuntu.com/ubuntu/pool/main/o/openssl/openssl_4.0.3.orig.tar.gz
+libffi-3.8.3.tar.gz tar 06eacd3a1ff757683b29985b2515e313a6aff09946f8ed56e07da77a2153943f https://archive.ubuntu.com/ubuntu/pool/main/libf/libffi/libffi_3.8.3.orig.tar.gz
+expat-2.11.0.tar.gz tar 4b85df712560046e50a272887c0d558ad0c58528dd49fd40cae3630993d4e813 https://archive.ubuntu.com/ubuntu/pool/main/e/expat/expat_2.11.0.orig.tar.gz
+util-linux-2.42.2.tar.xz tar 03a05d3adf9602ef128f2da05b84b3205ce60c351e5737c0370f74000679ce8a https://archive.ubuntu.com/ubuntu/pool/main/u/util-linux/util-linux_2.42.2.orig.tar.xz
+libxcrypt-4.5.2+20251210.tar.xz tar 86e09f99b5a55d922d9fbdd4107fbe8c9a9602022266b5f8bc5c50a86ff248d7 https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcrypt/libxcrypt_4.5.2+20251210.orig.tar.xz
+Python-3.15.3.tar.xz tar 56662f9aa410e0477977b21dcda5f81884e5e0083c915e7259d2f4ccde4fb1a8 https://archive.ubuntu.com/ubuntu/pool/main/p/python3.15/python3.15_3.15.3.orig.tar.xz
+diffutils-3.12.tar.xz tar 7c8b7f9fc8609141fdea9cece85249d308624391ff61dedaf528fcb337727dfd https://archive.ubuntu.com/ubuntu/pool/main/d/diffutils/diffutils_3.12.orig.tar.xz
+file-5.47.tar.gz tar 45672fec165cb4cc1358a2d76b5d57d22876dcb97ab169427ac385cbe1d5597a https://archive.ubuntu.com/ubuntu/pool/main/f/file/file_5.47.orig.tar.gz
+autoconf-2.73.tar.xz tar 9fd672b1c8425fac2fa67fa0477b990987268b90ff36d5f016dae57be0d6b52e https://archive.ubuntu.com/ubuntu/pool/main/a/autoconf/autoconf_2.73.orig.tar.xz
+automake-1.19.tar.xz tar e3e2c2e3abf37898138db5b6c1d1dc35c9160c5978be7947d2c741705251d445 https://archive.ubuntu.com/ubuntu/pool/main/a/automake/automake_1.19.orig.tar.xz
+gettext-1.0.tar.xz tar 71132a3fb71e68245b8f2ac4e9e97137d3e5c02f415636eb508ae607bc01add7 https://archive.ubuntu.com/ubuntu/pool/main/g/gettext/gettext_1.0.orig.tar.xz
+texinfo-7.3.tar.xz tar 51f74eb0f51cfa9873b85264dfdd5d46e8957ec95b88f0fb762f63d9e164c72e https://archive.ubuntu.com/ubuntu/pool/main/t/texinfo/texinfo_7.3.orig.tar.xz
+bc-1.07.1.tar.gz tar 62adfca89b0a1c0164c2cdca59ca210c1d44c3ffc46daf9931cf4942664cb02a https://archive.ubuntu.com/ubuntu/pool/main/b/bc/bc_1.07.1.orig.tar.gz
+meson-1.12.1.tar.gz tar ab0a6ca09f8ef70c564c8241fb5a23957886a0b53fb58412b5e07eaf07dba743 https://archive.ubuntu.com/ubuntu/pool/universe/m/meson/meson_1.12.1.orig.tar.gz
+gperf-3.3.tar.gz tar fd87e0aba7e43ae054837afd6cd4db03a3f2693deb3619085e6ed9d8d9604ad8 https://archive.ubuntu.com/ubuntu/pool/universe/g/gperf/gperf_3.3.orig.tar.gz

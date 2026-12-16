@@ -1,0 +1,14 @@
+# Fake display manager: the service of the real one, no program.
+name=sddm
+version=0.21
+rev=1
+summary="SDDM display manager (test fixture)"
+license=GPL-2.0-or-later
+build_style=custom
+sysusers="u:sddm:-:/var/lib/sddm"
+
+do_install() {
+    mkdir -p "$destdir/usr/share/qxd/sv/sddm"
+    printf '#!/bin/sh\nexec sleep 1000\n' >"$destdir/usr/share/qxd/sv/sddm/run"
+    chmod 755 "$destdir/usr/share/qxd/sv/sddm/run"
+}

@@ -1,0 +1,20 @@
+# procps-ng: the tools that read /proc - ps, top, free, vmstat, pgrep and
+# pkill, pidof, sysctl (runit stage 1 applies /etc/sysctl.d with it),
+# watch, uptime, w - and libproc2. kill comes from util-linux, as in most
+# distributions without systemd.
+name=procps-ng
+version=4.0.7
+rev=1
+summary="Utilities that report on processes and memory (ps, top, free, sysctl, ...)"
+license="GPL-2.0-or-later AND LGPL-2.1-or-later"
+url=https://gitlab.com/procps-ng/procps
+# Upstream's release tarball, kept byte for byte by the Ubuntu archive
+# (procps_4.0.7.orig.tar.xz, checked with bootstrap/ubuntu-src.sh: InRelease
+# signed by the Ubuntu archive key, then SHA512 from Sources).
+source="https://archive.ubuntu.com/ubuntu/pool/main/p/procps/procps_$version.orig.tar.xz>procps-$version.tar.xz"
+sha256="36dd88bb129cbaad5c5481cddde6dd16ab533e677cf99c424f0bb63f555f7e47"
+wrksrc="procps-$version"
+build_style=gnu
+makedepends="ncurses-dev"
+# watch draws UTF-8 (ncursesw); no systemd, no elogind sessions in w.
+configure_args="--disable-kill --enable-watch8bit --without-systemd --without-elogind"

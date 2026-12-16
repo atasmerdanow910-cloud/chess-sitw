@@ -1,0 +1,57 @@
+# The Desktop live medium: qxd-desktop-kde-wm-x86_64.iso
+# (live/mklive.sh --edition desktop).
+#
+# KDE Plasma 6 and four window managers on one system: Hyprland, niri and
+# sway (Wayland), i3 (X11), one click apart at the SDDM login screen; the
+# live session starts in Plasma by itself. Wayland with Xwayland, the GPU
+# drivers of Mesa with Vulkan and VA-API, PipeWire with WirePlumber,
+# Bluetooth, NetworkManager, a terminal, a file manager and a browser.
+# "Install Qxd" on the desktop runs qxd-install, which copies this very
+# package set to the disk (Btrfs with snapshots) from the store of the live
+# session: nothing is downloaded. The Base generation (base.toml) is on the
+# same medium for the rescue entry and the "build it yourself" installation.
+[system]
+hostname = "qxd-live"
+timezone = "UTC"
+locale = "ru_RU.UTF-8"
+keymap = "us,ru"                 # Alt+Shift switches layouts
+kernel = "linux"
+channel = "stable"
+isa = "x86-64"
+
+[boot]
+loader = "none"                  # see base.toml
+
+[storage]
+filesystem = "btrfs"             # what the one-click install uses
+
+[hardware]
+# The live medium meets every machine: all free GPU drivers and the common
+# Wi-Fi firmware (qxd-install keeps only what the machine needs).
+gpu = ["intel", "amd", "nvidia", "virtio", "vmware", "generic"]
+firmware = ["intel-wifi", "realtek", "atheros", "broadcom", "mediatek", "intel-sof"]
+microcode = "none"
+bluetooth = true
+
+[desktop]
+profile = "plasma"                               # the default session
+sessions = ["hyprland", "niri", "sway", "i3"]   # picked at the login screen
+display_manager = "sddm"
+autologin = "live"                               # straight into Plasma
+
+[packages]
+install = [
+    "qxd-live",
+    "qxd-install",
+    "qxd-artwork",               # wallpapers, SDDM and Plasma look, the Qxd icons
+    "qxd-desktop-config",        # ready configs: Hyprland, niri, sway, i3, waybar, kitty
+    "limine", "efibootmgr",
+    "e2fsprogs", "btrfs-progs", "xfsprogs", "dosfstools", "mtools",
+    "cryptsetup", "dialog", "openssl", "kbd",
+    "kitty", "fastfetch",
+    "gparted", "mpv",
+]
+
+[users.live]
+full_name = "Qxd Live"
+groups = ["wheel", "audio", "video", "input"]

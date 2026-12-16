@@ -1,0 +1,16 @@
+#!/bin/sh
+# Login prompt on a console; the directory name says which one: agetty-tty1
+# ... agetty-tty6 (virtual consoles) and agetty-ttyS0 (the first serial
+# port: servers, virtual machines with console=ttyS0) share this script.
+# GETTY_ARGS in ./conf.
+_tty=${PWD##*-}
+[ ! -r ./conf ] || . ./conf
+# [desktop] autologin of system.toml without a display manager: rover writes
+# the user to /etc/qxd/autologin and the first console logs in by itself.
+_al=
+[ "$_tty" != tty1 ] || [ ! -s /etc/qxd/autologin ] || read -r _al </etc/qxd/autologin
+case $_tty in
+tty[0-9]*) _speed=38400 _term=linux ;;
+*) _speed=115200,57600,38400,9600 _term=vt220 ;;
+esac
+exec setsid agetty ${GETTY_ARGS:---noclear} ${_al:+--autologin "$_al"} "$_tty" "$_speed" "$_term"

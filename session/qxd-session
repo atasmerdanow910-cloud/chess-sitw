@@ -1,0 +1,422 @@
+#!/bin/sh
+# qxd-session: starts a graphical session of Qxd Linux and serves it.
+#
+#   qxd-session [NAME]          start the session of profile NAME (plasma,
+#                               hyprland, niri, sway, i3, ...); without NAME
+#                               the one of [desktop] profile in system.toml
+#   qxd-session --list          the sessions of this system
+#   qxd-session --export NAME   copy Qxd's settings of window manager NAME
+#                               into ~/.config, to change them there
+#   qxd-session --wallpaper FILE  the wallpaper of the window managers
+#
+# and inside a running session (the window managers' settings call these):
+#
+#   qxd-session --autostart     D-Bus environment, wallpaper, bar,
+#                               notifications, polkit agent, idle lock,
+#                               the programs of XDG autostart
+#   qxd-session --lock          lock the screen with the session's locker
+#
+# The login screen starts sessions by their files in
+# /usr/share/wayland-sessions and /usr/share/xsessions (Exec=qxd-session
+# NAME, made from the profiles by the qxd-profiles package). What a session
+# runs comes from its profile in /usr/share/qxd/profiles: the command
+# (session), X11 or Wayland (session_type), XDG_CURRENT_DESKTOP
+# (desktop_names), the polkit agent and the screen locker.
+#
+# Hyprland, niri, sway and i3 start with Qxd's settings (package qxd-theme)
+# while the user has none of their own; the keyboard layouts there are those
+# of system.toml ([system] keymap, see /etc/qxd/keyboard).
+set -u
+
+# The QXD_* variables put the files of the system elsewhere (for the tests).
+PROFILES=${QXD_PROFILES:-/usr/share/qxd/profiles}
+SHARE=${QXD_SESSION_SHARE:-/usr/share/qxd/session}
+ETC=${QXD_ETC:-/etc/qxd}
+WALLPAPER_DEFAULT=${QXD_WALLPAPER_DEFAULT:-/usr/share/backgrounds/qxd/qxd-space.jpg}
+LIBDIR=${QXD_LIBDIR:-/usr/lib}
+CONF=${XDG_CONFIG_HOME:-${HOME:-/}/.config}
+
+case ${LC_ALL:-${LC_MESSAGES:-${LANG:-}}} in ru*) RU=1 ;; *) RU= ;; esac
+t() { if [ -n "$RU" ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+say() { printf 'qxd-session: %s\n' "$*" >&2; }
+die() { say "$*"; exit 1; }
+have() { command -v "$1" >/dev/null 2>&1; }
+
+# Value of a "key = ..." line of [profile] in profile $1 (strings unquoted).
+prof_get() {
+    [ -f "$PROFILES/$1.toml" ] || return 0
+    awk -v k="$2" '
+        /^[ \t]*\[/ { inp = ($0 ~ /^[ \t]*\[profile\][ \t]*$/); next }
+        inp && $0 ~ "^[ \t]*" k "[ \t]*=" {
+            v = $0; sub(/^[^=]*=[ \t]*/, "", v)
+            if (v ~ /^"/) { sub(/^"/, "", v); sub(/"[ \t]*(#.*)?$/, "", v) }
+            else sub(/[ \t]*(#.*)?$/, "", v)
+            print v; exit
+        }' "$PROFILES/$1.toml"
+}
+
+# The profile of the default session: /etc/qxd/session (written by rover).
+default_name() { sed -n '1{s/[[:space:]]//g;p;}' "$ETC/session" 2>/dev/null; }
+
+# The keyboard of system.toml for the graphical session: XKB layouts and
+# options (rover writes /etc/qxd/keyboard from [system] keymap).
+keyboard() {
+    XKB_LAYOUT=us XKB_OPTIONS=
+    if [ -f "$ETC/keyboard" ]; then
+        _l=$(sed -n 's/^XKB_DEFAULT_LAYOUT=//p' "$ETC/keyboard")
+        _o=$(sed -n 's/^XKB_DEFAULT_OPTIONS=//p' "$ETC/keyboard")
+        # Names of layouts and options only: they go into settings files.
+        if printf '%s\n' "$_l" | grep -Eqx '[A-Za-z0-9_,()+-]+'; then XKB_LAYOUT=$_l; fi
+        if printf '%s\n' "$_o" | grep -Eqx '[A-Za-z0-9_,:()+-]*'; then XKB_OPTIONS=$_o; fi
+    fi
+}
+
+# --- Qxd's settings of the window managers ---------------------------------
+
+# The settings file of window manager $1 in qxd-theme, and where the user's
+# own would be (the first that exists wins over Qxd's).
+wm_file() {
+    case $1 in
+        hyprland) echo hyprland.conf ;;
+        niri) echo config.kdl ;;
+        sway | i3) echo config ;;
+        *) return 1 ;;
+    esac
+}
+user_config() {
+    case $1 in
+        hyprland) set -- "$CONF/hypr/hyprland.conf" ;;
+        niri) set -- "$CONF/niri/config.kdl" ;;
+        sway) set -- "${HOME:-/}/.sway/config" "$CONF/sway/config" ;;
+        i3) set -- "${HOME:-/}/.i3/config" "$CONF/i3/config" ;;
+        *) return 1 ;;
+    esac
+    for _uc; do [ -f "$_uc" ] && { echo "$_uc"; return 0; }; done
+    return 1
+}
+
+# Qxd's settings of window manager $1 with this system's keyboard, in $2.
+# A line with @XKB_OPTIONS@ goes away when there are no options.
+render() {
+    _src=$SHARE/$1/$(wm_file "$1") || return 1
+    [ -f "$_src" ] || return 1
+    keyboard
+    mkdir -p "$(dirname "$2")" || return 1
+    awk -v lay="$XKB_LAYOUT" -v opt="$XKB_OPTIONS" '
+        index($0, "@XKB_OPTIONS@") && opt == "" { next }
+        { gsub(/@XKB_LAYOUT@/, lay); gsub(/@XKB_OPTIONS@/, opt); print }' "$_src" >"$2.tmp" &&
+        mv "$2.tmp" "$2"
+}
+
+# --- starting a session ------------------------------------------------------
+
+# Programs of the session log here; the log of the session before is kept.
+open_log() {
+    _ld=${XDG_STATE_HOME:-${HOME:-/}/.local/state}/qxd
+    mkdir -p "$_ld" 2>/dev/null || return 0
+    [ ! -f "$_ld/session.log" ] || mv -f "$_ld/session.log" "$_ld/session.log.old"
+    LOG=$_ld/session.log
+    export QXD_SESSION_LOG="$LOG"
+}
+
+start() {
+    name=$1
+    [ -f "$PROFILES/$name.toml" ] ||
+        die "$(t "no session \"$name\" (qxd-session --list shows them)" "нет сеанса \"$name\" (список: qxd-session --list)")"
+    cmd=$(prof_get "$name" session)
+    [ -n "$cmd" ] || die "$(t "profile $name has no session" "у профиля $name нет сеанса")"
+    type=$(prof_get "$name" session_type)
+    desk=$(prof_get "$name" desktop_names)
+    kind=$(prof_get "$name" kind)
+    # shellcheck disable=SC2086 # the command of a profile is plain words
+    set -- $cmd
+    have "$1" || die "$(t "$1 is not installed (the packages of profile $name)" "$1 не установлен (пакеты профиля $name)")"
+
+    if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "$XDG_RUNTIME_DIR" ]; then
+        die "$(t "XDG_RUNTIME_DIR is not set: log in at the login screen or a console (elogind)" \
+                 "не задан XDG_RUNTIME_DIR: войдите через экран входа или в консоли (elogind)")"
+    fi
+    export XDG_SESSION_TYPE="${type:-wayland}" XDG_CURRENT_DESKTOP="${desk:-$name}"
+    export XDG_SESSION_DESKTOP="$name" DESKTOP_SESSION="$name"
+    export XDG_CONFIG_DIRS="${XDG_CONFIG_DIRS:-/etc/xdg}"
+    _data=${XDG_DATA_DIRS:-/usr/local/share:/usr/share}
+    if have flatpak; then
+        _fl=${XDG_DATA_HOME:-${HOME:-/}/.local/share}/flatpak/exports/share
+        case :$_data: in *:"$_fl":*) ;; *) _data=$_fl:/var/lib/flatpak/exports/share:$_data ;; esac
+    fi
+    export XDG_DATA_DIRS="$_data"
+    keyboard
+    export XKB_DEFAULT_LAYOUT="$XKB_LAYOUT"
+    if [ -n "$XKB_OPTIONS" ]; then export XKB_DEFAULT_OPTIONS="$XKB_OPTIONS"; else unset XKB_DEFAULT_OPTIONS; fi
+
+    if [ "$XDG_SESSION_TYPE" = wayland ]; then
+        export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-wayland;xcb}"
+        export ELECTRON_OZONE_PLATFORM_HINT="${ELECTRON_OZONE_PLATFORM_HINT:-auto}"
+        export MOZ_ENABLE_WAYLAND=1
+    fi
+    if [ "$kind" = wm ]; then
+        # A desktop environment themes its programs; under a window manager
+        # Qt follows KDE's settings (qxd-theme makes them dark) or GTK's.
+        if [ -z "${QT_QPA_PLATFORMTHEME:-}" ]; then
+            if [ -e "$LIBDIR/qt6/plugins/platformthemes/KDEPlasmaPlatformTheme6.so" ]; then
+                export QT_QPA_PLATFORMTHEME=kde
+            else
+                export QT_QPA_PLATFORMTHEME=gtk3
+            fi
+        fi
+        export _JAVA_AWT_WM_NONREPARENTING=1
+        export XCURSOR_THEME="${XCURSOR_THEME:-Adwaita}" XCURSOR_SIZE="${XCURSOR_SIZE:-24}"
+    fi
+
+    # The session bus is turnstile's, at a fixed address: PipeWire and the
+    # other user services are on the same bus as the session.
+    if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+        if [ -S "$XDG_RUNTIME_DIR/bus" ]; then
+            export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+        elif [ -z "${QXD_SESSION_BUS:-}" ] && have dbus-run-session; then
+            say "$(t "no session bus of turnstile: a bus of this session only" "нет сессионной шины turnstile: шина только этого сеанса")"
+            QXD_SESSION_BUS=1 exec dbus-run-session -- "$0" "$name"
+        fi
+    fi
+
+    if _wf=$(wm_file "$name") && ! user_config "$name" >/dev/null; then
+        _r=$XDG_RUNTIME_DIR/qxd-session/$name/$_wf
+        if render "$name" "$_r"; then
+            case $name in
+                i3) set -- "$@" -c "$_r" ;;
+                *) set -- "$@" --config "$_r" ;;
+            esac
+        fi
+    fi
+
+    # From a console, an X11 session needs an X server on this terminal.
+    _xinit=
+    if [ "$XDG_SESSION_TYPE" = x11 ] && [ -z "${DISPLAY:-}" ]; then
+        have xinit || die "$(t "xinit is needed to start $name from a console" "чтобы запустить $name из консоли, нужен xinit")"
+        _xinit=1
+    fi
+
+    LOG=/dev/null
+    open_log
+    say "$(t "starting $name: $*" "запуск $name: $*")"
+    if [ "$LOG" != /dev/null ]; then
+        printf '%s qxd-session: %s\n' "$(date '+%F %T')" "$*" >>"$LOG"
+        exec >>"$LOG" 2>&1
+    fi
+    if [ -n "$_xinit" ]; then
+        _c=$(command -v "$1"); shift
+        _n=0
+        while [ -e "/tmp/.X$_n-lock" ]; do _n=$((_n + 1)); done
+        exec xinit "$_c" "$@" -- /usr/bin/X ":$_n" "vt${XDG_VTNR:-1}" -keeptty -nolisten tcp
+    fi
+    exec "$@"
+}
+
+# --- inside a session --------------------------------------------------------
+
+# Start a program of the session in the background, its output in the log.
+spawn() {
+    have "$1" || { say "$(t "not installed: $1" "не установлен: $1")"; return 0; }
+    ("$@" >>"${QXD_SESSION_LOG:-/dev/null}" 2>&1 &)
+}
+
+wallpaper() {
+    _w=$(sed -n 1p "$CONF/qxd/wallpaper" 2>/dev/null)
+    if [ -n "$_w" ] && [ -f "$_w" ]; then echo "$_w"; else echo "$WALLPAPER_DEFAULT"; fi
+}
+
+start_wallpaper() {
+    if [ "${XDG_SESSION_TYPE:-}" = x11 ]; then
+        spawn feh --no-fehbg --bg-fill "$(wallpaper)"
+    else
+        spawn swaybg -m fill -i "$(wallpaper)"
+    fi
+}
+
+# The executable of polkit agent $1 (named as in the profiles). The window
+# managers need it from here; a desktop environment starts its own.
+agent_path() {
+    case $1 in
+        polkit-gnome) set -- "$LIBDIR/polkit-gnome-authentication-agent-1" "$LIBDIR/polkit-gnome/polkit-gnome-authentication-agent-1" ;;
+        hyprpolkitagent) set -- "$LIBDIR/hyprpolkitagent" "$LIBDIR/hyprpolkitagent/hyprpolkitagent" ;;
+        polkit-kde-agent-1) set -- "$LIBDIR/polkit-kde-authentication-agent-1" ;;
+        mate-polkit) set -- "$LIBDIR/polkit-mate-authentication-agent-1" ;;
+        lxqt-policykit-agent) command -v lxqt-policykit-agent; return ;;
+        *) return 1 ;;
+    esac
+    for _p; do [ -f "$_p" ] && [ -x "$_p" ] && { echo "$_p"; return 0; }; done
+    return 1
+}
+
+# The command of XDG autostart entry $1 if it starts in this desktop:
+# "TryExec<TAB>Exec" (field codes removed).
+autostart_entry() {
+    awk -v desk="${XDG_CURRENT_DESKTOP:-}" '
+        /^\[/ { main = ($0 == "[Desktop Entry]"); next }
+        !main || /^[ \t]*#/ || !/=/ { next }
+        { k = $0; sub(/[ \t]*=.*/, "", k); v = $0; sub(/^[^=]*=[ \t]*/, "", v); e[k] = v }
+        END {
+            if (("Type" in e) && e["Type"] != "Application") exit 1
+            if (e["Hidden"] == "true" || e["X-GNOME-Autostart-enabled"] == "false") exit 1
+            n = split(desk, d, ":")
+            if ("OnlyShowIn" in e) {
+                ok = 0
+                for (i = 1; i <= n; i++) if (index(";" e["OnlyShowIn"] ";", ";" d[i] ";")) ok = 1
+                if (!ok) exit 1
+            }
+            if ("NotShowIn" in e)
+                for (i = 1; i <= n; i++) if (index(";" e["NotShowIn"] ";", ";" d[i] ";")) exit 1
+            x = e["Exec"]
+            gsub(/%[fFuUdDnNickvm]/, "", x); gsub(/%%/, "%", x); sub(/[ \t]+$/, "", x)
+            if (x == "") exit 1
+            printf "%s\t%s\n", e["TryExec"], x
+        }' "$1"
+}
+
+# XDG autostart: ~/.config/autostart, then /etc/xdg/autostart; an entry of
+# the user hides the system's of the same file name.
+xdg_autostart() {
+    _seen=/ _tab=$(printf '\t')
+    _dirs=$CONF/autostart
+    _ifs=$IFS; IFS=:
+    for _d in ${XDG_CONFIG_DIRS:-/etc/xdg}; do _dirs="$_dirs:$_d/autostart"; done
+    # The list is split at ":" here, once; the loop runs with the usual IFS.
+    # shellcheck disable=SC2086 # split on purpose
+    set -- $_dirs
+    IFS=$_ifs
+    for _d; do
+        for _f in "$_d"/*.desktop; do
+            [ -f "$_f" ] || continue
+            case $_seen in */"${_f##*/}"/*) continue ;; esac
+            _seen=$_seen${_f##*/}/
+            _e=$(autostart_entry "$_f") || continue
+            _try=${_e%%"$_tab"*} _cmd=${_e#*"$_tab"}
+            [ -z "$_try" ] || have "$_try" || continue
+            spawn sh -c "exec $_cmd"
+        done
+    done
+}
+
+autostart() {
+    name=${XDG_SESSION_DESKTOP:-}
+    [ -n "$name" ] || die "$(t "--autostart runs inside a session that qxd-session started" "--autostart работает внутри сеанса, запущенного qxd-session")"
+    # Programs that D-Bus starts (portals, notifications) need the display.
+    _vars=
+    for _v in DISPLAY XAUTHORITY WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP \
+        SWAYSOCK I3SOCK HYPRLAND_INSTANCE_SIGNATURE NIRI_SOCKET XCURSOR_THEME XCURSOR_SIZE \
+        QT_QPA_PLATFORM QT_QPA_PLATFORMTHEME XKB_DEFAULT_LAYOUT XKB_DEFAULT_OPTIONS; do
+        eval "_s=\${$_v:-}"
+        [ -z "$_s" ] || _vars="$_vars $_v"
+    done
+    # shellcheck disable=SC2086 # names of variables
+    if have dbus-update-activation-environment; then dbus-update-activation-environment $_vars; fi
+
+    start_wallpaper
+    if [ "${XDG_SESSION_TYPE:-}" = x11 ]; then
+        spawn picom
+        spawn dunst
+        xset s 300 30 2>/dev/null || true
+        spawn xss-lock --transfer-sleep-lock -- "$0" --lock
+    else
+        if [ -f "$CONF/waybar/config" ] || [ -f "$CONF/waybar/config.jsonc" ] || [ ! -f "$SHARE/waybar/$name.jsonc" ]; then
+            spawn waybar
+        else
+            spawn waybar -c "$SHARE/waybar/$name.jsonc" -s "$SHARE/waybar/style.css"
+        fi
+        if [ -f "$CONF/mako/config" ] || [ ! -f "$SHARE/mako/config" ]; then spawn mako
+        else spawn mako --config "$SHARE/mako/config"; fi
+        case $name in
+            hyprland)
+                if [ -f "$CONF/hypr/hypridle.conf" ]; then spawn hypridle
+                else spawn hypridle -c "$SHARE/hyprland/hypridle.conf"; fi ;;
+            sway)
+                spawn swayidle -w timeout 300 "$0 --lock" \
+                    timeout 330 'swaymsg "output * power off"' resume 'swaymsg "output * power on"' \
+                    before-sleep "$0 --lock" lock "$0 --lock" ;;
+            niri)
+                spawn swayidle -w timeout 300 "$0 --lock" timeout 330 'niri msg action power-off-monitors' \
+                    before-sleep "$0 --lock" lock "$0 --lock" ;;
+            *)
+                spawn swayidle -w timeout 300 "$0 --lock" before-sleep "$0 --lock" lock "$0 --lock" ;;
+        esac
+    fi
+    if _a=$(agent_path "$(prof_get "$name" polkit_agent)"); then spawn "$_a"; fi
+    if [ "$(prof_get "$name" keyring)" = gnome-keyring ] && have gnome-keyring-daemon; then
+        gnome-keyring-daemon --start --components=secrets >/dev/null 2>&1 || true
+    fi
+    xdg_autostart
+}
+
+lock() {
+    case ${XDG_SESSION_DESKTOP:-} in
+        hyprland)
+            pgrep -u "$(id -u)" -x hyprlock >/dev/null 2>&1 && return 0
+            if [ -f "$CONF/hypr/hyprlock.conf" ]; then exec hyprlock
+            else exec hyprlock --config "$SHARE/hyprland/hyprlock.conf"; fi ;;
+    esac
+    case ${XDG_SESSION_TYPE:-} in
+        wayland)
+            pgrep -u "$(id -u)" -x swaylock >/dev/null 2>&1 && return 0
+            exec swaylock -f ;;
+        x11)
+            pgrep -u "$(id -u)" -x i3lock >/dev/null 2>&1 && return 0
+            exec i3lock -n -e -c "${QXD_LOCK_COLOR:-0a0f1c}" ;;
+    esac
+    exec loginctl lock-session
+}
+
+export_settings() {
+    _f=$(wm_file "$1") ||
+        die "$(t "Qxd has its own settings for hyprland, niri, sway and i3 only" "свои настройки у Qxd есть только для hyprland, niri, sway и i3")"
+    if _u=$(user_config "$1"); then
+        die "$(t "$_u exists: nothing was changed" "$_u уже есть: ничего не изменено")"
+    fi
+    case $1 in
+        hyprland) _to=$CONF/hypr/hyprland.conf ;;
+        *) _to=$CONF/$1/$_f ;;
+    esac
+    render "$1" "$_to" || die "$(t "no settings of $1 in $SHARE (package qxd-theme)" "нет настроек $1 в $SHARE (пакет qxd-theme)")"
+    t "Qxd's settings of $1 are now yours: $_to (used from the next login)" "настройки $1 от Qxd теперь ваши: $_to (действуют со следующего входа)"
+    echo
+}
+
+list() {
+    _def=$(default_name)
+    for _p in "$PROFILES"/*.toml; do
+        [ -f "$_p" ] || continue
+        _n=${_p##*/}; _n=${_n%.toml}
+        _c=$(prof_get "$_n" session)
+        [ -n "$_c" ] || continue
+        # shellcheck disable=SC2086 # the command of a profile is plain words
+        set -- $_c
+        have "$1" || continue
+        _m=' '; [ "$_n" != "$_def" ] || _m='*'
+        printf '%s %-10s %-8s %s\n' "$_m" "$_n" "$(prof_get "$_n" session_type | sed 's/^$/wayland/')" "$(prof_get "$_n" title)"
+    done
+}
+
+set_wallpaper() {
+    [ -f "$1" ] || die "$(t "no file $1" "нет файла $1")"
+    case $1 in /*) _w=$1 ;; *) _w=$(pwd)/$1 ;; esac
+    mkdir -p "$CONF/qxd" && printf '%s\n' "$_w" >"$CONF/qxd/wallpaper" || exit 1
+    # In a running session the new one replaces the old one now.
+    if [ -n "${XDG_SESSION_DESKTOP:-}" ]; then
+        if [ "${XDG_SESSION_TYPE:-}" = x11 ]; then start_wallpaper
+        else pkill -u "$(id -u)" -x swaybg 2>/dev/null; start_wallpaper; fi
+    fi
+}
+
+case ${1:-} in
+    --autostart) autostart ;;
+    --lock) lock ;;
+    --list) list ;;
+    --export) [ $# -eq 2 ] || die "$(t "usage: qxd-session --export NAME" "использование: qxd-session --export ИМЯ")"; export_settings "$2" ;;
+    --wallpaper) [ $# -eq 2 ] || die "$(t "usage: qxd-session --wallpaper FILE" "использование: qxd-session --wallpaper ФАЙЛ")"; set_wallpaper "$2" ;;
+    -h | --help) sed -n '2,/^set -u/{/^set -u/d;s/^# \{0,1\}//;p;}' "$0" ;;
+    -*) die "$(t "unknown option $1 (qxd-session --help)" "неизвестный параметр $1 (qxd-session --help)")" ;;
+    '')
+        _n=$(default_name)
+        [ -n "$_n" ] || die "$(t "no default session: [desktop] profile in /etc/qxd/system.toml" "нет сеанса по умолчанию: [desktop] profile в /etc/qxd/system.toml")"
+        start "$_n" ;;
+    *) start "$1" ;;
+esac

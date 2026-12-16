@@ -1,0 +1,3 @@
+# The mouse cursor of programs that ask for the "default" theme (X11).
+[Icon Theme]
+Inherits=Adwaita

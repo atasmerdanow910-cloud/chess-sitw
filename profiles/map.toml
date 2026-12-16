@@ -1,0 +1,83 @@
+# Значения system.toml -> пакеты и сервисы. Неизвестное значение — ошибка rover check.
+
+# --- видео: Mesa, Vulkan, VA-API (NVIDIA — свободные nouveau/NVK) ---
+[gpu.intel]
+packages = ["mesa-dri-iris", "mesa-dri-crocus", "mesa-vulkan-intel", "intel-media-driver", "libva-intel-driver"]
+
+[gpu.amd]
+packages = ["mesa-dri-radeonsi", "mesa-dri-r600", "mesa-vulkan-radeon", "mesa-va-drivers", "linux-firmware-amdgpu"]
+
+[gpu.nvidia]
+packages = ["mesa-dri-nouveau", "mesa-vulkan-nouveau", "linux-firmware-nvidia"]
+
+[gpu.virtio]
+packages = ["mesa-dri-virtio", "mesa-vulkan-virtio"]
+
+[gpu.vmware]
+packages = ["mesa-dri-vmwgfx"]
+
+[gpu.generic]
+packages = ["mesa-dri-swrast"]
+
+# --- прошивки ---
+[firmware.intel-wifi]
+packages = ["linux-firmware-intel"]
+
+[firmware.realtek]
+packages = ["linux-firmware-realtek"]
+
+[firmware.atheros]
+packages = ["linux-firmware-atheros"]
+
+[firmware.broadcom]
+packages = ["linux-firmware-broadcom"]
+
+[firmware.mediatek]
+packages = ["linux-firmware-mediatek"]
+
+[firmware.intel-sof]
+packages = ["sof-firmware", "alsa-ucm-conf"]
+
+[microcode.intel]
+packages = ["intel-ucode"]
+
+[microcode.amd]
+packages = ["linux-firmware-amd-ucode"]
+
+# --- прочее железо ---
+[bluetooth]
+packages = ["bluez"]
+services = ["bluetoothd"]
+
+[laptop]
+packages = ["tlp", "acpid"]
+services = ["tlp", "acpid"]
+
+# --- файловые системы ---
+[storage.btrfs]
+packages = ["btrfs-progs", "dosfstools"]
+
+[storage.ext4]
+packages = ["e2fsprogs", "dosfstools"]
+
+[storage.xfs]
+packages = ["xfsprogs", "dosfstools"]
+
+# --- ядро и загрузчик ---
+[kernel.linux]
+packages = ["linux"]
+
+[kernel.linux-lts]
+packages = ["linux-lts"]
+
+[loader.limine]
+packages = ["limine", "efibootmgr"]
+
+# --- дисплей-менеджеры ---
+[display_manager.greetd]
+packages = ["greetd", "regreet", "cage"]
+services = ["greetd"]
+
+[display_manager.sddm]
+packages = ["sddm"]
+services = ["sddm"]

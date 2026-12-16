@@ -1,0 +1,12 @@
+# Only in the Desktop generation: live-check.c looks for its file.
+name=live-desk
+version=1
+rev=1
+summary="Marks the Desktop generation (live test fixture)"
+license=MIT
+build_style=custom
+
+do_install() {
+    mkdir -p "$destdir/usr/share/live-desk"
+    echo "Desktop generation" >"$destdir/usr/share/live-desk/hello"
+}

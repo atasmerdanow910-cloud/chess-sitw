@@ -1,0 +1,61 @@
+/* Qxd Linux: rofi in the palette "Qxd Space" (package qxd-theme). */
+* {
+    bg:      {{surface}}EE;
+    bg-alt:  {{bg}};
+    fg:      {{fg}};
+    fg-dim:  {{fg_dim}};
+    accent:  {{accent}};
+    sel-bg:  {{sel_bg}};
+    sel-fg:  {{sel_fg}};
+    background-color: transparent;
+    text-color: @fg;
+    font: "Inter 12";
+}
+
+window {
+    width: 40%;
+    padding: 14px;
+    background-color: @bg;
+    border: 1px;
+    border-color: @accent;
+    border-radius: 14px;
+}
+
+inputbar {
+    children: [ prompt, entry ];
+    spacing: 10px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background-color: @bg-alt;
+}
+
+prompt {
+    text-color: @accent;
+}
+
+listview {
+    lines: 10;
+    spacing: 4px;
+    margin: 10px 0 0 0;
+    scrollbar: false;
+}
+
+element {
+    padding: 6px 10px;
+    spacing: 10px;
+    border-radius: 8px;
+}
+
+element selected {
+    background-color: @sel-bg;
+    text-color: @sel-fg;
+}
+
+element-icon {
+    size: 1.3em;
+}
+
+element-text {
+    text-color: inherit;
+    vertical-align: 0.5;
+}

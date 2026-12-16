@@ -1,0 +1,19 @@
+[profile]
+name = "openbox"
+title = "Openbox"
+summary = "Стековый оконный менеджер X11 для самого слабого железа"
+summary_en = "Stacking X11 window manager for the weakest hardware"
+kind = "wm"
+weight = "light"
+order = 17
+min_ram_mb = 384
+status = "stable"
+inherits = ["x11-wm"]
+packages = ["openbox", "obconf-qt", "tint2", "pcmanfm-qt", "lxterminal", "nitrogen"]
+session = "openbox-session"
+session_type = "x11"
+desktop_names = "Openbox"
+portals = ["gtk"]
+polkit_agent = "polkit-gnome"
+locker = "i3lock"
+keyring = "gnome-keyring"

@@ -1,0 +1,9 @@
+# Config values -> packages (live test).
+[kernel.linux]
+packages = ["linux"]
+
+[loader.limine]
+packages = ["limine"]
+
+[storage.ext4]
+packages = []

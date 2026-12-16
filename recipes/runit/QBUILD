@@ -1,0 +1,53 @@
+# runit: PID 1 and the service supervisor of Qxd. runit-init starts runit,
+# runit runs the stages /etc/runit/1, 2, 3 (those are qxd-base's), and stage
+# 2 runs runsvdir on /var/service. Two paths differ from upstream, as Qxd
+# lays the system out: runit-init starts /usr/bin/runit (upstream
+# /sbin/runit; /sbin is only a link here), and sv looks for services in
+# /var/service (upstream /service), so "sv status sshd" works with no
+# SVDIR. runit and runit-init are linked statically, as upstream does.
+name=runit
+version=2.3.1
+rev=1
+summary="UNIX init scheme with service supervision"
+license=BSD-3-Clause
+url=http://smarden.org/runit/
+# Upstream's release tarball, kept byte for byte by the Ubuntu archive
+# (runit_2.3.1.orig.tar.gz, checked with bootstrap/ubuntu-src.sh: InRelease
+# signed by the Ubuntu archive key, then SHA512 from Sources). Upstream
+# signs nothing.
+source="https://archive.ubuntu.com/ubuntu/pool/universe/r/runit/runit_$version.orig.tar.gz>runit-$version.tar.gz"
+sha256="634f23c8c4d1d440043be0fe928ddf904626289e97bfe7c5826e93aaf2cc6fe9"
+wrksrc="admin/runit-$version"
+build_style=custom
+
+do_prepare() {
+    sed -i 's|^#define RUNIT "/sbin/runit"$|#define RUNIT "/usr/bin/runit"|' src/runit.h
+    sed -i 's|^char \*varservice ="/service/";$|char *varservice ="/var/service/";|' src/sv.c
+    # Both changes were made (a new upstream release that moved a line
+    # would otherwise go unnoticed).
+    grep -qx '#define RUNIT "/usr/bin/runit"' src/runit.h
+    grep -qx 'char \*varservice ="/var/service/";' src/sv.c
+}
+
+do_build() {
+    # The build reads the compiler and the linker from the first line of
+    # these two files.
+    echo "$CC $CFLAGS $CPPFLAGS" >src/conf-cc
+    echo "$CC $LDFLAGS" >src/conf-ld
+    make -C src
+}
+
+do_check() {
+    # Upstream's checks: every program against its expected output.
+    make -C src check
+}
+
+do_install() {
+    while read -r p; do
+        install -Dm755 "src/$p" "$destdir/usr/bin/$p"
+    done <package/commands
+    for m in man/*.8; do
+        install -Dm644 "$m" "$destdir/usr/share/man/man8/${m##*/}"
+    done
+    install -Dm644 package/COPYING "$destdir/usr/share/licenses/$name/COPYING"
+}

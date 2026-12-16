@@ -1,0 +1,4 @@
+#!/bin/sh
+# Network (NetworkManager package; Wi-Fi through iwd).
+qxd-sv-wait dbus || exit 1
+exec NetworkManager -n

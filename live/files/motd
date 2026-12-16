@@ -1,0 +1,10 @@
+
+  Qxd Linux — live-система. Изменения живут в памяти до перезагрузки.
+  Qxd Linux live system. Changes live in RAM until you reboot.
+
+    qxd-install            установить / install (готовая система или «собери сам»)
+    qxd-install --guide    установка вручную по шагам / install by hand, step by step
+    nmtui, iwctl           сеть и Wi-Fi / network and Wi-Fi
+    doas -s                root (в live-системе без пароля / no password here)
+    rover search СЛОВО     пакеты / packages
+

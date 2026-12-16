@@ -1,0 +1,4 @@
+# Qxd Linux: Konsole opens the profile "Qxd" (package qxd-theme). Konsole
+# keeps your own choice in ~/.config/konsolerc.
+[Desktop Entry]
+DefaultProfile=Qxd.profile

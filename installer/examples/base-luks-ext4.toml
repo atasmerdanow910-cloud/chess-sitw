@@ -1,0 +1,47 @@
+# "Build it yourself" ("2" on the start screen) as a plan: LUKS2 (cipher
+# chosen by the CPU), ext4 with custom options, LTS kernel, Sway, zram plus a
+# swap file for hibernation, extra services; packages from the network.
+[install]
+mode = "base"
+source = "network"
+disk = "/dev/sda"
+wipe = true
+firmware = "auto"
+filesystem = "ext4"
+encrypt = true
+cipher = "auto"
+esp_size_mib = 512
+swap = "zram+file"
+swapfile_mib = 8192
+mount_options = ["noatime", "commit=60"]
+
+[system]
+hostname = "deimos"
+timezone = "UTC"
+locale = "en_US.UTF-8"
+keymap = "us"
+kernel = "linux-lts"
+channel = "testing"
+isa = "auto"
+kernel_cmdline = ["quiet", "loglevel=3", "mitigations=auto"]
+
+[desktop]
+profile = "sway"
+autologin = false
+
+[user]
+name = "dev"
+full_name = "Developer"
+# The example password is "qxd": change it at the first login (passwd).
+# Make your own hash with: openssl passwd -6   (never a plain password here)
+password_hash = "$6$qxdexample$uEaeD/S8WD9JBNvA1DA.McL4IyJOv6x8YxgChh4AR9/mXDA.1NUc9JhYVKqt5j7x7cMW0SGfCXIzSHBLkf7zk/"
+
+[packages]
+install = ["git", "neovim", "htop"]
+
+[services]
+enable = ["sshd", "chronyd"]
+
+[repo]
+url = "https://repo.example/qxd"
+key = "/usr/share/qxd/keys/qxd.pub"

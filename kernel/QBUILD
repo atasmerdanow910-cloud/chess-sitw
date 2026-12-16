@@ -1,0 +1,38 @@
+# The Qxd kernel: upstream Linux plus the patches in patches/ (BBRv3, BORE;
+# provenance in patches/README.md), configured from the fragments in config/
+# (allnoconfig: whatever they do not name is off) and built by Clang/LLVM with
+# ThinLTO and kCFI. See README.md.
+name=linux
+version=7.3.9
+rev=2
+summary="Linux kernel for Qxd, built with Clang"
+license=GPL-2.0-only
+url=https://www.kernel.org/
+# In-tree files count with their content. The tarball's sha256 is copied from
+# kernel.org's signed sha256sums.asc once the signature has been checked;
+# until it is written here, rover refuses to build this recipe ("no sha256").
+# rover puts patches/*.patch on the tree before do_build; build.sh (through
+# patch.sh) then finds them there and leaves the tree alone.
+source="build.sh patch.sh merge-config.sh verify-config.sh config patches https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-$version.tar.xz"
+sha256="SKIP SKIP SKIP SKIP SKIP SKIP"
+build_style=custom
+wrksrc=linux-$version
+kernel=$version-qxd
+activation=boot
+makedepends="clang lld llvm pahole elfutils openssl bc flex bison perl kmod zstd"
+
+do_build() {
+    sh ../build.sh -j "$JOBS" -o ../build . bzImage modules
+}
+
+do_install() {
+    # modules.dep and the other indexes depend on every module package of a
+    # generation, so the depmod trigger of qxd-base makes them per generation.
+    sh ../build.sh -j "$JOBS" -o ../build . modules_install \
+        INSTALL_MOD_PATH="$destdir/usr" INSTALL_MOD_STRIP=1 DEPMOD=true
+    # Links into this build tree, gone once it is.
+    rm -f "$destdir/usr/lib/modules/$kernel/build" "$destdir/usr/lib/modules/$kernel/source"
+    install -m 644 ../build/arch/x86/boot/bzImage "$destdir/usr/lib/modules/$kernel/vmlinuz"
+    # The module signing key was made for this build only.
+    rm -f ../build/certs/signing_key.pem ../build/certs/signing_key.x509
+}

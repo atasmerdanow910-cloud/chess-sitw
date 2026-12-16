@@ -1,0 +1,29 @@
+# Qxd Linux: the lock screen of niri and sway (package qxd-theme); yours
+# would be ~/.config/swaylock/config.
+image=/usr/share/backgrounds/qxd/qxd-space.jpg
+scaling=fill
+color={{bg.hex}}
+font=Inter
+indicator-radius=96
+indicator-thickness=8
+show-failed-attempts
+ignore-empty-password
+inside-color={{surface.hex}}cc
+inside-clear-color={{surface.hex}}cc
+inside-ver-color={{sel_bg.hex}}cc
+inside-wrong-color={{c1.hex}}55
+ring-color={{accent2.hex}}
+ring-clear-color={{c3.hex}}
+ring-ver-color={{accent.hex}}
+ring-wrong-color={{c1.hex}}
+key-hl-color={{accent.hex}}
+bs-hl-color={{c3.hex}}
+line-color=00000000
+line-clear-color=00000000
+line-ver-color=00000000
+line-wrong-color=00000000
+separator-color=00000000
+text-color={{fg.hex}}
+text-clear-color={{fg.hex}}
+text-ver-color={{ice.hex}}
+text-wrong-color={{c9.hex}}

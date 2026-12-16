@@ -1,0 +1,9 @@
+prefix=/usr
+libdir=${prefix}/lib
+includedir=${prefix}/include
+
+Name: greet
+Description: Greeting library
+Version: @VERSION@
+Libs: -L${libdir} -lgreet
+Cflags: -I${includedir}

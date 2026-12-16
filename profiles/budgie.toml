@@ -1,0 +1,20 @@
+[profile]
+name = "budgie"
+title = "Budgie"
+summary = "Элегантный рабочий стол Budgie 10 (Wayland, labwc)"
+summary_en = "Elegant Budgie 10 desktop (Wayland, labwc)"
+kind = "de"
+weight = "medium"
+order = 7
+min_ram_mb = 2048
+status = "stable"
+inherits = ["desktop"]
+packages = ["budgie-desktop", "budgie-control-center", "budgie-desktop-view", "budgie-screensaver", "labwc", "nemo", "gnome-terminal", "gnome-keyring", "polkit-gnome"]
+session = "budgie-desktop"
+session_file = "budgie-desktop.desktop"
+session_type = "wayland"
+desktop_names = "Budgie:GNOME"
+portals = ["gtk"]
+polkit_agent = "polkit-gnome"
+locker = "budgie-screensaver"
+keyring = "gnome-keyring"
