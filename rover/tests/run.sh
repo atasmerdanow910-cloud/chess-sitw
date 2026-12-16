@@ -187,6 +187,8 @@ check "/etc/hostname is a managed link" test "$(cat "$R/etc/hostname")" = mars -
 check "package /etc default (motd)" grep -qx 'Welcome to Qxd' "$R/etc/motd"
 check "localtime" test "$(readlink "$R/qxd/gens/1/etc/localtime")" = /usr/share/zoneinfo/Europe/Moscow
 check "console font with Cyrillic for a Russian locale" grep -qx 'FONT=cyr-sun16' "$R/etc/vconsole.conf"
+check "sysctl: zram swap, small dirty limits, map count for games" sh -c "grep -qx 'vm.swappiness = 180' '$R/etc/sysctl.d/10-qxd-memory.conf' && grep -qx 'vm.dirty_bytes = 268435456' '$R/etc/sysctl.d/10-qxd-memory.conf' && grep -qx 'vm.max_map_count = 1048576' '$R/etc/sysctl.d/10-qxd-memory.conf'"
+check "sysctl: TCP Fast Open, MTU probing, buffers for BBR" sh -c "grep -qx 'net.ipv4.tcp_fastopen = 3' '$R/etc/sysctl.d/20-qxd-net.conf' && grep -qx 'net.ipv4.tcp_mtu_probing = 1' '$R/etc/sysctl.d/20-qxd-net.conf' && grep -qx 'net.ipv4.tcp_rmem = 4096 131072 16777216' '$R/etc/sysctl.d/20-qxd-net.conf'"
 check "autologin without a display manager: on tty1" test "$(cat "$R/etc/qxd/autologin")" = alex
 check "system user from metadata" grep -q '^demo-daemon:x:999:' "$R/etc/passwd"
 check "user from system.toml" grep -q '^alex:x:1000:1000:Alex:/home/alex:' "$R/etc/passwd"

@@ -45,7 +45,7 @@ else
         # takes the namespace's PID 1 along.
         timeout -s KILL "${BOOT_TIMEOUT:-10}" unshare --kill-child -m -p -f --propagation private sh -c '
             mount -t proc proc "$1/proc" && mount --bind "$2" "$1/proc/cmdline" || exit 99
-            exec chroot "$1" "$3"' sh "$R" "$T/cmdline" "/qxd/gens/${2:-2}/usr/lib/qxd/qxd-boot" >"$T/boot.out" 2>&1
+            exec chroot "$1" "$3"' sh "${BOOT_ROOT:-$R}" "$T/cmdline" "/qxd/gens/${2:-2}/usr/lib/qxd/qxd-boot" >"$T/boot.out" 2>&1
     }
     tries() { cat "$R/qxd/state/boot/$1.tries" 2>/dev/null || echo none; }
 
@@ -86,6 +86,54 @@ else
     cp "$T/boot.out" "$T/out"
     check "no runit: says so and stays up (PID 1 never exits)" test "$_st" = 137
     check "... after trying an emergency shell" sh -c "grep -q 'cannot start /usr/bin/runit-init' '$T/boot.out' && grep -q 'stopping here' '$T/boot.out'"
+    cp "$T/fake-runit" "$R/qxd/gens/2/usr/bin/runit-init"
+    boot "root=UUID=x rw qxd.gen=2 qxd.restore=pre-update-1"
+    cp "$T/boot.out" "$T/out"
+    check "qxd.restore on a root that is not Btrfs: says so, boots as usual" sh -c "grep -q 'qxd.restore needs a Btrfs root; booting without restoring' '$T/boot.out' && grep -q '^booted=../../qxd/gens/2$' '$T/boot.out'"
+fi
+
+section "qxd-boot: restore points (a real Btrfs on a loop device)"
+if [ "$(id -u)" != 0 ] || ! command -v unshare >/dev/null || ! command -v mkfs.btrfs >/dev/null ||
+    ! command -v btrfs >/dev/null || ! command -v losetup >/dev/null || [ ! -x "$T/qxd-boot" ]; then
+    echo "  skip  (needs root, unshare, mkfs.btrfs, btrfs, losetup)"
+else
+    BI=$T/btrfs.img BT=$T/btop BR=$T/broot
+    truncate -s 200M "$BI"
+    mkfs.btrfs -q "$BI"
+    LOOP=$(losetup -f --show "$BI")
+    mkdir -p "$BT" "$BR"
+    mount "$LOOP" "$BT"
+    bcleanup() {
+        umount "$BR" 2>/dev/null; umount "$BT" 2>/dev/null; losetup -d "$LOOP" 2>/dev/null
+        cleanup
+    }
+    trap bcleanup EXIT
+    btrfs -q subvolume create "$BT/@"
+    btrfs -q subvolume create "$BT/@snapshots"
+    # The installed layout: the root in @, rover's snapshots in @snapshots.
+    cp -a "$R"/. "$BT/@/"
+    mkdir -p "$BT/@/etc"
+    echo "state before the update" >"$BT/@/etc/marker"
+    btrfs -q subvolume snapshot -r "$BT/@" "$BT/@snapshots/pre-update-1"
+    echo "state after the update" >"$BT/@/etc/marker"
+    mount -o subvol=@ "$LOOP" "$BR"
+    BOOT_ROOT=$BR boot "root=UUID=x rw qxd.gen=2 quiet qxd.restore=pre-update-1"
+    cp "$T/boot.out" "$T/out"
+    check "restore: says what it did" has "$T/boot.out" 'qxd-boot: restored the system to snapshot pre-update-1; the state before is kept as @snapshots/before-restore-'
+    check "... and boots the restored state at once (no reboot)" sh -c "grep -q '^marker=state before the update$' '$T/boot.out' && grep -q '^pid=1$' '$T/boot.out' && grep -q '^booted=../../qxd/gens/2$' '$T/boot.out'"
+    check "... the root subvolume is now a writable copy of the snapshot" sh -c "test \"\$(cat '$BT/@/etc/marker')\" = 'state before the update' && btrfs property get -ts '$BT/@' ro | grep -qx ro=false"
+    aside=$(ls -d "$BT"/@snapshots/before-restore-* 2>/dev/null | head -n 1)
+    check "... the state it replaced is kept, not deleted" sh -c "test -n '$aside' && test \"\$(cat '$aside/etc/marker')\" = 'state after the update'"
+    check "... the snapshot itself is untouched (read-only)" sh -c "btrfs property get -ts '$BT/@snapshots/pre-update-1' ro | grep -qx ro=true && test \"\$(cat '$BT/@snapshots/pre-update-1/etc/marker')\" = 'state before the update'"
+    check "... with a note for rover in /qxd/state/restored" sh -c "grep -qx 'snapshot=pre-update-1' '$BT/@/qxd/state/restored' && grep -qx 'aside=@snapshots/${aside##*/}' '$BT/@/qxd/state/restored'"
+    umount "$BR"
+    mount -o subvol=@ "$LOOP" "$BR"
+    BOOT_ROOT=$BR boot "root=UUID=x rw qxd.gen=2 qxd.restore=pre-update-9"
+    cp "$T/boot.out" "$T/out"
+    check "a snapshot that is not there: says so, changes nothing" sh -c "grep -q 'no snapshot pre-update-9 in @snapshots; booting without restoring' '$T/boot.out' && grep -q '^marker=state before the update$' '$T/boot.out' && test \$(ls -d '$BT'/@snapshots/before-restore-* | wc -l) = 1"
+    BOOT_ROOT=$BR boot "root=UUID=x rw qxd.gen=2 qxd.restore=../../@"
+    cp "$T/boot.out" "$T/out"
+    check "qxd.restore is a name, never a path" sh -c "grep -q 'is not a snapshot name; booting without restoring' '$T/boot.out' && test \$(ls -d '$BT'/@snapshots/before-restore-* | wc -l) = 1"
 fi
 
 section "runit stage helpers"

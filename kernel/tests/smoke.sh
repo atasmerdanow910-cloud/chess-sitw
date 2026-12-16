@@ -14,7 +14,7 @@
 # and a C compiler that links statically (CC, default clang).
 set -eu
 
-[ $# -ge 1 ] && [ $# -le 2 ] && [ -f "$1" ] || { echo "usage: $0 BZIMAGE [MODDIR]" >&2; exit 2; }
+if [ $# -lt 1 ] || [ $# -gt 2 ] || [ ! -f "$1" ]; then echo "usage: $0 BZIMAGE [MODDIR]" >&2; exit 2; fi
 here=$(cd "$(dirname "$0")" && pwd)
 top=$(cd "$here/../.." && pwd)
 img=$(cd "$(dirname "$1")" && pwd)/${1##*/}
@@ -40,6 +40,11 @@ cp "$T/qxd-boot" "$R/qxd/gens/1/usr/lib/qxd/qxd-boot"
 cp "$T/smoke-init" "$R/qxd/gens/1/usr/bin/runit-init"
 ln -s run/qxd/booted/usr "$R/usr"
 ln -s 1 "$R/qxd/gens/current"
+# The sysctl defaults rover writes into every generation: each key is tried
+# on this kernel.
+mkdir -p "$R/etc/sysctl.d"
+cp "$top"/rover/share/sysctl.d/*.conf "$R/etc/sysctl.d/"
+nsysctl=$(cat "$R"/etc/sysctl.d/*.conf | grep -cE '^[[:space:]]*[a-z]')
 zram=
 if [ $# -eq 2 ]; then
     zram=$(find "$2/lib/modules" -path '*/kernel/drivers/block/zram/zram.ko.zst' | head -n 1)
@@ -80,6 +85,22 @@ has "the boot attempt is counted before /qxd turns read-only" "tries=1"
 has "no fallback note" "fallback=missing"
 has "BTF type information is built in" "btf=present"
 has "sched_ext is available (and idle)" "sched_ext=disabled"
+has "BORE is on (kernel/patches/0003)" "sched_bore=1"
+like "... and says so in the boot log" 'BORE CPU Scheduler modification [0-9.]+ by '
+has "TCP congestion control by default: BBRv3" "tcp_cc=bbr3"
+like "... CUBIC there too, BBRv1 a module away" '^tcp_cc_available=.*cubic.*bbr3|^tcp_cc_available=.*bbr3.*cubic'
+has "fq is the default qdisc (pacing for BBR)" "qdisc=fq"
+has "rover's sysctl defaults: all $nsysctl keys exist and take" "sysctl_applied=$nsysctl"
+if grep -q '^sysctl_fail=' "$T/serial"; then
+    bad "... none refused:"
+    grep '^sysctl_fail=' "$T/serial" | sed 's/^/     /'
+else
+    ok "... none refused"
+fi
+has "... vm.swappiness = 180 (zram)" "swappiness=180"
+has "... vm.dirty_bytes = 256 MiB" "dirty_bytes=268435456"
+has "... net.ipv4.tcp_fastopen = 3" "tcp_fastopen=3"
+like "... net.ipv4.tcp_rmem up to 16 MiB" '^tcp_rmem=4096[[:space:]]+131072[[:space:]]+16777216$'
 like "built by clang and lld" '^version=Linux version .*clang version [0-9].*LLD [0-9]'
 like "full preemption, switchable at boot" 'Dynamic Preempt: full'
 if [ -n "$zram" ]; then

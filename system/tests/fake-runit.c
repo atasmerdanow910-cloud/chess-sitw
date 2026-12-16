@@ -21,6 +21,14 @@ int main(void)
 		close(fd);
 		unlink("/qxd/probe");
 	}
+	/* The restore tests put a line in /etc/marker of each state. */
+	fd = open("/etc/marker", O_RDONLY);
+	if (fd >= 0) {
+		n = read(fd, buf, sizeof buf - 1);
+		buf[n > 0 ? n : 0] = '\0';
+		close(fd);
+		printf("marker=%s", buf);
+	}
 	fd = open("/run/qxd/fallback", O_RDONLY);
 	if (fd < 0) {
 		printf("fallback=none\n");

@@ -1,7 +1,8 @@
 #!/bin/sh
-# Stage 1.1: build the stage-1 cross compiler (clang + lld + LLVM tools) with
-# the host compiler. It runs on the host and targets x86_64-qxd-linux-musl by
-# default; nothing it produces ends up in the final system.
+# Stage 0.1: build the cross compiler (clang + lld + LLVM tools) with the host
+# compiler. It runs on the host and targets x86_64-qxd-linux-gnu by default;
+# nothing it produces ends up in the final system. 02-sysroot.sh then builds
+# the target's C library and runtimes with it.
 set -eu
 . "$(dirname "$0")/../env.sh"
 
@@ -12,13 +13,13 @@ mkdir -p "$work" "$QXD_TOOLS"
 cd "$work"
 
 step "unpacking LLVM $LLVM_VER"
-[ -d llvm-project-$LLVM_VER.src ] || tar -xf "$src"
+[ -d "llvm-project-$LLVM_VER.src" ] || tar -xf "$src"
 
-step "configuring stage-1 LLVM (clang, lld; X86 only)"
+step "configuring the cross LLVM (clang, lld; X86 only)"
 # Use the host's gold linker when present: faster and lighter than ld.bfd.
 linker=
 command -v ld.gold >/dev/null 2>&1 && linker=-DLLVM_USE_LINKER=gold
-cmake -G Ninja -S llvm-project-$LLVM_VER.src/llvm -B build $linker \
+cmake -G Ninja -S "llvm-project-$LLVM_VER.src/llvm" -B build $linker \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$QXD_TOOLS" \
     -DLLVM_ENABLE_PROJECTS="clang;lld" \
@@ -44,14 +45,15 @@ ninja -C build -j "$QXD_JOBS"
 step "installing into $QXD_TOOLS"
 ninja -C build install
 
-# Target-prefixed drivers: invoking x86_64-qxd-linux-musl-clang makes clang
-# load x86_64-qxd-linux-musl.cfg from its own directory.
+# Target-prefixed drivers: invoking x86_64-qxd-linux-gnu-clang makes clang
+# load x86_64-qxd-linux-gnu.cfg from its own directory (02-sysroot.sh writes
+# the same file again once the sysroot exists).
 cd "$QXD_TOOLS/bin"
 for d in clang clang++ clang-cpp; do
     ln -sf "$d" "$QXD_TARGET-$d"
 done
 cat > "$QXD_TARGET.cfg" <<CFG
---sysroot=$QXD_ROOT
+--sysroot=$QXD_SYSROOT
 -rtlib=compiler-rt
 -unwindlib=libunwind
 -stdlib=libc++
@@ -61,4 +63,4 @@ for t in ar nm ranlib objcopy objdump readelf strip size strings; do
     ln -sf "llvm-$t" "$QXD_TARGET-$t"
 done
 
-step "stage-1 toolchain ready: $("$QXD_TOOLS/bin/clang" --version | head -1)"
+step "cross toolchain ready: $("$QXD_TOOLS/bin/clang" --version | head -1)"

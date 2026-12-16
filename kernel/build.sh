@@ -14,6 +14,9 @@
 # name order: whatever they do not name is off. verify-config.sh then checks
 # that every symbol got the value asked for.
 #
+# Before that the Qxd patch series (kernel/patches, see its README) goes on
+# SRCDIR through patch.sh, once: all of it or nothing.
+#
 # Environment:
 #   QXD_LLVM   directory holding clang, ld.lld and llvm-* that build the kernel
 #              (default: the directory of clang on PATH)
@@ -41,8 +44,9 @@ shift $((OPTIND - 1))
 [ $# -ge 1 ] || usage
 src=$(cd "$1" && pwd) || die "no kernel source $1"
 shift
-[ -f "$src/Makefile" ] && [ -d "$src/arch/x86" ] || die "$src is not a Linux source tree"
+if [ ! -f "$src/Makefile" ] || [ ! -d "$src/arch/x86" ]; then die "$src is not a Linux source tree"; fi
 [ $# -gt 0 ] || set -- bzImage modules
+sh "$here/patch.sh" "$src" || die "the Qxd patches do not go on $src"
 jobs=${jobs:-$(nproc 2>/dev/null || echo 2)}
 
 clang=$(command -v clang) || die "no clang on PATH"
@@ -79,10 +83,10 @@ kmake() {
         KBUILD_BUILD_TIMESTAMP="$stamp" "$@"
 }
 
-# The configuration is made again only when its inputs (fragments, kernel,
-# compiler) or the .config itself changed since it was last verified: a
+# The configuration is made again only when its inputs (fragments, patches,
+# kernel, compiler) or the .config itself changed since it was last verified: a
 # second call, e.g. for modules_install, does not touch it.
-inputs=$({ cat "$out/qxd.fragment.new"; echo "$src $kver"; "$llvm/clang" --version | head -n 1; } |
+inputs=$({ cat "$out/qxd.fragment.new" "$here"/patches/*.patch; echo "$src $kver"; "$llvm/clang" --version | head -n 1; } |
     sha256sum | cut -c1-16)
 if [ -f "$out/.config" ] && [ -f "$out/qxd.stamp" ] &&
     [ "$(cat "$out/qxd.stamp")" = "$inputs $(sha256sum <"$out/.config" | cut -c1-16)" ]; then

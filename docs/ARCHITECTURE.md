@@ -101,7 +101,9 @@ Qxd — независимый дистрибутив, собранный с н�
 |---|---|---|---|---|
 | Stage 0.1 | clang + lld + llvm-tools — бинарники хоста, только X86 | компилятор хоста | `$QXD_TOOLS` | `bootstrap/stage0/01-llvm-host.sh` |
 | Stage 0.2 | sysroot цели: заголовки Linux 7.3.9 → заголовки glibc и crt1/crti/crtn → compiler-rt builtins + crtbegin/crtend → glibc 2.44 → llvm-libgcc → libc++abi + libc++ | stage-0 clang как кросс-компилятор `x86_64-qxd-linux-gnu-clang` | `$QXD_SYSROOT` | `bootstrap/stage0/02-sysroot.sh`, проверка `bootstrap/tests/stage0.sh` |
-| Stage 1 | кросс-сборка самодостаточного rootfs: LLVM под цель, make, cmake, ninja, python, perl, bash, coreutils, sed, grep, gawk, tar, xz, zstd, pkgconf, bison, flex и др. | stage-0 clang (кросс) | `$QXD_SYSROOT` | `bootstrap/stage1/` |
+| Stage 1.1 | инструменты корня: zlib, xz, zstd, bzip2, ncurses, readline, bash, coreutils, findutils, diffutils, grep, sed, gawk, tar, gzip, make, patch, m4, file | stage-0 clang (кросс); программы, которые работают во время сборки (`tic`, компилятор magic, …), — clang хоста, в корень не попадают | `$QXD_SYSROOT` | `bootstrap/stage1/01-cross-tools.sh` |
+| Stage 1.2 | clang, lld и llvm-* под цель (только X86), `cc`, `c++`, `ld`, `ar`, … → LLVM; compiler-rt в каталог ресурсов нового clang | stage-0 clang (кросс), tablegen'ы Stage 0 | `$QXD_SYSROOT` | `bootstrap/stage1/02-llvm.sh` |
+| Stage 1.3 | инструменты сборки Stage 2: pkgconf, perl, python, gperf, bison, flex, autoconf, automake, gettext, texinfo, bc, cmake, ninja, meson | clang самого корня, **внутри** корня (chroot) | `$QXD_SYSROOT` | `bootstrap/stage1/03-chroot-tools.sh`, проверка `bootstrap/tests/stage1.sh` |
 | Stage 2 | нативная пересборка всего через `rover build` в стерильном chroot: unshare, без сети, только base-chroot + makedepends пакета → подписанный репозиторий. Затем LLVM пересобирает сам себя, и два компилятора сравниваются (неподвижная точка) | нативный clang внутри rootfs Stage 1 | ферма | `recipes/` |
 | Образы | поколения Base и Desktop → `qxd-base-x86_64.iso`, `qxd-desktop-kde-wm-x86_64.iso` | `rover`, `live/mklive.sh` | ферма | `live/` |
 
@@ -110,6 +112,30 @@ Qxd — независимый дистрибутив, собранный с н�
 любая система сборки, которой дали `CC=x86_64-qxd-linux-gnu-clang`, собирает под цель без
 дополнительных флагов. После Stage 2 ни одного байта, скомпилированного компилятором хоста, в
 системе не остаётся.
+
+Что важно в Stage 1:
+
+- **Ответы вместо догадок.** При кросс-сборке configure не может запустить тестовую программу
+  и берёт «осторожный» ответ, который для glibc в Linux бывает неверным. Для bash такие ответы
+  заданы явно, как их нашёл бы родной configure: например, `bash_cv_wexitstatus_offset=8` (с
+  догадкой 0 `exit 1` в конвейере с `shopt -s lastpipe` читался бы как «убит сигналом 1»),
+  `%a` в `printf`, именованные каналы, сигналы реального времени.
+- **Репаки Debian без руководств** (`+dfsg`: GFDL с неизменяемыми разделами): у make и gawk
+  каталог `doc/` исключается из сборки, у bison — заглушка вместо `bison.texi`, как в сборке
+  Debian; программы — апстримные.
+- **chroot без хоста.** `bootstrap/chroot.sh` монтирует в корень свежий tmpfs на `/dev` с
+  нужными узлами (`null`, `zero`, `random`, `tty`, …), свой `devpts`, `/proc`, `/sys` (только
+  чтение), `/run`, и запускает команды с чистым окружением (`env -i`, `PATH=/usr/bin`,
+  `LC_ALL=C.UTF-8`). `/dev` хоста в корень не попадает: даже ошибочный `rm -rf` корня во
+  время сборки не дотянется до устройств машины.
+- **Проверка** (`bootstrap/tests/stage1.sh`) — всё внутри корня: shell, coreutils, текст в
+  UTF-8 (кириллица в `grep -i`, `sed \U`, `gawk toupper`), сжатие и `tar` со всеми
+  упаковщиками, terminfo (linux, xterm-256color, kitty, konsole, foot, alacritty), библиотеки
+  через собранные с ними программы; каждая программа — PIE, `-z now`, RELRO, без
+  исполняемого стека, без GCC в `.comment` и без путей сборки; затем clang корня собирает C и
+  C++ и zlib из исходников (`configure && make && make test`), а инструменты Stage 1.3 — по
+  маленькому проекту на каждую систему сборки (autoreconf, CMake+Ninja, Meson, bison+flex,
+  gperf, gettext с русским переводом, texinfo).
 
 ### 2.4 Иерархия корневой ФС
 
@@ -544,8 +570,12 @@ disable = ["doc"]
   `.2/.3` stable, после прохождения test-lab.
 - `linux-lts` — LTS-ветка с теми же фрагментами конфига. Ставится как запасное ядро
   автоматически: в меню всегда есть ядро другой ветки.
-- Только апстрим, без сторонних патчсетов. Отклик достигается конфигурацией и sched_ext, а не
-  форками планировщика.
+- Апстрим плюс два небольших и широко проверенных патча (`kernel/patches/`, источник и
+  sha256 каждого — в `kernel/patches/README.md`): **BBRv3** — управление перегрузкой TCP от
+  Google, отдельным модулем `bbr3` рядом с BBRv1; **BORE** — дополнение к EEVDF, которое
+  поднимает задачи с короткими вспышками работы (композитор, терминал, звук, игры). Оба есть в
+  ядрах CachyOS, оба выключаются без перезагрузки (`net.ipv4.tcp_congestion_control`,
+  `kernel.sched_bore`). Других патчсетов нет: остальной отклик дают конфигурация и sched_ext.
 
 ### 5.2 Конфиг с нуля
 
@@ -554,11 +584,11 @@ disable = ["doc"]
 ```
 kernel/config/00-base.config         # 64-bit, модули (zstd), printk, initramfs (опционально), EFI stub
 kernel/config/10-cpu.config          # SMP, microcode, intel/amd pstate, мелкие ядра, NUMA выкл.
-kernel/config/20-latency.config      # PREEMPT_DYNAMIC (full), HZ_1000, NO_HZ_IDLE, sched_ext, autogroup
+kernel/config/20-latency.config      # PREEMPT_DYNAMIC (full), HZ_1000, NO_HZ_IDLE, BORE, sched_ext, autogroup
 kernel/config/25-memory.config       # MGLRU, zram (zstd), zswap, THP madvise, PSI, KSM
 kernel/config/30-block.config        # NVMe/AHCI/virtio встроенные, mq-deadline + BFQ, dm-crypt
 kernel/config/35-fs.config           # ext4/btrfs/xfs/vfat/exfat/ntfs3/f2fs/squashfs/overlayfs/fuse
-kernel/config/40-net.config          # IPv4/6, nftables, WireGuard, BBR+fq, bridge/veth/tun
+kernel/config/40-net.config          # IPv4/6, nftables, WireGuard, BBRv3+fq, bridge/veth/tun
 kernel/config/45-wireless.config     # cfg80211/mac80211, iwlwifi, ath9k–12k, rtw88/89, mt76, brcm
 kernel/config/50-bluetooth.config
 kernel/config/55-gpu.config          # DRM/KMS, simpledrm, i915, xe, amdgpu (+SI/CIK), radeon, nouveau, virtio
@@ -617,7 +647,9 @@ initramfs из одного поколения: до `qxd-boot` как PID 1 —
 
 `PREEMPT_DYNAMIC` с режимом `full` по умолчанию (`preempt=lazy` переключает без пересборки;
 режимов `none`/`voluntary` на x86 с Linux 7.x больше нет), `HZ_1000`, `NO_HZ_IDLE` (экономия батареи), `HIGH_RES_TIMERS`,
-`SCHED_AUTOGROUP`. Планировщик EEVDF плюс `SCHED_CLASS_EXT`: профиль «игры/низкая задержка»
+`SCHED_AUTOGROUP`. Планировщик EEVDF с BORE (`kernel.sched_bore=1`: задачи, которые работают
+короткими вспышками, обгоняют длинные фоновые; базовый квант 2 мс при 1000 Гц) плюс
+`SCHED_CLASS_EXT`: профиль «игры/низкая задержка»
 включает BPF-планировщик (scx_lavd или scx_bpfland) сервисом runit без перезагрузки и без
 форка ядра. Ввод-вывод: `none` для NVMe, `mq-deadline` для SATA SSD, `BFQ` для HDD (старые
 ноутбуки!) — назначается правилом udev по `queue/rotational`. CPUfreq: `schedutil` или
@@ -627,9 +659,18 @@ initramfs из одного поколения: до `qxd-boot` как PID 1 —
 
 - zram на `zstd`, по умолчанию 50 % RAM, не больше 8 ГиБ (`storage.zram_size`); приоритет
   выше любого swap (сервис `zram`).
-- sysctl (rover пишет `/etc/sysctl.d/10-qxd-memory.conf` в каждое поколение):
+- sysctl (rover пишет `rover/share/sysctl.d/10-qxd-memory.conf` в каждое поколение):
   `vm.swappiness=180` (своп в RAM дешевле вытеснения кеша), `vm.page-cluster=0` (у zram нет
-  смысла в readahead), `vm.watermark_boost_factor=0`, `vm.watermark_scale_factor=125`.
+  смысла в readahead), `vm.watermark_boost_factor=0`, `vm.watermark_scale_factor=125`,
+  `vm.vfs_cache_pressure=50` (кеш каталогов живёт дольше),
+  `vm.dirty_background_bytes=64 МиБ` и `vm.dirty_bytes=256 МиБ` (копирование на медленную
+  флешку не подвешивает рабочий стол гигабайтами грязных страниц), `vm.max_map_count=1048576`
+  (игры под Proton).
+- Сеть (`20-qxd-net.conf`): BBRv3 поверх `fq` уже в ядре; sysctl добавляют TCP Fast Open
+  в обе стороны, без медленного старта после простоя, поиск MTU при отфильтрованном ICMP,
+  буферы до 16 МиБ (1 Гбит/с при 100 мс — это 12,5 МБ в пути), `tcp_notsent_lowat=128 КиБ`.
+  `kernel/tests/smoke.sh` применяет оба файла на собранном ядре: каждый ключ существует и
+  принимается.
 - MGLRU включён, `min_ttl_ms=1000` (ставит стадия 1 runit) — защита рабочего набора от
   трэшинга.
 - `earlyoom` (≈ 1 МБ RSS): убивает пожирателя памяти до того, как система встанет колом.

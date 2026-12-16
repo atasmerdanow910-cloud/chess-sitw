@@ -17,7 +17,10 @@
  *   4. mount /qxd read-only (rover remounts it in its own mount namespace);
  *   5. exec runit; if that fails, an emergency shell. PID 1 never returns.
  *
- * Kernel parameters: qxd.gen=N, qxd.autorollback=0 (always boot N).
+ * Kernel parameters: qxd.gen=N, qxd.autorollback=0 (always boot N),
+ * qxd.restore=NAME (an entry of the menu's "Restore points": before step 2,
+ * the root subvolume becomes a copy of the snapshot rover took before an
+ * update, see restore()).
  * The counters live in /qxd/state/boot: good holds the last confirmed
  * generation, N.tries the boot attempts of an unconfirmed one.
  */
@@ -28,12 +31,21 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <linux/btrfs.h>
+#include <linux/magic.h>
+#include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
+#include <sys/statfs.h>
+#include <time.h>
 #include <unistd.h>
 
 #define MAX_TRIES 2
 #define STATE "/qxd/state/boot"
+/* The top-level subvolume with rover's snapshots (mounted on /.snapshots). */
+#define SNAPSHOTS "@snapshots"
+/* What qxd-boot tells itself after switching to a restored root. */
+#define RESTORED "--qxd-restored"
 
 static void say(const char *fmt, ...)
 {
@@ -105,7 +117,7 @@ static void slurp(const char *path, char *buf, size_t size)
 /* Write a small file so that a power cut leaves the old or the new one. */
 static int put(const char *dir, const char *name, const char *text)
 {
-	char path[128], tmp[136];
+	char path[512], tmp[520];
 	size_t len = strlen(text);
 	int fd, ok;
 
@@ -198,10 +210,210 @@ static _Noreturn void emergency(void)
 		pause();
 }
 
+/* Snapshot names as rover makes them: letters, digits, '.', '_', '-'. */
+static int snapshot_name(const char *s)
+{
+	size_t n = strlen(s);
+
+	if (n == 0 || n > 64 || s[0] == '.')
+		return 0;
+	return strspn(s, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-") == n;
+}
+
+/* The root directory of a Btrfs subvolume is inode 256. */
+static int subvolume(const char *path)
+{
+	struct stat st;
+
+	return stat(path, &st) == 0 && S_ISDIR(st.st_mode) && st.st_ino == 256;
+}
+
+/* Device and subvolume (its path from the top level, "/@") of the Btrfs
+ * mounted on /, and the mount flags to mount it again with. */
+static int root_btrfs(char *dev, size_t dsize, char *sub, size_t ssize, unsigned long *flags)
+{
+	char line[1024], root[256], point[256], opts[256], type[32], src[256], *o, *save;
+	const char *dash;
+	FILE *f = fopen("/proc/self/mountinfo", "re");
+	int found = 0;
+
+	if (f == NULL)
+		return -1;
+	while (fgets(line, sizeof line, f)) {
+		dash = strstr(line, " - ");
+		if (dash == NULL || sscanf(line, "%*s %*s %*s %255s %255s %255s", root, point, opts) != 3 ||
+		    sscanf(dash + 3, "%31s %255s", type, src) != 2 || strcmp(point, "/") != 0)
+			continue;
+		/* The last mount on / is the one in use. Escaped names (\040)
+		 * are not ones rover's installer makes. */
+		found = strcmp(type, "btrfs") == 0 && !strchr(src, '\\') && !strchr(root, '\\');
+		if (!found)
+			continue;
+		snprintf(dev, dsize, "%s", src);
+		snprintf(sub, ssize, "%s", root);
+		*flags = 0;
+		for (o = strtok_r(opts, ",", &save); o; o = strtok_r(NULL, ",", &save)) {
+			if (strcmp(o, "ro") == 0)
+				*flags |= MS_RDONLY;
+			else if (strcmp(o, "noatime") == 0)
+				*flags |= MS_NOATIME;
+			else if (strcmp(o, "nodiratime") == 0)
+				*flags |= MS_NODIRATIME;
+			else if (strcmp(o, "nosuid") == 0)
+				*flags |= MS_NOSUID;
+			else if (strcmp(o, "nodev") == 0)
+				*flags |= MS_NODEV;
+		}
+	}
+	fclose(f);
+	return found ? 0 : -1;
+}
+
+/* Move the mounts on /dev, /proc and /sys (those there are) under ROOT, or
+ * back from it (BACK). */
+static void move_api(const char *root, int back)
+{
+	static const char *const api[] = { "/dev", "/proc", "/sys" };
+	char in[300];
+	size_t i;
+
+	for (i = 0; i < sizeof api / sizeof api[0]; i++) {
+		snprintf(in, sizeof in, "%s%s", root, api[i]);
+		if (!mounted(back ? in : api[i]))
+			continue;
+		mkdir(in, 0755);
+		if (mount(back ? in : api[i], back ? api[i] : in, NULL, MS_MOVE, NULL) != 0)
+			say("cannot move %s: %s", back ? in : api[i], strerror(errno));
+	}
+}
+
+/*
+ * qxd.restore=NAME: return the system to the state rover saved in the
+ * read-only snapshot @snapshots/NAME before an update.
+ *
+ *   1. the present root subvolume (/@) is moved aside, to
+ *      @snapshots/before-restore-<UTC time>: nothing is deleted;
+ *   2. a writable snapshot of @snapshots/NAME takes its place, with the note
+ *      /qxd/state/restored for rover;
+ *   3. the copy is booted at once, the way switch_root does it (mounted,
+ *      /dev /proc /sys moved into it, moved over /, chroot), by its own
+ *      qxd-boot of the generation the menu entry names.
+ *
+ * No reboot: the boot menu still lists the generations of the newer state,
+ * and rover rewrites it in runit stage 1 when it finds the note. Returns
+ * only when nothing was changed, or when the copy is made but cannot be
+ * switched to now (then the next boot uses it).
+ */
+static void restore(const char *name, const char *gen)
+{
+	static char *argv[] = { NULL, RESTORED, NULL };
+	static const char top[] = "/run/qxd/top", newroot[] = "/run/qxd/newroot";
+	char dev[256], sub[256], src[384], cur[512], aside[512], opts[300], stamp[32];
+	char state[600], note[400], init[64], cgen[16];
+	struct btrfs_ioctl_vol_args_v2 args;
+	unsigned long flags = 0;
+	struct statfs sf;
+	struct tm tm;
+	time_t now;
+	int dst, from, err;
+
+	if (!snapshot_name(name)) {
+		say("qxd.restore=%.64s is not a snapshot name; booting without restoring", name);
+		return;
+	}
+	if (statfs("/", &sf) != 0 || (unsigned long)sf.f_type != BTRFS_SUPER_MAGIC ||
+	    root_btrfs(dev, sizeof dev, sub, sizeof sub, &flags) != 0) {
+		say("qxd.restore needs a Btrfs root; booting without restoring");
+		return;
+	}
+	if (sub[0] != '/' || sub[1] == '\0' || strchr(sub + 1, '/') != NULL) {
+		say("the root is subvolume %s, not one of the top level; booting without restoring", sub);
+		return;
+	}
+	mkdir("/run/qxd", 0755);
+	mkdir(top, 0700);
+	if (mount(dev, top, "btrfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, "subvolid=5") != 0) {
+		say("cannot mount the top level of %s: %s; booting without restoring", dev, strerror(errno));
+		return;
+	}
+	snprintf(src, sizeof src, "%s/" SNAPSHOTS "/%s", top, name);
+	snprintf(cur, sizeof cur, "%s%s", top, sub);
+	if (!subvolume(src) || !subvolume(cur)) {
+		say("no snapshot %s in " SNAPSHOTS "; booting without restoring", name);
+		umount(top);
+		return;
+	}
+
+	now = time(NULL);
+	gmtime_r(&now, &tm);
+	strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", &tm);
+	snprintf(aside, sizeof aside, "%s/" SNAPSHOTS "/before-restore-%s", top, stamp);
+	if (rename(cur, aside) != 0) {
+		say("cannot move %s aside: %s; booting without restoring", sub, strerror(errno));
+		umount(top);
+		return;
+	}
+	memset(&args, 0, sizeof args);
+	dst = open(top, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	from = open(src, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	args.fd = from;
+	snprintf(args.name, sizeof args.name, "%s", sub + 1);
+	err = (dst < 0 || from < 0 || ioctl(dst, BTRFS_IOC_SNAP_CREATE_V2, &args) != 0) ? errno : 0;
+	if (dst >= 0)
+		close(dst);
+	if (from >= 0)
+		close(from);
+	if (err) {
+		if (rename(aside, cur) != 0)
+			say("cannot move %s back: %s", sub, strerror(errno));
+		say("cannot copy snapshot %s: %s; booting without restoring", name, strerror(err));
+		umount(top);
+		return;
+	}
+	snprintf(state, sizeof state, "%s/qxd/state", cur);
+	mkdir(state, 0755);
+	snprintf(note, sizeof note, "snapshot=%s\naside=" SNAPSHOTS "/before-restore-%s\n", name, stamp);
+	if (put(state, "restored", note) != 0)
+		say("cannot leave a note in %s: %s", state, strerror(errno));
+	sync();
+	umount(top);
+	say("restored the system to snapshot %s; the state before is kept as " SNAPSHOTS "/before-restore-%s",
+	    name, stamp);
+
+	snprintf(opts, sizeof opts, "subvol=%s", sub);
+	mkdir(newroot, 0755);
+	if (mount(dev, newroot, "btrfs", flags, opts) != 0) {
+		say("cannot mount the restored root: %s; it is used from the next boot", strerror(errno));
+		return;
+	}
+	move_api(newroot, 0);
+	if (chdir(newroot) != 0 || mount(newroot, "/", NULL, MS_MOVE, NULL) != 0) {
+		say("cannot switch to the restored root: %s; it is used from the next boot", strerror(errno));
+		move_api(newroot, 1);
+		if (chdir("/") != 0 || umount(newroot) != 0)
+			say("cannot unmount %s: %s", newroot, strerror(errno));
+		return;
+	}
+	if (chroot(".") != 0 || chdir("/") != 0) {
+		say("cannot enter the restored root: %s", strerror(errno));
+		emergency();
+	}
+	/* The generation the entry names, or the restored root's default. */
+	if (!exists(gen)) {
+		current(cgen, sizeof cgen);
+		gen = cgen;
+	}
+	snprintf(init, sizeof init, "/qxd/gens/%s/usr/lib/qxd/qxd-boot", gen);
+	argv[0] = init;
+	execv(init, argv);
+	say("cannot start %s in the restored root: %s", init, strerror(errno));
+	emergency();
+}
+
 int main(int argc, char **argv)
 {
 	static char *const runit[] = { "runit-init", NULL };
-	char cmdline[4096], gen[16], cur[16], good[16], noroll[8];
+	char cmdline[4096], gen[16], cur[16], good[16], noroll[8], snap[80];
 	char path[64], buf[24], note[400] = "";
 	const char *pick;
 	int tries;
@@ -219,6 +431,9 @@ int main(int argc, char **argv)
 	slurp("/proc/cmdline", cmdline, sizeof cmdline);
 	param(cmdline, "qxd.gen", gen, sizeof gen);
 	param(cmdline, "qxd.autorollback", noroll, sizeof noroll);
+	param(cmdline, "qxd.restore", snap, sizeof snap);
+	if (snap[0] && !(argc > 1 && strcmp(argv[1], RESTORED) == 0))
+		restore(snap, gen);
 	current(cur, sizeof cur);
 	slurp(STATE "/good", good, sizeof good);
 	if (!valid(good))

@@ -1,0 +1,7 @@
+# Stage 1 test: a Russian catalogue for greet.c, compiled by msgfmt.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Hello from Qxd"
+msgstr "Привет от Qxd"

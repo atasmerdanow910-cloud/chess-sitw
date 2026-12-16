@@ -1,0 +1,9 @@
+# Stage 1 test: GNU make in the root. Pattern rules, automatic variables,
+# a shell function and a parallel build of independent targets.
+parts := a b c d
+all: joined
+	@cat joined
+%.part:
+	@printf '%s' $* >$@
+joined: $(parts:%=%.part)
+	@cat $^ >$@; printf ' via %s\n' "$(shell echo make $(MAKE_VERSION))" >>$@

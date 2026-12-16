@@ -1,17 +1,20 @@
-# The Qxd kernel: upstream Linux without patches, configured from the
-# fragments in config/ (allnoconfig: whatever they do not name is off) and
-# built by Clang/LLVM with ThinLTO and kCFI. See README.md.
+# The Qxd kernel: upstream Linux plus the patches in patches/ (BBRv3, BORE;
+# provenance in patches/README.md), configured from the fragments in config/
+# (allnoconfig: whatever they do not name is off) and built by Clang/LLVM with
+# ThinLTO and kCFI. See README.md.
 name=linux
 version=7.3.9
-rev=1
+rev=2
 summary="Linux kernel for Qxd, built with Clang"
 license=GPL-2.0-only
 url=https://www.kernel.org/
 # In-tree files count with their content. The tarball's sha256 is copied from
 # kernel.org's signed sha256sums.asc once the signature has been checked;
 # until it is written here, rover refuses to build this recipe ("no sha256").
-source="build.sh merge-config.sh verify-config.sh config https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-$version.tar.xz"
-sha256="SKIP SKIP SKIP SKIP"
+# rover puts patches/*.patch on the tree before do_build; build.sh (through
+# patch.sh) then finds them there and leaves the tree alone.
+source="build.sh patch.sh merge-config.sh verify-config.sh config patches https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-$version.tar.xz"
+sha256="SKIP SKIP SKIP SKIP SKIP SKIP"
 build_style=custom
 wrksrc=linux-$version
 kernel=$version-qxd

@@ -1,0 +1,11 @@
+\input texinfo
+@c Stage 1 test: a manual for makeinfo.
+@setfilename hello.info
+@settitle Qxd
+
+@node Top
+@top Qxd
+
+Qxd Linux: clang, glibc, runit.
+
+@bye

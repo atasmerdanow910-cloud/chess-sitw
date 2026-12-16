@@ -159,7 +159,8 @@ build_recipe() {
     cd "$srcdir"
     for _p in "$recipedir"/patches/*.patch; do
         [ -f "$_p" ] || continue
-        patch -p1 -N <"$_p" >>"$log" 2>&1
+        patch -p1 -N --no-backup-if-mismatch <"$_p" >>"$log" 2>&1 ||
+            die "$(t "patches/${_p##*/} does not apply (log: $log)" "patches/${_p##*/} не накладывается (журнал: $log)")"
     done
     _step prepare >>"$log" 2>&1
     _step configure >>"$log" 2>&1
