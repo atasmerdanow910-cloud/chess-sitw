@@ -1,0 +1,42 @@
+// Qxd Linux: what fastfetch shows (package qxd-theme). Your own settings go
+// in ~/.config/fastfetch/config.jsonc ("fastfetch --gen-config" writes one).
+{
+  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+  "logo": {
+    // The Qxd planet in half-block characters, 24-bit colour.
+    "type": "file-raw",
+    "source": "/usr/share/qxd/fastfetch/logo.ans",
+    "width": {{logo_width}},
+    "height": {{logo_height}},
+    "padding": { "top": 1, "left": 2, "right": 3 }
+  },
+  "display": {
+    "separator": "  ",
+    "color": { "keys": "{{accent.ansi}}", "title": "{{ice.ansi}}", "output": "{{fg.ansi}}" },
+    "key": { "width": 13 }
+  },
+  "modules": [
+    { "type": "title", "format": "{user-name-colored}\u001b[38;2;{{fg_dim.rgb;}}m@{host-name-colored}" },
+    { "type": "custom", "format": "\u001b[38;2;{{accent2.rgb;}}m─────────────────────────────────────" },
+    { "type": "os", "key": "System", "format": "{pretty-name} {arch}" },
+    { "type": "kernel", "key": "Kernel", "format": "{release}" },
+    // The generation and the ways back, from rover's own files (no package
+    // database to read); left out where Qxd is not installed.
+    { "type": "command", "key": "Generation", "text": "/usr/lib/qxd/fastfetch-rover generation" },
+    { "type": "command", "key": "Rollback", "text": "/usr/lib/qxd/fastfetch-rover rollback" },
+    { "type": "uptime", "key": "Uptime" },
+    { "type": "shell", "key": "Shell" },
+    { "type": "display", "key": "Display" },
+    { "type": "de", "key": "Desktop" },
+    { "type": "wm", "key": "Compositor" },
+    { "type": "terminal", "key": "Terminal" },
+    { "type": "cpu", "key": "CPU", "temp": false },
+    { "type": "gpu", "key": "GPU" },
+    { "type": "memory", "key": "Memory" },
+    { "type": "swap", "key": "zram swap" },
+    { "type": "disk", "key": "Disk", "folders": "/" },
+    { "type": "locale", "key": "Locale" },
+    "break",
+    { "type": "colors", "symbol": "circle", "paddingLeft": 0 }
+  ]
+}

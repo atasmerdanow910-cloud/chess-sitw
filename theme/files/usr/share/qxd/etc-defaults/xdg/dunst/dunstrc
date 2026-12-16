@@ -1,0 +1,35 @@
+# Qxd Linux: notifications in i3 (package qxd-theme); yours would be
+# ~/.config/dunst/dunstrc.
+[global]
+    font = Inter 10
+    width = 380
+    height = 200
+    origin = top-right
+    offset = 12x44
+    padding = 12
+    horizontal_padding = 14
+    frame_width = 1
+    frame_color = "#3cc8ff"
+    separator_color = frame
+    corner_radius = 12
+    icon_position = left
+    max_icon_size = 48
+    format = "<b>%s</b>\n%b"
+    progress_bar_frame_width = 0
+
+[urgency_low]
+    background = "#111829e8"
+    foreground = "#8a9bb8"
+    frame_color = "#26324f"
+    timeout = 5
+
+[urgency_normal]
+    background = "#111829e8"
+    foreground = "#d7e3f4"
+    timeout = 6
+
+[urgency_critical]
+    background = "#111829f2"
+    foreground = "#d7e3f4"
+    frame_color = "#ff5c7a"
+    timeout = 0

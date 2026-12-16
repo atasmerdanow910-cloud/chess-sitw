@@ -1,0 +1,99 @@
+// Qxd Linux: the bar of niri (package qxd-theme). qxd-session starts waybar
+// with this while you have no ~/.config/waybar/config.
+{
+  "layer": "top",
+  "position": "top",
+  "height": 34,
+  "margin-top": 6,
+  "margin-left": 10,
+  "margin-right": 10,
+  "spacing": 4,
+  "modules-left": [
+    "image#qxd",
+    "niri/workspaces",
+    "niri/window"
+  ],
+  "modules-center": [
+    "clock"
+  ],
+  "modules-right": [
+    "tray",
+    "niri/language",
+    "pulseaudio",
+    "network",
+    "bluetooth",
+    "cpu",
+    "memory",
+    "battery"
+  ],
+  "image#qxd": {
+    "path": "/usr/share/qxd/theme/qxd-mark-48.png",
+    "size": 22,
+    "tooltip": false,
+    "on-click": "fuzzel"
+  },
+  "niri/window": {
+    "max-length": 48
+  },
+  "niri/language": {
+    "format": "{short}"
+  },
+  "clock": {
+    "format": "{:%H:%M}",
+    "format-alt": "{:%A, %d %B %Y}",
+    "tooltip-format": "<tt>{calendar}</tt>"
+  },
+  "pulseaudio": {
+    "format": "{icon}  {volume}%",
+    "format-muted": "",
+    "format-icons": {
+      "default": [
+        "",
+        "",
+        ""
+      ]
+    },
+    "scroll-step": 5,
+    "on-click": "pavucontrol"
+  },
+  "network": {
+    "format-wifi": "  {essid}",
+    "format-ethernet": "",
+    "format-disconnected": "",
+    "tooltip-format": "{ifname}: {ipaddr}",
+    "on-click": "kitty -e nmtui"
+  },
+  "bluetooth": {
+    "format": "",
+    "format-disabled": "",
+    "format-off": "",
+    "on-click": "kitty -e bluetoothctl"
+  },
+  "cpu": {
+    "format": "  {usage}%",
+    "interval": 5
+  },
+  "memory": {
+    "format": "  {percentage}%",
+    "interval": 10
+  },
+  "battery": {
+    "format": "{icon}  {capacity}%",
+    "format-charging": "  {capacity}%",
+    "format-icons": [
+      "",
+      "",
+      "",
+      "",
+      ""
+    ],
+    "states": {
+      "warning": 25,
+      "critical": 10
+    }
+  },
+  "tray": {
+    "spacing": 8,
+    "icon-size": 16
+  }
+}

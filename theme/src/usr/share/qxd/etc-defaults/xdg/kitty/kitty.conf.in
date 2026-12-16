@@ -1,0 +1,72 @@
+# Qxd Linux: kitty for every user (package qxd-theme, palette "Qxd Space").
+# kitty reads this file first and then ~/.config/kitty/kitty.conf: put only
+# what you want different there.
+
+font_family       monospace
+font_size         11.5
+modify_font       cell_height 110%
+window_padding_width 10
+
+# Glass: the desktop shows through the background, blurred where the
+# compositor can (KWin, Hyprland, niri). ctrl+shift+a then m / l changes it.
+background_opacity 0.88
+background_blur    32
+dynamic_background_opacity yes
+
+cursor_shape          beam
+cursor_blink_interval 0.6
+cursor_trail          3
+scrollback_lines      10000
+enable_audio_bell     no
+visual_bell_duration  0.12
+visual_bell_color     {{c8}}
+remember_window_size  no
+initial_window_width  100c
+initial_window_height 30c
+shell_integration     enabled
+copy_on_select        clipboard
+strip_trailing_spaces smart
+wayland_titlebar_color background
+
+tab_bar_edge          bottom
+tab_bar_style         powerline
+tab_powerline_style   slanted
+tab_title_template    "{index}: {title}"
+
+foreground            {{fg}}
+background            {{bg}}
+selection_foreground  {{sel_fg}}
+selection_background  {{sel_bg}}
+cursor                {{accent}}
+cursor_text_color     {{bg}}
+url_color             {{accent}}
+active_border_color   {{accent}}
+inactive_border_color {{line}}
+bell_border_color     {{c3}}
+active_tab_foreground   {{bg}}
+active_tab_background   {{accent}}
+active_tab_font_style   bold
+inactive_tab_foreground {{fg_dim}}
+inactive_tab_background {{surface}}
+tab_bar_background      {{bg}}
+mark1_background {{c4}}
+mark2_background {{c5}}
+mark3_background {{c3}}
+
+# black, red, green, yellow, blue, magenta, cyan, white; then the bright ones
+color0  {{c0}}
+color1  {{c1}}
+color2  {{c2}}
+color3  {{c3}}
+color4  {{c4}}
+color5  {{c5}}
+color6  {{c6}}
+color7  {{c7}}
+color8  {{c8}}
+color9  {{c9}}
+color10 {{c10}}
+color11 {{c11}}
+color12 {{c12}}
+color13 {{c13}}
+color14 {{c14}}
+color15 {{c15}}

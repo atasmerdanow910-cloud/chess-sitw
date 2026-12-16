@@ -1,0 +1,49 @@
+# Qxd Linux: the lock screen of Hyprland (package qxd-theme); yours would be
+# ~/.config/hypr/hyprlock.conf.
+general {
+    hide_cursor = true
+}
+
+background {
+    path = /usr/share/backgrounds/qxd/qxd-space.jpg
+    blur_passes = 3
+    blur_size = 6
+    brightness = 0.7
+}
+
+image {
+    path = /usr/share/qxd/theme/qxd-mark-256.png
+    size = 150
+    border_size = 0
+    rounding = -1
+    position = 0, 190
+    halign = center
+    valign = center
+}
+
+label {
+    text = $TIME
+    color = {{ice.hypr:ff}}
+    font_size = 72
+    font_family = Inter Light
+    position = 0, 40
+    halign = center
+    valign = center
+}
+
+input-field {
+    size = 320, 52
+    outline_thickness = 2
+    outer_color = {{accent.hypr:cc}} {{accent2.hypr:cc}} 45deg
+    inner_color = {{surface.hypr:cc}}
+    font_color = {{fg.hypr:ff}}
+    check_color = {{c3.hypr:ff}}
+    fail_color = {{c1.hypr:ff}}
+    placeholder_text = <i>Password / Пароль</i>
+    fail_text = $FAIL
+    fade_on_empty = false
+    rounding = 14
+    position = 0, -60
+    halign = center
+    valign = center
+}

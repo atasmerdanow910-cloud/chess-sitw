@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Qxd Linux"
+            }
+        ],
+        "Description": "Deep space, tinted glass and neon blue: the look of Qxd Linux",
+        "Description[ru]": "Глубокий космос, тонированное стекло и неоновый синий: оформление Qxd Linux",
+        "Id": "org.qxd.space.desktop",
+        "License": "MIT",
+        "Name": "Qxd Space",
+        "Name[ru]": "Qxd Космос",
+        "Version": "1.0",
+        "Website": "https://github.com/atasmerdanow910-cloud/chess-sitw"
+    },
+    "X-Plasma-APIVersion": "2"
+}

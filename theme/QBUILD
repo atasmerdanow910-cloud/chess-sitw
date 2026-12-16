@@ -1,0 +1,19 @@
+# The look of Qxd Linux, "Qxd Space": the palette of the planet on deep
+# space, for every desktop of the profiles. theme/gen_theme.py makes files/
+# from src/ (the templates) and the brand: colour schemes of KDE and
+# Konsole, kitty, the bars, the login screen (SDDM), the Plasma splash,
+# fastfetch with the planet, wallpapers. Programs read the system-wide
+# settings (/etc/xdg) only while a user has none of their own.
+name=qxd-theme
+version=0.1.0
+rev=1
+summary="Qxd Space: the look of Qxd Linux"
+license=MIT
+url="https://github.com/atasmerdanow910-cloud/chess-sitw"
+build_style=custom
+source="files"
+sha256="SKIP"
+
+do_install() {
+    cp -a files/usr "$destdir/"
+}
