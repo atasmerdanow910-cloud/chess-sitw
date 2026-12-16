@@ -11,7 +11,8 @@ packages = [
     "networkmanager", "iwd",
     "upower", "udisks2", "gvfs",
     "flatpak",
-    "noto-fonts", "noto-fonts-emoji", "adwaita-icon-theme",
+    "noto-fonts", "noto-fonts-emoji", "inter-font", "jetbrains-mono-font", "adwaita-icon-theme",
+    "qxd-theme", "fastfetch",
     "firefox",
 ]
 services = ["dbus", "elogind", "NetworkManager", "turnstiled"]

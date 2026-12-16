@@ -1,0 +1,23 @@
+# qxd-session: how a desktop of the profiles starts (the Exec of every
+# session file of qxd-profiles): the environment of the session, the Qxd
+# configuration of Hyprland, niri, sway and i3 while the user has none of
+# their own, then the bar, notifications, wallpaper, idle lock and XDG
+# autostart. The configurations themselves come with qxd-theme.
+name=qxd-session
+version=0.1.0
+rev=1
+summary="Qxd Linux session starter for Wayland and X11 desktops"
+license=MIT
+url="https://github.com/atasmerdanow910-cloud/chess-sitw"
+build_style=custom
+source="qxd-session portals"
+sha256="SKIP SKIP"
+depends="qxd-theme dbus procps-ng"
+
+do_install() {
+    install -D -m 755 qxd-session "$destdir/usr/bin/qxd-session"
+    # xdg-desktop-portal picks its back-ends by XDG_CURRENT_DESKTOP; the
+    # window managers of X11 have no portal of their own, GTK's serves them.
+    mkdir -p "$destdir/usr/share/xdg-desktop-portal"
+    cp portals/*-portals.conf "$destdir/usr/share/xdg-desktop-portal/"
+}
