@@ -104,7 +104,7 @@ Qxd — независимый дистрибутив, собранный с н�
 | Stage 1.1 | инструменты корня: zlib, xz, zstd, bzip2, ncurses, readline, bash, coreutils, findutils, diffutils, grep, sed, gawk, tar, gzip, make, patch, m4, file | stage-0 clang (кросс); программы, которые работают во время сборки (`tic`, компилятор magic, …), — clang хоста, в корень не попадают | `$QXD_SYSROOT` | `bootstrap/stage1/01-cross-tools.sh` |
 | Stage 1.2 | clang, lld и llvm-* под цель (только X86), `cc`, `c++`, `ld`, `ar`, … → LLVM; compiler-rt в каталог ресурсов нового clang | stage-0 clang (кросс), tablegen'ы Stage 0 | `$QXD_SYSROOT` | `bootstrap/stage1/02-llvm.sh` |
 | Stage 1.3 | инструменты сборки Stage 2: pkgconf, perl, python, gperf, bison, flex, autoconf, automake, gettext, texinfo, bc, cmake, ninja, meson | clang самого корня, **внутри** корня (chroot) | `$QXD_SYSROOT` | `bootstrap/stage1/03-chroot-tools.sh`, проверка `bootstrap/tests/stage1.sh` |
-| Stage 2 | нативная пересборка всего через `rover build` в стерильном chroot: unshare, без сети, только base-chroot + makedepends пакета → подписанный репозиторий. Затем LLVM пересобирает сам себя, и два компилятора сравниваются (неподвижная точка) | нативный clang внутри rootfs Stage 1 | ферма | `recipes/` |
+| Stage 2 | нативная пересборка всего через `rover build` в стерильном chroot: unshare, без сети, только base-chroot + makedepends пакета → подписанный репозиторий. Затем LLVM пересобирает сам себя, и два компилятора сравниваются (неподвижная точка) | нативный clang внутри rootfs Stage 1 | ферма | `bootstrap/stage2/build.sh`, `recipes/` |
 | Образы | поколения Base и Desktop → `qxd-base-x86_64.iso`, `qxd-desktop-kde-wm-x86_64.iso` | `rover`, `live/mklive.sh` | ферма | `live/` |
 
 Кросс-компилятор — это тот же clang с файлом `x86_64-qxd-linux-gnu.cfg` рядом с ним
@@ -136,6 +136,21 @@ Qxd — независимый дистрибутив, собранный с н�
   C++ и zlib из исходников (`configure && make && make test`), а инструменты Stage 1.3 — по
   маленькому проекту на каждую систему сборки (autoreconf, CMake+Ninja, Meson, bison+flex,
   gperf, gettext с русским переводом, texinfo).
+
+Как устроена сборка Stage 2 (`bootstrap/stage2/build.sh [--bootstrap] [-o OUT] RECIPE...`):
+
+- **Сначала исходники, потом без сети.** `rover fetch` скачивает и проверяет исходники на
+  машине сборки в `$QXD_WORK/srccache`; сама сборка видит этот кэш только для чтения.
+- **Свой корень у каждого пакета.** Корень Stage 1 — нижний слой overlay, у каждого пакета
+  свой верхний слой: сборка не меняет ни корень, ни другие сборки. rover и рецепт тоже
+  подключены только для чтения; писать можно только в каталог пакетов и журналов.
+- **Стерильно.** `unshare --net --uts --ipc`, затем `chroot` и `env -i`: нет сети, нет
+  окружения машины, `SOURCE_DATE_EPOCH` — дата последнего коммита рецепта. После сборки всё
+  размонтируется от самого глубокого, и ничего не удаляется, пока хоть что-то смонтировано.
+- **Два прохода.** Первый (`--bootstrap`) берёт makedepends из корня Stage 1, потому что
+  пакетов ещё нет; такой пакет помечен `bootstrap=yes`, и `rover lint` и `rover index` его не
+  принимают — во втором проходе он пересобирается из пакетов. Рецепт без makedepends
+  (например, Font Awesome) сразу собирается начисто.
 
 ### 2.4 Иерархия корневой ФС
 
@@ -566,6 +581,22 @@ pgo_train() {                   # обучающая нагрузка для PGO
 SONAME), `zstd-dev` (заголовки, `.pc`, `.so`-симлинки), `zstd-doc`, основной `zstd`
 (программы). Рецепт перечисляет файлы вручную только при исключениях.
 
+**Источники** (`source`, по слову `sha256` на каждый):
+
+| Форма | Что это | Чем проверяется |
+|---|---|---|
+| `URL` | файл | sha256 |
+| `URL>NAME` | файл, сохранённый как `NAME` (архивы GitHub называются просто `TAG.tar.gz`) | sha256 |
+| `git+URL#TAG` | тег git-репозитория; в кэше лежит tar дерева этого коммита, так что сборке не нужны ни git, ни сеть | полный хэш коммита (40 знаков), на который тег обязан указывать |
+| `PATH` | файл или каталог рядом с рецептом | `SKIP`; в хэш входа входит содержимое |
+
+Тарболы и `.zip` распаковываются (zip — тем, что есть в корне сборки: bsdtar, unzip или
+Python), остальное копируется. `rover fetch РЕЦЕПТ...` только скачивает и проверяет: так
+готовится кэш для сборки без сети. Без sha256 ничего не скачивается. В журнале сборки
+(`ROVER_LOGDIR`) каждый шаг подписан — чей он (`do_check` рецепта или стиль сборки), — даже
+если сам шаг ничего не печатает. Сборка, после которой не получилось ни одного пакета,
+считается неудачной.
+
 ### 4.2 Флаги, ISA, LTO, PGO, BOLT
 
 - База: `-O2 -pipe -fstack-protector-strong -fstack-clash-protection -D_FORTIFY_SOURCE=3
@@ -793,19 +824,40 @@ initramfs из одного поколения: до `qxd-boot` как PID 1 —
         seatd — альтернатива для минимальных установок с одним WM (libseat умеет и logind, и seatd)
          └─ dbus (системная шина) ─ polkit (duktape) ─ NetworkManager(+iwd) ─ bluez ─ upower ─ udisks2
              └─ PAM: pam_elogind, pam_turnstile, pam_env, pam_limits
-                 └─ greetd + regreet (GTK4, в киоске cage) — один дисплей-менеджер для всех DE/WM
-                     └─ qxd-session <desktop>: окружение XDG_*, dbus-update-activation-environment,
-                        пользовательские сервисы, затем exec Exec= из .desktop сессии
+                 └─ greetd + regreet (GTK4, в киоске cage) — по умолчанию; SDDM с темой Qxd —
+                    Desktop-образ и Plasma ([desktop] display_manager в system.toml)
+                     └─ qxd-session <профиль>: окружение XDG_*, шина сеанса, настройки WM с
+                        раскладкой, затем exec команды профиля (session)
                          └─ PipeWire + WirePlumber + pipewire-pulse/alsa/jack (RT через pam_limits)
                          └─ xdg-desktop-portal + бэкенд профиля (kde | gnome | gtk | wlr | hyprland | lxqt | xapp)
                          └─ polkit-агент, keyring (kwallet | gnome-keyring), локер экрана профиля
 ```
 
-`qxd-session` — единая точка запуска: Wayland-сессии из `/usr/share/wayland-sessions`,
-X11-сессии из `/usr/share/xsessions`. Он выставляет `XDG_CURRENT_DESKTOP`,
-`XDG_SESSION_TYPE`, `XDG_SESSION_DESKTOP`, импортирует окружение в D-Bus-активацию (без этого
-не работают порталы) и проверяет, что пользовательские сервисы запущены. Проблемы «звук не
-работает» и «портал не стартовал» решаются здесь один раз для всех DE и WM.
+`qxd-session` (`session/`) — единая точка запуска. Файлы сеансов в
+`/usr/share/wayland-sessions` и `/usr/share/xsessions` делает из профилей пакет
+`qxd-profiles` (`profiles/mksessions.sh`): у всех `Exec=qxd-session ИМЯ`, а пакеты DE и WM
+своих файлов сеансов не ставят. По профилю `qxd-session` знает команду, X11 или Wayland
+(`session_type`) и `XDG_CURRENT_DESKTOP` (`desktop_names`), и дальше:
+
+- **окружение:** `XDG_SESSION_TYPE`, `XDG_CURRENT_DESKTOP`, `XDG_SESSION_DESKTOP`,
+  переменные Wayland для Qt, Firefox и Electron, тема Qt и курсор под оконными менеджерами,
+  программы Flatpak в `XDG_DATA_DIRS`, раскладка из `system.toml` (`/etc/qxd/keyboard`);
+- **шина:** сессионная шина turnstile; если её нет — `dbus-run-session`;
+- **настройки WM:** Hyprland, niri, sway и i3 стартуют с настройками Qxd из `qxd-theme`, в
+  которые подставлена раскладка, пока у пользователя нет своих; `qxd-session --export ИМЯ`
+  отдаёт ему копию в `~/.config`;
+- **из консоли:** сеанс X11 без `DISPLAY` получает свой X-сервер на этом терминале (xinit);
+- **`--autostart`** (его вызывают настройки WM): окружение в D-Bus-активацию (без этого не
+  работают порталы), обои, waybar или набор X11 (picom, dunst, xss-lock), mako, блокировка по
+  простою, polkit-агент, keyring и автозапуск XDG (`OnlyShowIn`, `NotShowIn`, `Hidden`,
+  `TryExec`; запись пользователя скрывает системную с тем же именем);
+- **`--lock`**, **`--list`**, **`--wallpaper`**; сообщения на русском или английском.
+
+Проблемы «звук не работает» и «портал не стартовал» решаются здесь один раз для всех DE и
+WM. Тесты (`session/tests/run.sh`) запускают `qxd-session` с программами-заглушками, которые
+записывают свои аргументы и окружение, а затем — настоящий sway без экрана, на отдельной
+системной шине: настройки с раскладкой, waybar, mako на шине сеанса, обои, swayidle, и всё
+закрывается вместе со sway.
 
 Права на устройства: основной механизм — ACL uaccess от elogind. Резервный — группы `video`,
 `render`, `input`, `audio` у первого пользователя (для WM без elogind на seatd).
@@ -858,6 +910,25 @@ X11-сессии из `/usr/share/xsessions`. Он выставляет `XDG_CUR
   сервисы — `chpst -u` (отдельный пользователь) плюс Landlock-обёртка `qxd-sandbox` с
   декларацией путей в каталоге сервиса.
 - **Сеть:** nftables по умолчанию запрещает входящие.
+
+### 5.11 Внешний вид: `qxd-theme`
+
+Одна палитра «космос и стекло» (`theme/gen_theme.py`; контраст проверяется: основной текст
+14,7:1 к фону, приглушённый — не ниже 6,3:1) и шаблоны `theme/src` дают все файлы пакета
+`theme/files`: схема цветов и Look-and-Feel KDE, Konsole, kitty, fastfetch (планета —
+логотипом в truecolor, поколение rover и точки восстановления в меню загрузки), GTK 3/4,
+шрифты (Inter, JetBrains Mono), курсор; Hyprland, niri, sway и i3 с waybar, mako, fuzzel,
+swaylock, hypridle/hyprlock, rofi, dunst, picom, i3status; тема SDDM на Qt Quick; обои и знак
+Qxd. Иконки панелей — Font Awesome 7 (пакет `font-awesome`), его начертание Solid названо
+по имени, которое есть только у него: при обычной насыщенности fontconfig иначе выбрал бы
+Regular, где иконок почти нет.
+
+Тесты (`theme/tests/run.sh`): `theme/files` совпадает с тем, что делает генератор; каждый
+файл читает его собственная программа, если она есть на машине (kitty, `sway -C`, `i3 -C`,
+i3status, rofi, dunst, picom, fuzzel, glib-compile-schemas, fontconfig), иначе — разборщик
+его формата; каждая иконка панели есть в шрифтах, которые панель называет; экран входа
+работает в Qt Quick под Xvfb и проверяется так, как им пользуется человек: вход, неверный
+пароль, смена пользователя и сеанса.
 
 ---
 
